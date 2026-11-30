@@ -305,9 +305,11 @@ class DeviceEnrollmentTest extends TestCase
 
     public function test_dashboard_reflects_device_counts_accurately(): void
     {
-        // 1 Online (seen within 15 mins)
+        $offlineSeconds = (int) config('monitoring.offline_after_seconds', 60);
+
+        // 1 Online (seen within threshold)
         Device::factory()->enrolled()->create([
-            'last_seen_at' => now()->subMinutes(2),
+            'last_seen_at' => now()->subSeconds($offlineSeconds / 2),
         ]);
 
         // 1 Offline (seen 2 hours ago)

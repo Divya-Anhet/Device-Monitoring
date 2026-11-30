@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\LoginRequest;
+use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class AuthController extends Controller
@@ -28,9 +30,20 @@ class AuthController extends Controller
      */
     public function login(LoginRequest $request): RedirectResponse
     {
-        $request->authenticate();
+        try {
+            $request->authenticate();
+        } catch (ValidationException $e) {
+            AuditLogger::log('admin_login_failed', null, [
+                'email' => $request->input('email'),
+            ]);
+            throw $e;
+        }
 
         $request->session()->regenerate();
+
+        AuditLogger::log('admin_login', Auth::user(), [
+            'email' => Auth::user()?->email,
+        ]);
 
         return redirect()->intended(route('admin.dashboard'));
     }
@@ -40,6 +53,12 @@ class AuthController extends Controller
      */
     public function logout(Request $request): RedirectResponse
     {
+        $user = Auth::guard('web')->user();
+
+        AuditLogger::log('admin_logout', $user, [
+            'email' => $user?->email,
+        ]);
+
         Auth::guard('web')->logout();
 
         $request->session()->invalidate();

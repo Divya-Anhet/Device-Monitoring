@@ -1,9 +1,12 @@
 <?php
 
 use App\Http\Controllers\Admin\AuthController;
+use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\DeviceCommandController;
 use App\Http\Controllers\Admin\DeviceController;
 use App\Http\Controllers\Admin\EmployeeController;
+use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\HomeController;
 use Illuminate\Support\Facades\Route;
 
@@ -26,11 +29,23 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // Device Management & Enrollment
         Route::post('/devices/{device}/revoke', [DeviceController::class, 'revoke'])->name('devices.revoke');
         Route::post('/devices/{device}/reassign', [DeviceController::class, 'reassign'])->name('devices.reassign');
+        Route::post('/devices/{device}/commands', [DeviceCommandController::class, 'store'])->name('devices.commands.store');
         Route::resource('devices', DeviceController::class)->only(['index', 'create', 'store', 'show']);
 
         // Employee Management
         Route::patch('/employees/{employee}/toggle-status', [EmployeeController::class, 'toggleStatus'])->name('employees.toggle-status');
         Route::resource('employees', EmployeeController::class);
+
+        // Reports
+        Route::prefix('reports')->name('reports.')->group(function () {
+            Route::get('/login-logout', [ReportController::class, 'loginLogout'])->name('login-logout');
+            Route::get('/app-usage', [ReportController::class, 'appUsage'])->name('app-usage');
+            Route::get('/online-offline', [ReportController::class, 'onlineOffline'])->name('online-offline');
+            Route::get('/command-history', [ReportController::class, 'commandHistory'])->name('command-history');
+        });
+
+        // Audit Logs
+        Route::get('/audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
     });
 });
 

@@ -350,30 +350,32 @@ class DeviceManagementTest extends TestCase
         $response->assertSee('Corporate IT');
     }
 
-    public function test_connectivity_status_evaluates_15_minute_threshold(): void
+    public function test_connectivity_status_evaluates_threshold(): void
     {
-        // Enrolled and pinged 5 minutes ago -> Online
+        $offlineSeconds = (int) config('monitoring.offline_after_seconds', 60);
+
+        // Enrolled and pinged within threshold -> Online
         $onlineDevice = Device::factory()->enrolled()->create([
-            'last_seen_at' => now()->subMinutes(5),
+            'last_seen_at' => now()->subSeconds($offlineSeconds / 2),
         ]);
         $this->assertTrue($onlineDevice->isOnline());
 
-        // Enrolled and pinged 20 minutes ago -> Offline
+        // Enrolled and pinged beyond threshold -> Offline
         $offlineDevice = Device::factory()->enrolled()->create([
-            'last_seen_at' => now()->subMinutes(20),
+            'last_seen_at' => now()->subSeconds($offlineSeconds + 10),
         ]);
         $this->assertFalse($offlineDevice->isOnline());
 
         // Pending device never enrolled -> Not online
         $pendingDevice = Device::factory()->create([
             'status' => 'pending',
-            'last_seen_at' => now()->subMinutes(2),
+            'last_seen_at' => now()->subSeconds(10),
         ]);
         $this->assertFalse($pendingDevice->isOnline());
 
         // Revoked device -> Not online
         $revokedDevice = Device::factory()->revoked()->create([
-            'last_seen_at' => now()->subMinutes(2),
+            'last_seen_at' => now()->subSeconds(10),
         ]);
         $this->assertFalse($revokedDevice->isOnline());
     }

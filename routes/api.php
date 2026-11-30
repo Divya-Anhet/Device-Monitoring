@@ -1,27 +1,29 @@
 <?php
 
 use App\Http\Controllers\Api\DeviceEnrollmentController;
+use App\Http\Middleware\AuthenticateDeviceToken;
 use Illuminate\Support\Facades\Route;
 
 /*
 |--------------------------------------------------------------------------
 | Device API Routes
 |--------------------------------------------------------------------------
-| Endpoints utilized by Windows and Android monitoring agents for secure
-| enrollment and device heartbeat telemetry.
+| Endpoints utilized by Windows monitoring agents for secure
+| enrollment, device heartbeat telemetry, activity reporting, and commands.
 */
 
 // Public Device Enrollment Handshake
 Route::prefix('v1/devices')->group(function () {
-    Route::post('/enroll', [DeviceEnrollmentController::class, 'enroll'])->name('api.v1.devices.enroll');
+    Route::post('/enroll', [DeviceEnrollmentController::class, 'enroll'])
+        ->middleware('throttle:30,1')
+        ->name('api.v1.devices.enroll');
 
-    // Authenticated Device Agent Telemetry Routes
-    Route::middleware(\App\Http\Middleware\AuthenticateDeviceToken::class)->group(function () {
+    // Authenticated Device Agent Telemetry & Activity Routes (120 req / min throttle)
+    Route::middleware([AuthenticateDeviceToken::class, 'throttle:120,1'])->group(function () {
         Route::get('/status', [DeviceEnrollmentController::class, 'status'])->name('api.v1.devices.status');
         Route::post('/heartbeat', [DeviceEnrollmentController::class, 'heartbeat'])->name('api.v1.devices.heartbeat');
         Route::post('/applications', [DeviceEnrollmentController::class, 'syncApplications'])->name('api.v1.devices.applications');
+        Route::post('/activities', [DeviceEnrollmentController::class, 'activities'])->name('api.v1.devices.activities');
+        Route::post('/commands/{command}/result', [DeviceEnrollmentController::class, 'updateCommandResult'])->name('api.v1.devices.commands.result');
     });
 });
-
-// Alias for general API path
-Route::post('/devices/enroll', [DeviceEnrollmentController::class, 'enroll'])->name('api.devices.enroll');

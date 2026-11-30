@@ -11,6 +11,23 @@
 
             <div class="flex items-center gap-2">
                 @if (! $device->isRevoked())
+                    @if ($device->isEnrolled() && $device->isOnline())
+                        <form method="POST" action="{{ route('admin.devices.commands.store', $device) }}" class="inline">
+                            @csrf
+                            <input type="hidden" name="type" value="lock">
+                            <button
+                                type="submit"
+                                class="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-100 shadow-xs transition"
+                                onclick="return confirm('Send remote Lock command to this device? The laptop will be locked immediately when received.');"
+                            >
+                                <svg class="h-4 w-4 text-amber-600" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
+                                </svg>
+                                Remote Lock
+                            </button>
+                        </form>
+                    @endif
+
                     <button
                         type="button"
                         @click="reassignModal = true"

@@ -98,6 +98,40 @@
                             </span>
                             <span class="rounded bg-slate-800 px-1.5 py-0.5 text-xs text-slate-400">Next</span>
                         </span>
+
+                        <div class="pt-4 pb-1">
+                            <p class="px-3 text-xs font-semibold uppercase tracking-wider text-slate-400">Reports & Governance</p>
+                        </div>
+
+                        <!-- Reports Links Mobile -->
+                        <div class="space-y-1">
+                            <a href="{{ route('admin.reports.login-logout') }}" class="flex items-center gap-3 rounded-lg {{ request()->routeIs('admin.reports.login-logout') ? 'bg-slate-800 text-white font-semibold' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white' }} px-3 py-2 text-sm transition">
+                                <span class="h-2 w-2 rounded-full bg-indigo-400"></span>
+                                Login / Logout Report
+                            </a>
+                            <a href="{{ route('admin.reports.app-usage') }}" class="flex items-center gap-3 rounded-lg {{ request()->routeIs('admin.reports.app-usage') ? 'bg-slate-800 text-white font-semibold' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white' }} px-3 py-2 text-sm transition">
+                                <span class="h-2 w-2 rounded-full bg-emerald-400"></span>
+                                App Usage Report
+                            </a>
+                            <a href="{{ route('admin.reports.online-offline') }}" class="flex items-center gap-3 rounded-lg {{ request()->routeIs('admin.reports.online-offline') ? 'bg-slate-800 text-white font-semibold' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white' }} px-3 py-2 text-sm transition">
+                                <span class="h-2 w-2 rounded-full bg-amber-400"></span>
+                                Online / Offline History
+                            </a>
+                            <a href="{{ route('admin.reports.command-history') }}" class="flex items-center gap-3 rounded-lg {{ request()->routeIs('admin.reports.command-history') ? 'bg-slate-800 text-white font-semibold' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white' }} px-3 py-2 text-sm transition">
+                                <span class="h-2 w-2 rounded-full bg-rose-400"></span>
+                                Command History
+                            </a>
+                        </div>
+
+                        <a href="{{ route('admin.audit-logs.index') }}" class="flex items-center justify-between rounded-lg {{ request()->routeIs('admin.audit-logs*') ? 'bg-slate-800 text-white font-semibold shadow-xs' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white' }} px-3 py-2 text-sm transition">
+                            <span class="flex items-center gap-3">
+                                <svg class="h-5 w-5 {{ request()->routeIs('admin.audit-logs*') ? 'text-indigo-400' : 'text-slate-400' }}" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                </svg>
+                                Audit Logs
+                            </span>
+                            <span class="rounded bg-indigo-500/20 px-1.5 py-0.5 text-xs text-indigo-300 font-medium">Logs</span>
+                        </a>
                     </nav>
 
                     <div class="border-t border-slate-800 pt-4">
@@ -173,6 +207,48 @@
                             </span>
                             <span class="rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-400">Next</span>
                         </div>
+
+                        <div class="pt-5 pb-2">
+                            <p class="px-3.5 text-xs font-semibold uppercase tracking-wider text-slate-400">Reports & Governance</p>
+                        </div>
+
+                        <div x-data="{ reportsOpen: {{ request()->routeIs('admin.reports*') ? 'true' : 'false' }} }" class="space-y-1">
+                            <button @click="reportsOpen = !reportsOpen" type="button" class="w-full flex items-center justify-between rounded-lg {{ request()->routeIs('admin.reports*') ? 'bg-indigo-600/10 text-indigo-400 font-semibold' : 'text-slate-400 hover:bg-slate-800/40 hover:text-slate-200' }} px-3.5 py-2 text-sm transition">
+                                <span class="flex items-center gap-3">
+                                    <svg class="h-5 w-5 {{ request()->routeIs('admin.reports*') ? 'text-indigo-400' : 'text-slate-400' }}" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                                    </svg>
+                                    Reports
+                                </span>
+                                <svg class="h-4 w-4 transform transition-transform duration-200" :class="{ 'rotate-90': reportsOpen }" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                                </svg>
+                            </button>
+                            <div x-show="reportsOpen" x-cloak class="pl-8 pr-2 space-y-1 pt-1">
+                                <a href="{{ route('admin.reports.login-logout') }}" class="block rounded-md px-3 py-1.5 text-xs {{ request()->routeIs('admin.reports.login-logout') ? 'text-white font-semibold bg-slate-800' : 'text-slate-400 hover:text-white hover:bg-slate-800/50' }} transition">
+                                    Login / Logout
+                                </a>
+                                <a href="{{ route('admin.reports.app-usage') }}" class="block rounded-md px-3 py-1.5 text-xs {{ request()->routeIs('admin.reports.app-usage') ? 'text-white font-semibold bg-slate-800' : 'text-slate-400 hover:text-white hover:bg-slate-800/50' }} transition">
+                                    App Usage
+                                </a>
+                                <a href="{{ route('admin.reports.online-offline') }}" class="block rounded-md px-3 py-1.5 text-xs {{ request()->routeIs('admin.reports.online-offline') ? 'text-white font-semibold bg-slate-800' : 'text-slate-400 hover:text-white hover:bg-slate-800/50' }} transition">
+                                    Online / Offline
+                                </a>
+                                <a href="{{ route('admin.reports.command-history') }}" class="block rounded-md px-3 py-1.5 text-xs {{ request()->routeIs('admin.reports.command-history') ? 'text-white font-semibold bg-slate-800' : 'text-slate-400 hover:text-white hover:bg-slate-800/50' }} transition">
+                                    Command History
+                                </a>
+                            </div>
+                        </div>
+
+                        <a href="{{ route('admin.audit-logs.index') }}" class="flex items-center justify-between rounded-lg {{ request()->routeIs('admin.audit-logs*') ? 'bg-indigo-600/10 px-3.5 py-2.5 text-sm font-semibold text-indigo-400 border border-indigo-500/20 shadow-xs' : 'px-3.5 py-2.5 text-sm font-medium text-slate-400 hover:bg-slate-800/40 hover:text-slate-200 transition' }}">
+                            <span class="flex items-center gap-3">
+                                <svg class="h-5 w-5 {{ request()->routeIs('admin.audit-logs*') ? 'text-indigo-400' : 'text-slate-400' }}" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                </svg>
+                                Audit Logs
+                            </span>
+                            <span class="rounded bg-indigo-500/20 px-2 py-0.5 text-xs text-indigo-300 font-medium">Audit</span>
+                        </a>
                     </nav>
 
                     <div class="border-t border-slate-800 pt-4">

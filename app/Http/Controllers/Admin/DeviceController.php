@@ -7,6 +7,7 @@ use App\Http\Requests\Admin\ReassignDeviceRequest;
 use App\Http\Requests\Admin\StoreDeviceRequest;
 use App\Models\Device;
 use App\Models\Employee;
+use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -85,6 +86,13 @@ class DeviceController extends Controller
                 'notes' => 'Initial device provisioning and employee assignment.',
             ]);
 
+            AuditLogger::log('device_provisioned', $createdDevice, [
+                'device_uid' => $createdDevice->device_uid,
+                'name' => $createdDevice->name,
+                'platform' => $createdDevice->platform,
+                'employee_id' => $createdDevice->employee_id,
+            ]);
+
             return $createdDevice;
         });
 
@@ -151,6 +159,12 @@ class DeviceController extends Controller
                 'assigned_at' => now(),
                 'notes' => $request->notes ?: 'Device reassigned by administrator.',
             ]);
+
+            AuditLogger::log('device_reassigned', $device, [
+                'device_uid' => $device->device_uid,
+                'previous_employee_id' => $previousEmployeeId,
+                'new_employee_id' => $newEmployee->id,
+            ]);
         });
 
         return back()->with('status', "Device [{$device->device_uid}] successfully reassigned to {$newEmployee->name}.");
@@ -166,6 +180,11 @@ class DeviceController extends Controller
             'api_token_hash' => null,
             'enrollment_token_hash' => null,
             'enrollment_token_expires_at' => null,
+        ]);
+
+        AuditLogger::log('device_revoked', $device, [
+            'device_uid' => $device->device_uid,
+            'name' => $device->name,
         ]);
 
         return back()->with('status', "Device [{$device->device_uid}] has been revoked. All agent authentication credentials have been invalidated.");

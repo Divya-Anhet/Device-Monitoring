@@ -39,6 +39,9 @@ class Device extends Model
         'enrollment_token_expires_at',
         'api_token_hash',
         'status',
+        'locked_state',
+        'is_demo',
+        'current_username',
         'ip_address',
         'enrolled_at',
         'last_seen_at',
@@ -63,6 +66,8 @@ class Device extends Model
     {
         return [
             'battery_level' => 'integer',
+            'locked_state' => 'boolean',
+            'is_demo' => 'boolean',
             'enrollment_token_expires_at' => 'datetime',
             'enrolled_at' => 'datetime',
             'last_seen_at' => 'datetime',
@@ -91,6 +96,30 @@ class Device extends Model
     public function installedApplications(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(DeviceInstalledApplication::class)->orderBy('name');
+    }
+
+    /**
+     * Get the activities recorded for this device.
+     */
+    public function activities(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(DeviceActivity::class)->latest('started_at');
+    }
+
+    /**
+     * Get the commands issued for this device.
+     */
+    public function commands(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(DeviceCommand::class)->latest('created_at');
+    }
+
+    /**
+     * Get status logs for this device.
+     */
+    public function statusLogs(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(DeviceStatusLog::class)->latest('changed_at');
     }
 
     /**
@@ -140,11 +169,13 @@ class Device extends Model
     }
 
     /**
-     * Determine if the device is currently online (seen in last 15 minutes).
+     * Determine if the device is currently online (seen within configured threshold).
      */
     public function isOnline(): bool
     {
-        return $this->isEnrolled() && $this->last_seen_at && $this->last_seen_at->isAfter(now()->subMinutes(15));
+        $offlineSeconds = (int) config('monitoring.offline_after_seconds', 60);
+
+        return $this->isEnrolled() && $this->last_seen_at && $this->last_seen_at->isAfter(now()->subSeconds($offlineSeconds));
     }
 
     /**

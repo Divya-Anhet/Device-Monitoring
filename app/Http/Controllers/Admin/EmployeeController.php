@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreEmployeeRequest;
 use App\Http\Requests\Admin\UpdateEmployeeRequest;
 use App\Models\Employee;
+use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -53,6 +54,12 @@ class EmployeeController extends Controller
     {
         $employee = Employee::create($request->validated());
 
+        AuditLogger::log('employee_created', $employee, [
+            'employee_id' => $employee->employee_id,
+            'name' => $employee->name,
+            'email' => $employee->email,
+        ]);
+
         return redirect()
             ->route('admin.employees.show', $employee)
             ->with('status', "Employee [{$employee->employee_id}] created successfully.");
@@ -83,6 +90,12 @@ class EmployeeController extends Controller
     {
         $employee->update($request->validated());
 
+        AuditLogger::log('employee_updated', $employee, [
+            'employee_id' => $employee->employee_id,
+            'name' => $employee->name,
+            'email' => $employee->email,
+        ]);
+
         return redirect()
             ->route('admin.employees.show', $employee)
             ->with('status', "Employee [{$employee->employee_id}] updated successfully.");
@@ -95,6 +108,11 @@ class EmployeeController extends Controller
     {
         $newStatus = $employee->status === 'active' ? 'inactive' : 'active';
         $employee->update(['status' => $newStatus]);
+
+        AuditLogger::log('employee_status_toggled', $employee, [
+            'employee_id' => $employee->employee_id,
+            'new_status' => $newStatus,
+        ]);
 
         $statusLabel = ucfirst($newStatus);
 

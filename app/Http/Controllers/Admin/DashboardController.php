@@ -14,11 +14,13 @@ class DashboardController extends Controller
      */
     public function index(): View
     {
+        $offlineSeconds = (int) config('monitoring.offline_after_seconds', 60);
+
         $stats = [
             'total_devices' => Device::count(),
-            'online_devices' => Device::where('status', 'enrolled')->where('last_seen_at', '>=', now()->subMinutes(15))->count(),
-            'offline_devices' => Device::where('status', 'enrolled')->where(function ($q) {
-                $q->whereNull('last_seen_at')->orWhere('last_seen_at', '<', now()->subMinutes(15));
+            'online_devices' => Device::where('status', 'enrolled')->where('last_seen_at', '>=', now()->subSeconds($offlineSeconds))->count(),
+            'offline_devices' => Device::where('status', 'enrolled')->where(function ($q) use ($offlineSeconds) {
+                $q->whereNull('last_seen_at')->orWhere('last_seen_at', '<', now()->subSeconds($offlineSeconds));
             })->count(),
             'total_employees' => Employee::count(),
         ];

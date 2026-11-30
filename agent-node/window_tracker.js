@@ -1,0 +1,124 @@
+const { v4: uuidv4 } = require('uuid');
+const logger = require('./logger');
+const queue = require('./queue');
+const { formatDateTime } = require('./date_helper');
+
+class WindowTracker {
+  constructor(apiClient) {
+    this.api = apiClient;
+    this.activeWinModule = null;
+    this.currentActivity = null;
+    this.pollInterval = null;
+    this.uploadInterval = null;
+    this.isUploading = false;
+  }
+
+  async init() {
+    try {
+      this.activeWinModule = await import('active-win');
+      logger.info('active-win library loaded successfully');
+    } catch (err) {
+      logger.warn('Failed to dynamically import active-win', err.message);
+    }
+  }
+
+  async pollActiveWindow(currentUsername) {
+    if (!this.activeWinModule || typeof this.activeWinModule.activeWindow !== 'function') {
+      return;
+    }
+
+    try {
+      const win = await this.activeWinModule.activeWindow();
+      const now = new Date();
+
+      if (!win) {
+        // Window could be null if desktop is locked or screensaver is on
+        this.closeCurrentActivity(now);
+        return;
+      }
+
+      const appName = win.owner?.name || win.title || 'Unknown App';
+      const processName = win.owner?.processName || (win.owner?.name ? `${win.owner.name}.exe` : null);
+      const windowTitle = win.title || appName;
+
+      // Check if window or app changed
+      if (
+        !this.currentActivity ||
+        this.currentActivity.app_name !== appName ||
+        this.currentActivity.window_title !== windowTitle
+      ) {
+        // Close prior activity
+        this.closeCurrentActivity(now);
+
+        // Start new activity
+        this.currentActivity = {
+          client_event_id: uuidv4(),
+          type: 'app_focus',
+          windows_username: currentUsername,
+          app_name: appName,
+          process_name: processName,
+          window_title: windowTitle,
+          started_at: formatDateTime(now),
+          ended_at: null,
+          duration_seconds: null,
+        };
+      }
+    } catch (err) {
+      logger.debug('Error polling active window (non-fatal)', err.message);
+    }
+  }
+
+  closeCurrentActivity(endDate = new Date()) {
+    if (!this.currentActivity) return;
+
+    const startDate = new Date(this.currentActivity.started_at);
+    const durationSeconds = Math.max(0, Math.round((endDate.getTime() - startDate.getTime()) / 1000));
+
+    // Only record if duration was at least 1 second
+    if (durationSeconds >= 1) {
+      this.currentActivity.ended_at = formatDateTime(endDate);
+      this.currentActivity.duration_seconds = durationSeconds;
+      queue.push(this.currentActivity);
+      logger.debug(`Closed app focus: [${this.currentActivity.app_name}] - ${durationSeconds}s`);
+    }
+
+    this.currentActivity = null;
+  }
+
+  start(getCurrentUsername) {
+    // Poll every 3 seconds
+    this.pollInterval = setInterval(async () => {
+      await this.pollActiveWindow(getCurrentUsername());
+    }, 3000);
+
+    // Upload batch every 15 seconds
+    this.uploadInterval = setInterval(async () => {
+      await this.flushQueue();
+    }, 15000);
+  }
+
+  async flushQueue() {
+    if (this.isUploading || queue.size() === 0) return;
+
+    this.isUploading = true;
+    const batch = queue.peek(200);
+
+    try {
+      const res = await this.api.activities(batch);
+      logger.info(`Activities uploaded: accepted=${res.accepted}, duplicates=${res.duplicates} (remaining in queue: ${queue.size() - batch.length})`);
+      queue.remove(batch.length);
+    } catch (err) {
+      logger.warn(`Failed to upload ${batch.length} activities (retained in offline queue): ${err.message}`);
+    } finally {
+      this.isUploading = false;
+    }
+  }
+
+  stop() {
+    if (this.pollInterval) clearInterval(this.pollInterval);
+    if (this.uploadInterval) clearInterval(this.uploadInterval);
+    this.closeCurrentActivity(new Date());
+  }
+}
+
+module.exports = WindowTracker;

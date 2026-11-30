@@ -1,0 +1,5 @@
+node_modules/
+config.json
+offline_queue.json
+agent.log
+*.log

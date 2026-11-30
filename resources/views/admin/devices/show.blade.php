@@ -1,0 +1,654 @@
+<x-layouts.admin :title="'Device ' . $device->device_uid . ' - ' . config('app.name')" headerTitle="Device Details">
+    <div class="max-w-6xl mx-auto space-y-6" x-data="{ reassignModal: false }">
+        <!-- Top Navigation & Action Buttons -->
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <a href="{{ route('admin.devices.index') }}" class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-800 transition">
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
+                </svg>
+                Back to Device Inventory
+            </a>
+
+            <div class="flex items-center gap-2">
+                @if (! $device->isRevoked())
+                    <button
+                        type="button"
+                        @click="reassignModal = true"
+                        class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 shadow-xs transition"
+                    >
+                        <svg class="h-4 w-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" />
+                        </svg>
+                        Reassign Employee
+                    </button>
+
+                    <form method="POST" action="{{ route('admin.devices.revoke', $device) }}" onsubmit="return confirm('Revoke this device enrollment? Client agent access and all future telemetry will be immediately terminated.');" class="inline">
+                        @csrf
+                        <button
+                            type="submit"
+                            class="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2 text-sm font-medium text-rose-700 hover:bg-rose-100 shadow-xs transition"
+                        >
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
+                            </svg>
+                            Revoke Device Access
+                        </button>
+                    </form>
+                @endif
+            </div>
+        </div>
+
+        <!-- One-Time Token Generation Banner -->
+        @if (session('plain_enrollment_token'))
+            <div class="rounded-xl bg-gradient-to-r from-indigo-900 to-slate-900 text-white p-6 shadow-lg border border-indigo-700">
+                <div class="flex items-start gap-4">
+                    <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-600/50 text-indigo-200 border border-indigo-400/30 shrink-0">
+                        <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 5.25a3 3 0 013 3m3 0a6 6 0 01-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1121.75 8.25z" />
+                        </svg>
+                    </div>
+                    <div class="flex-1">
+                        <h2 class="text-base font-bold text-white">Enrollment Credentials Generated (One-Time View)</h2>
+                        <p class="mt-1 text-xs text-slate-300">
+                            Deliver this enrollment token to the user or IT administrator configuring the client device agent. For security reasons, this token is stored hashed and will never be displayed again.
+                        </p>
+
+                        <div class="mt-4 flex flex-col sm:flex-row sm:items-center gap-3">
+                            <div class="inline-flex items-center gap-3 rounded-lg bg-slate-950 px-4 py-2.5 font-mono text-base font-bold tracking-widest text-emerald-400 border border-slate-700 shadow-inner">
+                                <span>{{ session('plain_enrollment_token') }}</span>
+                            </div>
+                            <span class="text-xs text-amber-300">
+                                ⏳ Expires in 48 hours
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        @endif
+
+        <!-- Profile Hero Header -->
+        <div class="rounded-xl bg-white p-6 shadow-xs border border-slate-200">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div class="flex items-center gap-4">
+                    <div class="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl {{ $device->platform === 'windows' ? 'bg-sky-50 text-sky-600 border border-sky-100' : 'bg-emerald-50 text-emerald-600 border border-emerald-100' }}">
+                        @if ($device->platform === 'windows')
+                            <svg class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 17.25v1.007a3 3 0 01-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0115 18.257V17.25m6-12V15a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 15V5.25m18 0A2.25 2.25 0 0018.75 3H5.25A2.25 2.25 0 003 5.25m18 0H3" />
+                            </svg>
+                        @else
+                            <svg class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                            </svg>
+                        @endif
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-3">
+                            <h1 class="text-2xl font-bold tracking-tight text-slate-900">{{ $device->name }}</h1>
+                            @if ($device->isEnrolled())
+                                <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
+                                    <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+                                    Enrolled
+                                </span>
+                            @elseif ($device->isPending())
+                                <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-inset ring-amber-600/20">
+                                    <span class="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+                                    Pending Setup
+                                </span>
+                            @else
+                                <span class="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-rose-700 ring-1 ring-inset ring-rose-600/20">
+                                    <span class="h-1.5 w-1.5 rounded-full bg-rose-400"></span>
+                                    Revoked
+                                </span>
+                            @endif
+                        </div>
+                        <p class="text-sm text-slate-500 mt-1">
+                            Platform: <span class="text-slate-800 font-semibold capitalize">{{ $device->platform }}</span>
+                            @if ($device->model)
+                                • <span class="text-slate-700 font-medium">Model: {{ $device->model }}</span>
+                            @endif
+                            @if ($device->os_name)
+                                • <span class="text-slate-700">{{ $device->os_name }} ({{ $device->os_version }})</span>
+                            @endif
+                        </p>
+                    </div>
+                </div>
+
+                <div class="sm:text-right">
+                    <span class="text-xs uppercase tracking-wider text-slate-400 font-semibold block">Device UID</span>
+                    <span class="font-mono text-lg font-bold text-slate-900 block mt-0.5">{{ $device->device_uid }}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Hardware Telemetry Metric Cards (Battery, RAM, Storage, Heartbeat) -->
+        <div>
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Live Hardware & Connectivity Telemetry</h2>
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <!-- Connectivity / Heartbeat Card -->
+                <div class="rounded-xl bg-white p-5 shadow-xs border border-slate-200">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-medium text-slate-500 uppercase tracking-wider">Connectivity</span>
+                        <div class="flex h-8 w-8 items-center justify-center rounded-lg {{ $device->isOnline() ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 text-slate-500' }}">
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0" />
+                            </svg>
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        @if ($device->isOnline())
+                            <span class="inline-flex items-center gap-1.5 text-base font-bold text-emerald-600">
+                                <span class="h-2 w-2 rounded-full bg-emerald-500 animate-ping"></span>
+                                Online
+                            </span>
+                            <p class="mt-1 text-xs text-slate-500">Active (seen {{ $device->last_seen_at->diffForHumans() }})</p>
+                        @elseif ($device->last_seen_at)
+                            <span class="inline-flex items-center gap-1.5 text-base font-bold text-slate-700">
+                                <span class="h-2 w-2 rounded-full bg-slate-400"></span>
+                                Offline
+                            </span>
+                            <p class="mt-1 text-xs text-slate-500">Last seen {{ $device->last_seen_at->diffForHumans() }}</p>
+                        @else
+                            <span class="text-sm font-semibold text-slate-400">Never Connected</span>
+                            <p class="mt-1 text-xs text-slate-400">Awaiting initial handshake</p>
+                        @endif
+                    </div>
+                </div>
+
+                <!-- Battery Level Card -->
+                <div class="rounded-xl bg-white p-5 shadow-xs border border-slate-200">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-medium text-slate-500 uppercase tracking-wider">Battery</span>
+                        <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7h12a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V9a2 2 0 012-2zm16 4h1a1 1 0 011 1v2a1 1 0 01-1 1h-1v-4z" />
+                            </svg>
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        @if (! is_null($device->battery_level))
+                            <span class="text-xl font-bold text-slate-900">{{ $device->battery_level }}%</span>
+                            <span class="text-xs text-slate-500 ml-1">({{ $device->battery_status ?: 'Normal' }})</span>
+                            <div class="mt-2 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                                <div class="h-full rounded-full {{ $device->battery_level > 20 ? 'bg-emerald-500' : 'bg-rose-500' }}" style="width: {{ $device->battery_level }}%"></div>
+                            </div>
+                        @else
+                            <span class="text-sm font-medium text-slate-400 italic block">Not reported</span>
+                            <p class="mt-1 text-[11px] text-slate-400">Awaiting agent hardware telemetry</p>
+                        @endif
+                    </div>
+                </div>
+
+                <!-- RAM Card -->
+                <div class="rounded-xl bg-white p-5 shadow-xs border border-slate-200">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-medium text-slate-500 uppercase tracking-wider">Memory (RAM)</span>
+                        <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z" />
+                            </svg>
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        @if ($device->ram_total)
+                            <div class="flex items-baseline justify-between">
+                                <span class="text-base font-bold text-slate-900">{{ $device->ram_used ?: '—' }}</span>
+                                <span class="text-xs text-slate-500">of {{ $device->ram_total }}</span>
+                            </div>
+                            <p class="mt-1 text-[11px] text-slate-500">System Physical Memory</p>
+                        @else
+                            <span class="text-sm font-medium text-slate-400 italic block">Not reported</span>
+                            <p class="mt-1 text-[11px] text-slate-400">Awaiting agent hardware telemetry</p>
+                        @endif
+                    </div>
+                </div>
+
+                <!-- Storage Card -->
+                <div class="rounded-xl bg-white p-5 shadow-xs border border-slate-200">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-medium text-slate-500 uppercase tracking-wider">Storage</span>
+                        <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" />
+                            </svg>
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        @if ($device->storage_total)
+                            <div class="flex items-baseline justify-between">
+                                <span class="text-base font-bold text-slate-900">{{ $device->storage_used ?: '—' }}</span>
+                                <span class="text-xs text-slate-500">of {{ $device->storage_total }}</span>
+                            </div>
+                            <p class="mt-1 text-[11px] text-slate-500">Primary Disk Space</p>
+                        @else
+                            <span class="text-sm font-medium text-slate-400 italic block">Not reported</span>
+                            <p class="mt-1 text-[11px] text-slate-400">Awaiting agent hardware telemetry</p>
+                        @endif
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Details Grid: Specs & Employee -->
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            <!-- Hardware Specifications (Span 2) -->
+            <div class="lg:col-span-2 space-y-6">
+                <div class="rounded-xl bg-white shadow-xs border border-slate-200 overflow-hidden">
+                    <div class="border-b border-slate-200 px-6 py-4">
+                        <h2 class="text-base font-semibold text-slate-900">Hardware & Platform Specifications</h2>
+                    </div>
+
+                    <div class="px-6 py-5">
+                        <dl class="grid grid-cols-1 gap-y-4 gap-x-6 sm:grid-cols-2 text-sm">
+                            <div class="pb-3 border-b border-slate-100">
+                                <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Device UID</dt>
+                                <dd class="mt-1 font-mono font-medium text-slate-900">{{ $device->device_uid }}</dd>
+                            </div>
+
+                            <div class="pb-3 border-b border-slate-100">
+                                <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Target Platform</dt>
+                                <dd class="mt-1 font-medium text-slate-900 capitalize">{{ $device->platform }}</dd>
+                            </div>
+
+                            <div class="pb-3 border-b border-slate-100">
+                                <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Hardware Model</dt>
+                                <dd class="mt-1 font-medium text-slate-900">{{ $device->model ?: 'Awaiting telemetry' }}</dd>
+                            </div>
+
+                            <div class="pb-3 border-b border-slate-100">
+                                <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Serial Number</dt>
+                                <dd class="mt-1 font-mono text-slate-900">{{ $device->serial_number ?: 'Not specified' }}</dd>
+                            </div>
+
+                            <div class="pb-3 border-b border-slate-100">
+                                <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Hardware UUID</dt>
+                                <dd class="mt-1 font-mono text-xs text-slate-900">
+                                    {{ $device->hardware_uuid ?: 'Awaiting endpoint agent handshake' }}
+                                </dd>
+                            </div>
+
+                            <div class="pb-3 border-b border-slate-100">
+                                <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Operating System</dt>
+                                <dd class="mt-1 font-medium text-slate-900">{{ $device->os_name ?: 'Awaiting telemetry' }}</dd>
+                            </div>
+
+                            <div class="pb-3 border-b border-slate-100 sm:border-b-0">
+                                <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">OS Build / Version</dt>
+                                <dd class="mt-1 font-mono text-xs text-slate-900">{{ $device->os_version ?: 'Awaiting telemetry' }}</dd>
+                            </div>
+
+                            <div class="pb-3 border-b border-slate-100 sm:border-b-0">
+                                <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Endpoint IP Address</dt>
+                                <dd class="mt-1 font-mono text-slate-900">{{ $device->ip_address ?: 'Awaiting connection' }}</dd>
+                            </div>
+
+                            <div class="pt-3 sm:border-t sm:border-slate-100">
+                                <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Enrollment Date</dt>
+                                <dd class="mt-1 font-medium text-slate-900">
+                                    {{ $device->enrolled_at ? $device->enrolled_at->format('M d, Y H:i') : 'Pending enrollment' }}
+                                </dd>
+                            </div>
+
+                            <div class="pt-3 sm:border-t sm:border-slate-100">
+                                <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Last Telemetry Ping</dt>
+                                <dd class="mt-1 font-medium text-slate-900">
+                                    {{ $device->last_seen_at ? $device->last_seen_at->format('M d, Y H:i:s') : 'No pings received' }}
+                                </dd>
+                            </div>
+                        </dl>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Assigned Employee Card & Quick Reassign Trigger -->
+            <div class="space-y-6">
+                <div class="rounded-xl bg-white shadow-xs border border-slate-200 p-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-sm font-semibold uppercase tracking-wider text-slate-500">Assigned Employee</h3>
+                        <span class="rounded bg-indigo-50 px-2 py-0.5 text-xs text-indigo-700 font-medium">Current Owner</span>
+                    </div>
+
+                    @if ($device->employee)
+                        <div class="flex items-center gap-3 pb-4 border-b border-slate-100">
+                            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-100 font-semibold text-sm text-indigo-700">
+                                {{ strtoupper(substr($device->employee->name, 0, 1)) }}
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <p class="text-sm font-bold text-slate-900 truncate">{{ $device->employee->name }}</p>
+                                <p class="text-xs text-slate-500 truncate">{{ $device->employee->email }}</p>
+                            </div>
+                        </div>
+
+                        <dl class="space-y-2.5 text-xs pt-3">
+                            <div class="flex items-center justify-between">
+                                <dt class="text-slate-400">Employee ID</dt>
+                                <dd class="font-mono font-medium text-slate-800">{{ $device->employee->employee_id }}</dd>
+                            </div>
+                            <div class="flex items-center justify-between">
+                                <dt class="text-slate-400">Department</dt>
+                                <dd class="font-medium text-slate-800">{{ $device->employee->department }}</dd>
+                            </div>
+                            <div class="flex items-center justify-between">
+                                <dt class="text-slate-400">Designation</dt>
+                                <dd class="font-medium text-slate-800">{{ $device->employee->designation }}</dd>
+                            </div>
+                        </dl>
+
+                        <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                            <a
+                                href="{{ route('admin.employees.show', $device->employee) }}"
+                                class="text-xs font-semibold text-indigo-600 hover:text-indigo-800 transition"
+                            >
+                                View Profile &rarr;
+                            </a>
+                            @if (! $device->isRevoked())
+                                <button
+                                    type="button"
+                                    @click="reassignModal = true"
+                                    class="text-xs font-semibold text-slate-700 hover:text-slate-900 underline"
+                                >
+                                    Reassign
+                                </button>
+                            @endif
+                        </div>
+                    @else
+                        <p class="text-xs text-slate-500 italic">No employee currently assigned.</p>
+                    @endif
+                </div>
+
+                <!-- Security Credentials Info -->
+                <div class="rounded-xl bg-white shadow-xs border border-slate-200 p-6">
+                    <h3 class="text-sm font-semibold uppercase tracking-wider text-slate-500 mb-3">Security & Tokens</h3>
+                    <dl class="space-y-2.5 text-xs">
+                        <div class="flex items-center justify-between">
+                            <dt class="text-slate-400">Enrollment Token</dt>
+                            <dd class="font-medium text-slate-700">
+                                @if ($device->isEnrolled())
+                                    <span class="text-emerald-600 font-medium">Consumed & Invalidated</span>
+                                @elseif ($device->isPending())
+                                    <span class="text-amber-600 font-medium">Active (Hashed SHA-256)</span>
+                                @else
+                                    <span class="text-slate-400">Invalidated</span>
+                                @endif
+                            </dd>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <dt class="text-slate-400">Device API Token</dt>
+                            <dd class="font-medium text-slate-700">
+                                @if ($device->isEnrolled())
+                                    <span class="text-emerald-600 font-medium">Active (Hashed SHA-256)</span>
+                                @elseif ($device->isRevoked())
+                                    <span class="text-rose-600 font-medium">Revoked</span>
+                                @else
+                                    <span class="text-slate-400">Not yet issued</span>
+                                @endif
+                            </dd>
+                        </div>
+                    </dl>
+                </div>
+            </div>
+        </div>
+
+        <!-- Section: Device Assignment History -->
+        <div class="rounded-xl bg-white shadow-xs border border-slate-200 overflow-hidden">
+            <div class="border-b border-slate-200 px-6 py-4 flex items-center justify-between">
+                <div>
+                    <h2 class="text-base font-semibold text-slate-900">Device Assignment History</h2>
+                    <p class="text-xs text-slate-500">Audit trail of employee handovers, reassignments, and administrative allocations.</p>
+                </div>
+                <span class="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
+                    {{ $device->assignments->count() }} {{ Str::plural('event', $device->assignments->count()) }}
+                </span>
+            </div>
+
+            @if ($device->assignments->isNotEmpty())
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+                        <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                            <tr>
+                                <th scope="col" class="px-6 py-3">Assigned Employee</th>
+                                <th scope="col" class="px-6 py-3">Previous Employee</th>
+                                <th scope="col" class="px-6 py-3">Assigned By</th>
+                                <th scope="col" class="px-6 py-3">Assignment Date</th>
+                                <th scope="col" class="px-6 py-3">Reassigned / Ended Date</th>
+                                <th scope="col" class="px-6 py-3">Notes</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-200 bg-white text-xs">
+                            @foreach ($device->assignments as $assignment)
+                                <tr class="hover:bg-slate-50/60 transition">
+                                    <td class="whitespace-nowrap px-6 py-3.5 font-medium text-slate-900">
+                                        <div class="flex items-center gap-2">
+                                            @if ($assignment->isActive())
+                                                <span class="h-2 w-2 rounded-full bg-emerald-500" title="Current Active Assignment"></span>
+                                            @else
+                                                <span class="h-2 w-2 rounded-full bg-slate-300"></span>
+                                            @endif
+                                            <span>{{ $assignment->employee?->name ?: 'Unknown' }}</span>
+                                            <span class="font-mono text-slate-400 text-[10px]">({{ $assignment->employee?->employee_id }})</span>
+                                        </div>
+                                    </td>
+                                    <td class="whitespace-nowrap px-6 py-3.5 text-slate-600">
+                                        @if ($assignment->previousEmployee)
+                                            <span>{{ $assignment->previousEmployee->name }}</span>
+                                            <span class="font-mono text-slate-400 text-[10px]">({{ $assignment->previousEmployee->employee_id }})</span>
+                                        @else
+                                            <span class="text-slate-400 italic">Initial Provisioning</span>
+                                        @endif
+                                    </td>
+                                    <td class="whitespace-nowrap px-6 py-3.5 text-slate-600">
+                                        {{ $assignment->assigner?->name ?: 'System' }}
+                                    </td>
+                                    <td class="whitespace-nowrap px-6 py-3.5 text-slate-700">
+                                        {{ $assignment->assigned_at->format('M d, Y H:i') }}
+                                    </td>
+                                    <td class="whitespace-nowrap px-6 py-3.5">
+                                        @if ($assignment->ended_at)
+                                            <span class="text-slate-600">{{ $assignment->ended_at->format('M d, Y H:i') }}</span>
+                                        @else
+                                            <span class="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
+                                                Active Now
+                                            </span>
+                                        @endif
+                                    </td>
+                                    <td class="px-6 py-3.5 text-slate-500 max-w-xs truncate" title="{{ $assignment->notes }}">
+                                        {{ $assignment->notes ?: '—' }}
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @else
+                <div class="p-6 text-center text-xs text-slate-400 italic">
+                    No assignment records logged yet.
+                </div>
+            @endif
+        </div>
+
+        <!-- Section: Installed Applications Inventory -->
+        <div class="rounded-xl bg-white shadow-xs border border-slate-200 overflow-hidden" x-data="{ query: '' }">
+            <div class="border-b border-slate-200 px-6 py-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                    <h2 class="text-base font-semibold text-slate-900">Installed Applications Inventory</h2>
+                    <p class="text-xs text-slate-500">Software packages and workstation applications reported by the monitoring agent.</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <span class="rounded bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                        {{ $device->installedApplications->count() }} {{ Str::plural('application', $device->installedApplications->count()) }}
+                    </span>
+                    @if ($device->installedApplications->isNotEmpty())
+                        <div class="relative">
+                            <input
+                                type="text"
+                                x-model="query"
+                                placeholder="Filter applications..."
+                                class="rounded-lg border-0 bg-slate-50 py-1.5 pl-3 pr-3 text-xs text-slate-900 ring-1 ring-inset ring-slate-200 focus:bg-white focus:ring-2 focus:ring-indigo-600 w-44"
+                            >
+                        </div>
+                    @endif
+                </div>
+            </div>
+
+            @if ($device->installedApplications->isNotEmpty())
+                <div class="overflow-x-auto">
+                    <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+                        <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                            <tr>
+                                <th scope="col" class="px-6 py-3">Application Name</th>
+                                <th scope="col" class="px-6 py-3">Version</th>
+                                <th scope="col" class="px-6 py-3">Publisher / Vendor</th>
+                                <th scope="col" class="px-6 py-3">Installation Date</th>
+                                <th scope="col" class="px-6 py-3 text-right">Package Size</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-200 bg-white text-xs">
+                            @foreach ($device->installedApplications as $app)
+                                <tr
+                                    class="hover:bg-slate-50/60 transition"
+                                    x-show="!query || '{{ strtolower(addslashes($app->name)) }}'.includes(query.toLowerCase()) || '{{ strtolower(addslashes($app->publisher)) }}'.includes(query.toLowerCase())"
+                                >
+                                    <td class="whitespace-nowrap px-6 py-3.5 font-semibold text-slate-900">
+                                        <div class="flex items-center gap-2">
+                                            <div class="flex h-6 w-6 items-center justify-center rounded bg-slate-100 text-slate-600 text-[10px] font-bold">
+                                                {{ strtoupper(substr($app->name, 0, 1)) }}
+                                            </div>
+                                            <span>{{ $app->name }}</span>
+                                        </div>
+                                    </td>
+                                    <td class="whitespace-nowrap px-6 py-3.5 font-mono text-slate-600">
+                                        {{ $app->version ?: '—' }}
+                                    </td>
+                                    <td class="whitespace-nowrap px-6 py-3.5 text-slate-600">
+                                        {{ $app->publisher ?: '—' }}
+                                    </td>
+                                    <td class="whitespace-nowrap px-6 py-3.5 text-slate-600">
+                                        {{ $app->installed_at ? $app->installed_at->format('M d, Y') : '—' }}
+                                    </td>
+                                    <td class="whitespace-nowrap px-6 py-3.5 text-right font-mono text-slate-600">
+                                        {{ $app->size ?: '—' }}
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @else
+                <!-- Clean Empty State for Applications -->
+                <div class="flex flex-col items-center justify-center py-12 px-4 text-center">
+                    <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 mb-3 ring-1 ring-slate-200">
+                        <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+                        </svg>
+                    </div>
+                    <h4 class="text-sm font-semibold text-slate-900">No applications synchronized yet</h4>
+                    <p class="mt-1 max-w-sm text-xs text-slate-500">
+                        Installed applications inventory will be retrieved and listed here once the Windows or Android device agent performs software inventory synchronization.
+                    </p>
+                </div>
+            @endif
+        </div>
+
+        <!-- Reassignment Modal (Alpine.js) -->
+        <div
+            x-show="reassignModal"
+            x-cloak
+            class="fixed inset-0 z-50 overflow-y-auto"
+            aria-labelledby="modal-title"
+            role="dialog"
+            aria-modal="true"
+        >
+            <div class="flex min-h-screen items-end justify-center px-4 pt-4 pb-20 text-center sm:block sm:p-0">
+                <div
+                    x-show="reassignModal"
+                    x-transition:enter="ease-out duration-300"
+                    x-transition:enter-start="opacity-0"
+                    x-transition:enter-end="opacity-100"
+                    x-transition:leave="ease-in duration-200"
+                    x-transition:leave-start="opacity-100"
+                    x-transition:leave-end="opacity-0"
+                    class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"
+                    @click="reassignModal = false"
+                ></div>
+
+                <span class="hidden sm:inline-block sm:h-screen sm:align-middle" aria-hidden="true">&#8203;</span>
+
+                <div
+                    x-show="reassignModal"
+                    x-transition:enter="ease-out duration-300"
+                    x-transition:enter-start="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
+                    x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
+                    x-transition:leave="ease-in duration-200"
+                    x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
+                    x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
+                    class="inline-block transform overflow-hidden rounded-2xl bg-white text-left align-bottom shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-lg sm:align-middle"
+                >
+                    <div class="border-b border-slate-100 px-6 py-4 flex items-center justify-between">
+                        <h3 class="text-base font-bold text-slate-900" id="modal-title">Reassign Device</h3>
+                        <button type="button" @click="reassignModal = false" class="text-slate-400 hover:text-slate-600">
+                            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+
+                    <form action="{{ route('admin.devices.reassign', $device) }}" method="POST" class="p-6 space-y-4">
+                        @csrf
+
+                        <div class="rounded-lg bg-slate-50 p-3 border border-slate-200 text-xs space-y-1">
+                            <p class="text-slate-600">Device: <span class="font-semibold text-slate-900">{{ $device->name }}</span> ({{ $device->device_uid }})</p>
+                            <p class="text-slate-600">Current Owner: <span class="font-semibold text-slate-900">{{ $device->employee?->name ?: 'Unassigned' }}</span></p>
+                        </div>
+
+                        <div>
+                            <label for="modal_employee_id" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1">
+                                Select New Employee <span class="text-rose-500">*</span>
+                            </label>
+                            <select
+                                id="modal_employee_id"
+                                name="employee_id"
+                                required
+                                class="block w-full rounded-lg border-0 bg-white px-3.5 py-2 text-sm text-slate-900 shadow-xs ring-1 ring-inset ring-slate-300 focus:ring-2 focus:ring-inset focus:ring-indigo-600"
+                            >
+                                <option value="">Choose an active employee...</option>
+                                @foreach ($activeEmployees as $emp)
+                                    <option value="{{ $emp->id }}">
+                                        {{ $emp->name }} ({{ $emp->employee_id }} • {{ $emp->department }})
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div>
+                            <label for="reassign_notes" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1">
+                                Reassignment Notes / Reason
+                            </label>
+                            <textarea
+                                id="reassign_notes"
+                                name="notes"
+                                rows="3"
+                                placeholder="e.g. Workstation reassigned due to department transfer..."
+                                class="block w-full rounded-lg border-0 bg-white px-3.5 py-2 text-sm text-slate-900 shadow-xs ring-1 ring-inset ring-slate-300 placeholder:text-slate-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600"
+                            ></textarea>
+                        </div>
+
+                        <div class="mt-5 flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+                            <button
+                                type="button"
+                                @click="reassignModal = false"
+                                class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="submit"
+                                class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 transition"
+                            >
+                                Confirm Reassignment
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</x-layouts.admin>

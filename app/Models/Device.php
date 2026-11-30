@@ -1,0 +1,161 @@
+<?php
+
+namespace App\Models;
+
+use Database\Factories\DeviceFactory;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Str;
+
+class Device extends Model
+{
+    /** @use HasFactory<DeviceFactory> */
+    use HasFactory;
+
+    /**
+     * The attributes that are mass assignable.
+     *
+     * @var list<string>
+     */
+    protected $fillable = [
+        'device_uid',
+        'employee_id',
+        'name',
+        'platform',
+        'model',
+        'hardware_uuid',
+        'os_name',
+        'os_version',
+        'serial_number',
+        'battery_level',
+        'battery_status',
+        'ram_total',
+        'ram_used',
+        'storage_total',
+        'storage_used',
+        'enrollment_token_hash',
+        'enrollment_token_expires_at',
+        'api_token_hash',
+        'status',
+        'ip_address',
+        'enrolled_at',
+        'last_seen_at',
+    ];
+
+    /**
+     * The attributes that should be hidden for serialization.
+     *
+     * @var list<string>
+     */
+    protected $hidden = [
+        'enrollment_token_hash',
+        'api_token_hash',
+    ];
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'battery_level' => 'integer',
+            'enrollment_token_expires_at' => 'datetime',
+            'enrolled_at' => 'datetime',
+            'last_seen_at' => 'datetime',
+        ];
+    }
+
+    /**
+     * Get the employee that owns the device.
+     */
+    public function employee(): BelongsTo
+    {
+        return $this->belongsTo(Employee::class);
+    }
+
+    /**
+     * Get the assignment history for this device.
+     */
+    public function assignments(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(DeviceAssignment::class)->latest('assigned_at');
+    }
+
+    /**
+     * Get the installed applications inventory for this device.
+     */
+    public function installedApplications(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(DeviceInstalledApplication::class)->orderBy('name');
+    }
+
+    /**
+     * Scope a query to search devices by name, UID, hardware UUID, serial, or employee.
+     */
+    public function scopeSearch(Builder $query, ?string $term): Builder
+    {
+        if (blank($term)) {
+            return $query;
+        }
+
+        return $query->where(function (Builder $q) use ($term) {
+            $q->where('devices.name', 'like', "%{$term}%")
+              ->orWhere('devices.device_uid', 'like', "%{$term}%")
+              ->orWhere('devices.hardware_uuid', 'like', "%{$term}%")
+              ->orWhere('devices.serial_number', 'like', "%{$term}%")
+              ->orWhereHas('employee', function (Builder $eq) use ($term) {
+                  $eq->where('name', 'like', "%{$term}%")
+                     ->orWhere('email', 'like', "%{$term}%")
+                     ->orWhere('employee_id', 'like', "%{$term}%");
+              });
+        });
+    }
+
+    /**
+     * Check if device is enrolled.
+     */
+    public function isEnrolled(): bool
+    {
+        return $this->status === 'enrolled';
+    }
+
+    /**
+     * Check if device is pending enrollment.
+     */
+    public function isPending(): bool
+    {
+        return $this->status === 'pending';
+    }
+
+    /**
+     * Check if device is revoked.
+     */
+    public function isRevoked(): bool
+    {
+        return $this->status === 'revoked';
+    }
+
+    /**
+     * Determine if the device is currently online (seen in last 15 minutes).
+     */
+    public function isOnline(): bool
+    {
+        return $this->isEnrolled() && $this->last_seen_at && $this->last_seen_at->isAfter(now()->subMinutes(15));
+    }
+
+    /**
+     * Generate a unique device UID.
+     */
+    public static function generateUid(): string
+    {
+        do {
+            $uid = 'DEV-' . strtoupper(Str::random(8));
+        } while (static::where('device_uid', $uid)->exists());
+
+        return $uid;
+    }
+}

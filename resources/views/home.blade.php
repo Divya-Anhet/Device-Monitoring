@@ -40,6 +40,13 @@
                 Show details
             </button>
 
+            <a
+                href="{{ route('admin.login') }}"
+                class="mt-6 ml-3 inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-indigo-500"
+            >
+                Super Admin Portal &rarr;
+            </a>
+
             <p
                 class="mt-4 text-sm text-slate-600"
                 x-show="expanded"

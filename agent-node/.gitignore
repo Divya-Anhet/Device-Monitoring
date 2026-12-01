@@ -1,5 +1,6 @@
 node_modules/
 config.json
 offline_queue.json
+rejected_activities.json
 agent.log
 *.log

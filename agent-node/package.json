@@ -5,7 +5,8 @@
   "main": "agent.js",
   "scripts": {
     "start": "node agent.js",
-    "mock": "node agent.js --mock"
+    "mock": "node agent.js --mock",
+    "test": "node test_setup_server.js && node test_activity_resilience.js"
   },
   "dependencies": {
     "systeminformation": "^5.23.5",

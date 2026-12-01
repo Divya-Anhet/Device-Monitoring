@@ -5,6 +5,7 @@ const { v4: uuidv4 } = require('uuid');
 const logger = require('./logger');
 const queue = require('./queue');
 const { formatDateTime } = require('./date_helper');
+const { FIELD_LIMITS, truncateString, normalizeActivity } = require('./activity_helper');
 
 class SessionMonitor {
   constructor(onSessionChange) {
@@ -62,18 +63,19 @@ class SessionMonitor {
       const type = data.type === 'logon' ? 'login' :
                    data.type === 'logoff' ? 'logout' :
                    data.type; // 'lock' or 'unlock'
+      const username = truncateString(data.user, FIELD_LIMITS.windows_username);
 
-      logger.info(`Session event detected: [${type}] for user [${data.user}]`);
+      logger.info(`Session event detected: [${type}] for user [${username}]`);
 
-      queue.push({
+      queue.push(normalizeActivity({
         client_event_id: uuidv4(),
         type,
-        windows_username: data.user,
+        windows_username: username,
         started_at: formatDateTime(now),
-      });
+      }));
 
       if (typeof this.onSessionChange === 'function') {
-        this.onSessionChange(type, data.user);
+        this.onSessionChange(type, username);
       }
     } else if (data.event === 'idle') {
       const idleSec = data.idle_seconds || 0;
@@ -83,11 +85,11 @@ class SessionMonitor {
         this.isIdle = true;
         this.idleStartTime = new Date(Date.now() - (idleSec * 1000));
         logger.info(`User entered idle state (${idleSec}s inactive)`);
-        queue.push({
+        queue.push(normalizeActivity({
           client_event_id: uuidv4(),
           type: 'idle_start',
           started_at: formatDateTime(this.idleStartTime),
-        });
+        }));
       } else if (idleSec < 10 && this.isIdle) {
         // User resumed input
         this.isIdle = false;
@@ -95,13 +97,13 @@ class SessionMonitor {
         const duration = this.idleStartTime ? Math.max(0, Math.round((endedAt.getTime() - this.idleStartTime.getTime()) / 1000)) : null;
 
         logger.info(`User returned from idle (total idle duration: ${duration}s)`);
-        queue.push({
+        queue.push(normalizeActivity({
           client_event_id: uuidv4(),
           type: 'idle_end',
           started_at: formatDateTime(this.idleStartTime || endedAt),
           ended_at: formatDateTime(endedAt),
           duration_seconds: duration,
-        });
+        }));
         this.idleStartTime = null;
       }
     }

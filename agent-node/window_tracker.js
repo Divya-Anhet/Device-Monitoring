@@ -2,6 +2,8 @@ const { v4: uuidv4 } = require('uuid');
 const logger = require('./logger');
 const queue = require('./queue');
 const { formatDateTime } = require('./date_helper');
+const { FIELD_LIMITS, truncateString, normalizeActivity } = require('./activity_helper');
+const { flushActivityQueue } = require('./activity_uploader');
 
 class WindowTracker {
   constructor(apiClient) {
@@ -37,9 +39,13 @@ class WindowTracker {
         return;
       }
 
-      const appName = win.owner?.name || win.title || 'Unknown App';
-      const processName = win.owner?.processName || (win.owner?.name ? `${win.owner.name}.exe` : null);
-      const windowTitle = win.title || appName;
+      const appName = truncateString(win.owner?.name || win.title || 'Unknown App', FIELD_LIMITS.app_name);
+      const processName = truncateString(
+        win.owner?.processName || (win.owner?.name ? `${win.owner.name}.exe` : null),
+        FIELD_LIMITS.process_name
+      );
+      const windowTitle = truncateString(win.title || appName, FIELD_LIMITS.window_title);
+      const windowsUsername = truncateString(currentUsername, FIELD_LIMITS.windows_username);
 
       // Check if window or app changed
       if (
@@ -51,17 +57,17 @@ class WindowTracker {
         this.closeCurrentActivity(now);
 
         // Start new activity
-        this.currentActivity = {
+        this.currentActivity = normalizeActivity({
           client_event_id: uuidv4(),
           type: 'app_focus',
-          windows_username: currentUsername,
+          windows_username: windowsUsername,
           app_name: appName,
           process_name: processName,
           window_title: windowTitle,
           started_at: formatDateTime(now),
           ended_at: null,
           duration_seconds: null,
-        };
+        });
       }
     } catch (err) {
       logger.debug('Error polling active window (non-fatal)', err.message);
@@ -78,7 +84,7 @@ class WindowTracker {
     if (durationSeconds >= 1) {
       this.currentActivity.ended_at = formatDateTime(endDate);
       this.currentActivity.duration_seconds = durationSeconds;
-      queue.push(this.currentActivity);
+      queue.push(normalizeActivity(this.currentActivity));
       logger.debug(`Closed app focus: [${this.currentActivity.app_name}] - ${durationSeconds}s`);
     }
 
@@ -101,14 +107,8 @@ class WindowTracker {
     if (this.isUploading || queue.size() === 0) return;
 
     this.isUploading = true;
-    const batch = queue.peek(200);
-
     try {
-      const res = await this.api.activities(batch);
-      logger.info(`Activities uploaded: accepted=${res.accepted}, duplicates=${res.duplicates} (remaining in queue: ${queue.size() - batch.length})`);
-      queue.remove(batch.length);
-    } catch (err) {
-      logger.warn(`Failed to upload ${batch.length} activities (retained in offline queue): ${err.message}`);
+      await flushActivityQueue(this.api, queue);
     } finally {
       this.isUploading = false;
     }

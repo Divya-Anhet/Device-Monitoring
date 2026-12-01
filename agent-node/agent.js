@@ -14,6 +14,8 @@ const WindowTracker = require('./window_tracker');
 const SessionMonitor = require('./session_monitor');
 const AppScanner = require('./app_scanner');
 const { formatDateTime } = require('./date_helper');
+const { flushActivityQueue } = require('./activity_uploader');
+const { startSetupServer, openBrowser, SETUP_PORT, SETUP_HOST } = require('./setup_server');
 
 const CONFIG_FILE = path.join(__dirname, 'config.json');
 const isMockMode = process.argv.includes('--mock');
@@ -90,6 +92,141 @@ function showTransparencyNotice() {
   }
 }
 
+/**
+ * Perform actual device enrollment handshake against the Laravel API.
+ * Shared between Browser Setup flow and Terminal Fallback flow.
+ */
+async function performEnrollment(apiClient, enrollmentToken, config) {
+  logger.info('Gathering system information for enrollment handshake...');
+  const enrollmentPayload = isMockMode
+    ? {
+        enrollment_token: enrollmentToken,
+        hardware_uuid: 'mock-guid-' + Math.random().toString(36).substring(2, 9),
+        platform: 'windows',
+        os_name: 'Microsoft Windows 11 Pro (Mock)',
+        os_version: '10.0.22631',
+        device_name: 'DEMO-LAPTOP-MOCK',
+        serial_number: 'MOCK-SR-9988',
+      }
+    : await getEnrollmentData(enrollmentToken);
+
+  logger.info('Sending enrollment request to server...');
+  const enrollResult = await apiClient.enroll(enrollmentPayload);
+
+  config.api_token = enrollResult.device_token;
+  config.device_uid = enrollResult.device_uid;
+  saveConfig(config);
+
+  apiClient.setCredentials(config.api_token, config.device_uid);
+  logger.info(`Device successfully enrolled! Assigned UID: [${config.device_uid}]`);
+
+  return enrollResult;
+}
+
+/**
+ * Handle initial enrollment either via local setup web page or console fallback.
+ */
+async function ensureEnrolled(config, apiClient) {
+  if (config.api_token) {
+    logger.info(`Using existing device credentials. UID: [${config.device_uid || 'Unknown'}]`);
+    return;
+  }
+
+  const prefillUrl = config.server_url || 'http://127.0.0.1:8000';
+  const setupUrl = `http://${SETUP_HOST}:${SETUP_PORT}/setup`;
+  let setupHandle = null;
+
+  try {
+    // Start local setup server
+    setupHandle = await startSetupServer({
+      prefillUrl,
+      onEnroll: async ({ serverUrl, enrollmentToken }) => {
+        config.server_url = serverUrl;
+        apiClient.serverUrl = serverUrl;
+        const result = await performEnrollment(apiClient, enrollmentToken, config);
+
+        // Allow response to send back to browser before shutting down setup server
+        setTimeout(async () => {
+          if (setupHandle) {
+            logger.info('Shutting down local setup server...');
+            await setupHandle.close().catch(() => {});
+            setupHandle = null;
+          }
+        }, 800);
+
+        return result;
+      },
+    });
+
+    console.log(`\n\x1b[32m[SETUP READY]\x1b[0m Open browser to complete device enrollment:`);
+    console.log(`\x1b[1m\x1b[36m   -> ${setupUrl}\x1b[0m\n`);
+
+    // Attempt to automatically open the default Windows browser
+    let browserOpened = false;
+    try {
+      await openBrowser(setupUrl);
+      browserOpened = true;
+      logger.info('Opened default web browser for enrollment setup.');
+    } catch (browserErr) {
+      logger.warn(`Could not launch browser automatically (${browserErr.message}). You can open ${setupUrl} manually.`);
+    }
+
+    // Wait until enrollment completes via the web setup page
+    await new Promise((resolve) => {
+      const checkInterval = setInterval(() => {
+        if (config.api_token) {
+          clearInterval(checkInterval);
+          resolve();
+        }
+      }, 500);
+
+      // Console fallback option if user presses Ctrl+C or wants terminal entry
+      // Provide fallback prompt after 15 seconds or immediately if browser failed
+      const fallbackDelay = browserOpened ? 15000 : 2000;
+      setTimeout(async () => {
+        if (!config.api_token && setupHandle) {
+          console.log(`\x1b[33m[TIP]\x1b[0m Setup page still waiting at ${setupUrl}.`);
+          console.log(`      Or you can enter the enrollment token directly in this console:`);
+          const terminalToken = await askQuestion('Enter Enrollment Token (or leave blank to keep using browser): ');
+          if (terminalToken && !config.api_token) {
+            try {
+              await performEnrollment(apiClient, terminalToken.trim().toUpperCase(), config);
+              if (setupHandle) {
+                await setupHandle.close().catch(() => {});
+                setupHandle = null;
+              }
+              resolve();
+            } catch (err) {
+              logger.error(`Console enrollment failed: ${err.message}`);
+            }
+          }
+        }
+      }, fallbackDelay);
+    });
+  } catch (err) {
+    logger.warn(`Could not start setup web server (${err.message}). Falling back to console prompt.`);
+    if (setupHandle) {
+      await setupHandle.close().catch(() => {});
+      setupHandle = null;
+    }
+
+    // Console fallback
+    if (!config.server_url) {
+      config.server_url = await askQuestion('Enter Device Monitoring Server URL (e.g. http://127.0.0.1:8000): ');
+      if (!config.server_url) config.server_url = 'http://127.0.0.1:8000';
+      saveConfig(config);
+      apiClient.serverUrl = config.server_url;
+    }
+
+    const token = await askQuestion('Enter Enrollment Token (e.g. ENROLL-XXXX-XXXX-XXXX): ');
+    if (!token) {
+      logger.error('Enrollment token required. Exiting.');
+      process.exit(1);
+    }
+    await performEnrollment(apiClient, token.trim().toUpperCase(), config);
+  }
+}
+
 async function main() {
   showTransparencyNotice();
 
@@ -98,55 +235,10 @@ async function main() {
   }
 
   let config = loadConfig();
-
-  // If server_url or api_token missing, prompt user
-  if (!config.server_url) {
-    config.server_url = await askQuestion('Enter Device Monitoring Server URL (e.g. http://127.0.0.1:8000): ');
-    if (!config.server_url) config.server_url = 'http://127.0.0.1:8000';
-    saveConfig(config);
-  }
-
   const apiClient = new ApiClient(config);
 
-  if (!config.api_token) {
-    console.log('\n--- Device Enrollment Required ---');
-    const token = await askQuestion('Enter Enrollment Token (e.g. ENROLL-XXXX-XXXX-XXXX): ');
-
-    if (!token) {
-      logger.error('Enrollment token required. Exiting.');
-      process.exit(1);
-    }
-
-    try {
-      logger.info('Gathering system information for enrollment handshake...');
-      const enrollmentPayload = isMockMode
-        ? {
-            enrollment_token: token,
-            hardware_uuid: 'mock-guid-' + Math.random().toString(36).substring(2, 9),
-            platform: 'windows',
-            os_name: 'Microsoft Windows 11 Pro (Mock)',
-            os_version: '10.0.22631',
-            device_name: 'DEMO-LAPTOP-MOCK',
-            serial_number: 'MOCK-SR-9988',
-          }
-        : await getEnrollmentData(token);
-
-      logger.info('Sending enrollment request to server...');
-      const enrollResult = await apiClient.enroll(enrollmentPayload);
-
-      config.api_token = enrollResult.device_token;
-      config.device_uid = enrollResult.device_uid;
-      saveConfig(config);
-
-      apiClient.setCredentials(config.api_token, config.device_uid);
-      logger.info(`Device successfully enrolled! Assigned UID: [${config.device_uid}]`);
-    } catch (err) {
-      logger.error(`Enrollment failed: ${err.message}`, err.data || null);
-      process.exit(1);
-    }
-  } else {
-    logger.info(`Using existing device credentials. UID: [${config.device_uid || 'Unknown'}]`);
-  }
+  // Run initial enrollment if unauthenticated
+  await ensureEnrolled(config, apiClient);
 
   // Runtime State
   let currentUsername = os.userInfo()?.username || process.env.USERNAME || 'demo.user';
@@ -265,14 +357,7 @@ async function main() {
   if (isMockMode) {
     setInterval(async () => {
       if (queue.size() > 0) {
-        const batch = queue.peek(200);
-        try {
-          const res = await apiClient.activities(batch);
-          logger.info(`[Mock] Activities uploaded: accepted=${res.accepted}, duplicates=${res.duplicates}`);
-          queue.remove(batch.length);
-        } catch (e) {
-          logger.warn('[Mock] Activity upload failed:', e.message);
-        }
+        await flushActivityQueue(apiClient, queue, { logPrefix: '[Mock]' });
       }
     }, 15000);
   }
@@ -293,16 +378,10 @@ async function main() {
       started_at: formatDateTime(new Date()),
     });
 
-    // Flush any remaining items in queue
+    // Flush any remaining items in queue (with 422 poison-pill isolation)
     if (queue.size() > 0) {
-      try {
-        const batch = queue.peek(200);
-        logger.info(`Flushing final ${batch.length} activities to server...`);
-        await apiClient.activities(batch);
-        queue.remove(batch.length);
-      } catch (err) {
-        logger.warn('Failed to flush activities on exit', err.message);
-      }
+      logger.info(`Flushing final ${queue.size()} activities to server...`);
+      await flushActivityQueue(apiClient, queue, { logPrefix: '[ExitFlush]' });
     }
 
     logger.info('Agent stopped.');

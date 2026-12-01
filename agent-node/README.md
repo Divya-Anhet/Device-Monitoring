@@ -44,10 +44,12 @@ This agent enforces corporate compliance with strict non-invasive boundaries:
 npm start
 # OR double-click start-agent.bat
 ```
-- On first launch without a `config.json`, the agent prompts for:
-  1. **Server URL**: e.g., `http://127.0.0.1:8000`
-  2. **Enrollment Token**: The one-time token generated in the Admin Portal (e.g. `ENROLL-XXXX-XXXX-XXXX`)
-- The agent completes the handshake, persists `api_token` in `config.json`, and starts sending heartbeats every 10s.
+- **Local Browser Setup Page (Option 1)**:
+  - If `config.json` has no `api_token`, the agent starts a local HTTP server at `http://127.0.0.1:7878/setup` and opens your default browser automatically.
+  - The setup page displays the complete Transparency Notice, pre-fills the Server URL, and validates the `ENROLL-XXXX-XXXX-XXXX` token format.
+  - The employee must check *"I understand this device is monitored by company IT"* before the Enroll button activates.
+  - Once submitted and verified against the backend API, `config.json` is saved, the setup server shuts down, and background telemetry begins.
+  - **Console Fallback**: If the browser cannot be opened, the terminal displays the setup link and offers a direct terminal prompt fallback.
 
 ### B. Mock Mode (Testing Server without Windows APIs)
 ```cmd

@@ -3,15 +3,9 @@
         <!-- Welcome Hero Banner -->
         <div class="relative overflow-hidden rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 p-6 sm:p-8 text-white shadow-md border border-slate-800">
             <div class="relative z-10 max-w-2xl">
-                <div class="inline-flex items-center gap-2 rounded-md bg-indigo-500/20 px-2.5 py-1 text-xs font-medium text-indigo-300 ring-1 ring-inset ring-indigo-500/30 mb-3">
-                    Super Admin Console
-                </div>
                 <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-white">
                     Welcome back, {{ auth()->user()->name }}
                 </h1>
-                <p class="mt-2 text-sm sm:text-base text-slate-300">
-                    Centralized device monitoring, activity tracking, and fleet management overview.
-                </p>
             </div>
             <!-- Background decorative glow -->
             <div class="absolute -right-10 -bottom-10 h-64 w-64 rounded-full bg-indigo-500/10 blur-3xl pointer-events-none"></div>
@@ -112,7 +106,6 @@
                 <div class="flex items-center justify-between border-b border-slate-200 px-6 py-4">
                     <div>
                         <h3 class="text-base font-semibold text-slate-900">Recent Device Activity</h3>
-                        <p class="text-xs text-slate-500">Live heartbeat telemetry and connection logs</p>
                     </div>
                     <span class="inline-flex items-center rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-600">
                         Real-time feed

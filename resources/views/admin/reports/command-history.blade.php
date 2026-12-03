@@ -6,7 +6,6 @@
         <div class="sm:flex sm:items-center sm:justify-between">
             <div>
                 <h1 class="text-2xl font-bold tracking-tight text-slate-900">Device Command History</h1>
-                <p class="mt-1 text-sm text-slate-500">Audit trail of remote administrative commands issued to devices.</p>
             </div>
             <div class="mt-4 sm:mt-0">
                 <a href="{{ request()->fullUrlWithQuery(['export' => 'csv']) }}" class="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-xs ring-1 ring-inset ring-slate-300 hover:bg-slate-50">

@@ -76,7 +76,6 @@
                                 </svg>
                                 Devices
                             </span>
-                            <span class="rounded bg-indigo-500/20 px-1.5 py-0.5 text-xs text-indigo-300 font-medium">Active</span>
                         </a>
 
                         <a href="{{ route('admin.employees.index') }}" class="flex items-center justify-between rounded-lg {{ request()->routeIs('admin.employees*') ? 'bg-slate-800 text-white font-semibold shadow-xs' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white' }} px-3 py-2 text-sm transition">
@@ -86,7 +85,6 @@
                                 </svg>
                                 Employees
                             </span>
-                            <span class="rounded bg-indigo-500/20 px-1.5 py-0.5 text-xs text-indigo-300 font-medium">Active</span>
                         </a>
 
                         <div class="pt-4 pb-1">
@@ -120,7 +118,6 @@
                                 </svg>
                                 Audit Logs
                             </span>
-                            <span class="rounded bg-indigo-500/20 px-1.5 py-0.5 text-xs text-indigo-300 font-medium">Logs</span>
                         </a>
                     </nav>
 
@@ -175,7 +172,6 @@
                                 </svg>
                                 Devices
                             </span>
-                            <span class="rounded bg-indigo-500/20 px-2 py-0.5 text-xs text-indigo-300 font-medium">Manage</span>
                         </a>
 
                         <a href="{{ route('admin.employees.index') }}" class="flex items-center justify-between rounded-lg {{ request()->routeIs('admin.employees*') ? 'bg-indigo-600/10 px-3.5 py-2.5 text-sm font-semibold text-indigo-400 border border-indigo-500/20 shadow-xs' : 'px-3.5 py-2.5 text-sm font-medium text-slate-400 hover:bg-slate-800/40 hover:text-slate-200 transition' }}">
@@ -185,7 +181,6 @@
                                 </svg>
                                 Employees
                             </span>
-                            <span class="rounded bg-indigo-500/20 px-2 py-0.5 text-xs text-indigo-300 font-medium">Manage</span>
                         </a>
 
                         <div class="pt-5 pb-2">
@@ -227,7 +222,6 @@
                                 </svg>
                                 Audit Logs
                             </span>
-                            <span class="rounded bg-indigo-500/20 px-2 py-0.5 text-xs text-indigo-300 font-medium">Audit</span>
                         </a>
                     </nav>
 

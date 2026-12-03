@@ -148,21 +148,6 @@
                     </div>
                 </div>
 
-                <!-- Enrollment Security Notice -->
-                <div class="rounded-lg bg-indigo-50/70 border border-indigo-100 p-4">
-                    <div class="flex items-start gap-3">
-                        <svg class="h-5 w-5 text-indigo-600 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
-                        <div class="text-xs text-indigo-900">
-                            <p class="font-semibold">Secure Handshake Protocol</p>
-                            <p class="mt-0.5 text-indigo-800 leading-relaxed">
-                                Submitting this form provisions the device in a <strong>Pending</strong> state and generates a single-use enrollment token (valid for 48 hours). The device will only be marked <strong>Enrolled</strong> after the client agent performs an authenticated cryptographic handshake from the endpoint.
-                            </p>
-                        </div>
-                    </div>
-                </div>
-
                 <!-- Form Buttons -->
                 <div class="flex items-center justify-end gap-3 border-t border-slate-200 pt-6">
                     <a

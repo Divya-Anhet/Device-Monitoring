@@ -9,8 +9,8 @@
 
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
-    <body class="h-full text-slate-900 antialiased" x-data="{ sidebarOpen: false, profileDropdownOpen: false }">
-        <div class="min-h-full flex">
+    <body class="h-full overflow-hidden text-slate-900 antialiased" x-data="{ sidebarOpen: false, profileDropdownOpen: false }">
+        <div class="h-screen overflow-hidden flex">
             <!-- Mobile sidebar backdrop -->
             <div
                 x-show="sidebarOpen"
@@ -89,16 +89,6 @@
                             <span class="rounded bg-indigo-500/20 px-1.5 py-0.5 text-xs text-indigo-300 font-medium">Active</span>
                         </a>
 
-                        {{-- <span class="flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium text-slate-400 hover:bg-slate-800/50">
-                            <span class="flex items-center gap-3">
-                                <svg class="h-5 w-5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                </svg>
-                                Activity Logs
-                            </span>
-                            <span class="rounded bg-slate-800 px-1.5 py-0.5 text-xs text-slate-400">Next</span>
-                        </span> --}}
-
                         <div class="pt-4 pb-1">
                             <p class="px-3 text-xs font-semibold uppercase tracking-wider text-slate-400">Reports & Governance</p>
                         </div>
@@ -149,7 +139,7 @@
             </div>
 
             <!-- Desktop Static Sidebar -->
-            <aside class="hidden lg:flex lg:w-72 lg:flex-col lg:inset-y-0 bg-slate-900 border-r border-slate-800 text-white">
+            <aside class="hidden lg:flex lg:w-72 lg:h-full lg:flex-col lg:shrink-0 bg-slate-900 border-r border-slate-800 text-white">
                 <div class="flex h-16 shrink-0 items-center gap-3 px-6 border-b border-slate-800">
                     <div class="flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-sm ring-1 ring-white/10">
                         <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
@@ -197,16 +187,6 @@
                             </span>
                             <span class="rounded bg-indigo-500/20 px-2 py-0.5 text-xs text-indigo-300 font-medium">Manage</span>
                         </a>
-
-                        {{-- <div class="flex items-center justify-between rounded-lg px-3.5 py-2.5 text-sm font-medium text-slate-400 hover:bg-slate-800/40 transition">
-                            <span class="flex items-center gap-3">
-                                <svg class="h-5 w-5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                                </svg>
-                                Activity Logs
-                            </span>
-                            <span class="rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-400">Next</span>
-                        </div> --}}
 
                         <div class="pt-5 pb-2">
                             <p class="px-3.5 text-xs font-semibold uppercase tracking-wider text-slate-400">Reports & Governance</p>
@@ -282,23 +262,9 @@
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
                             </svg>
                         </button>
-                        <div class="flex items-center gap-2 text-sm text-slate-600">
-                            <span class="font-medium text-slate-900">Admin</span>
-                            <span class="text-slate-400">/</span>
-                            <span class="text-slate-600">{{ $headerTitle ?? 'Dashboard' }}</span>
-                        </div>
                     </div>
 
                     <div class="flex items-center gap-4">
-                        <!-- System Operational Badge -->
-                        <div class="hidden sm:inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
-                            <span class="relative flex h-2 w-2">
-                                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                                <span class="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                            </span>
-                            System Operational
-                        </div>
-
                         <!-- User Profile Dropdown -->
                         <div class="relative" x-data="{ open: false }" @click.outside="open = false">
                             <button

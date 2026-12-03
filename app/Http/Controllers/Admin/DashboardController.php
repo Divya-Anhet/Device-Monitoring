@@ -18,6 +18,7 @@ class DashboardController extends Controller
 
         $stats = [
             'total_devices' => Device::count(),
+            'enrolled_devices' => Device::where('status', 'enrolled')->count(),
             'online_devices' => Device::where('status', 'enrolled')->where('last_seen_at', '>=', now()->subSeconds($offlineSeconds))->count(),
             'offline_devices' => Device::where('status', 'enrolled')->where(function ($q) use ($offlineSeconds) {
                 $q->whereNull('last_seen_at')->orWhere('last_seen_at', '<', now()->subSeconds($offlineSeconds));

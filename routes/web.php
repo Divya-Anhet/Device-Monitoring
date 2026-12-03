@@ -7,10 +7,13 @@ use App\Http\Controllers\Admin\DeviceCommandController;
 use App\Http\Controllers\Admin\DeviceController;
 use App\Http\Controllers\Admin\EmployeeController;
 use App\Http\Controllers\Admin\ReportController;
-use App\Http\Controllers\HomeController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', [HomeController::class, 'index'])->name('home');
+Route::get('/', function () {
+    return auth()->check()
+        ? redirect()->route('admin.dashboard')
+        : redirect()->route('admin.login');
+})->name('home');
 
 // Super Admin Authentication & Dashboard Routes
 Route::prefix('admin')->name('admin.')->group(function () {
@@ -27,6 +30,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
         // Device Management & Enrollment
+        Route::get('/devices/{device}/live', [DeviceController::class, 'live'])->name('devices.live');
         Route::post('/devices/{device}/revoke', [DeviceController::class, 'revoke'])->name('devices.revoke');
         Route::post('/devices/{device}/reassign', [DeviceController::class, 'reassign'])->name('devices.reassign');
         Route::post('/devices/{device}/commands', [DeviceCommandController::class, 'store'])->name('devices.commands.store');

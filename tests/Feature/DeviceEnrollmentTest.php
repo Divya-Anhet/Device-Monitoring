@@ -60,7 +60,6 @@ class DeviceEnrollmentTest extends TestCase
             'employee_id' => $this->employee->id,
             'name' => 'Workstation-Win-01',
             'platform' => 'windows',
-            'serial_number' => 'WIN-SER-9988',
         ]);
 
         $winResponse->assertRedirect();
@@ -69,7 +68,7 @@ class DeviceEnrollmentTest extends TestCase
             'name' => 'Workstation-Win-01',
             'platform' => 'windows',
             'status' => 'pending',
-            'serial_number' => 'WIN-SER-9988',
+            'serial_number' => null,
         ]);
 
         $device = Device::where('name', 'Workstation-Win-01')->first();

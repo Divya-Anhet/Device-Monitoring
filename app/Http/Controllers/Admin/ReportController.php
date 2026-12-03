@@ -12,12 +12,63 @@ use App\Services\CsvExportService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ReportController extends Controller
 {
+    /**
+     * Compute display duration_seconds for login/logout and lock/unlock rows
+     * without modifying stored database rows.
+     */
+    protected function attachSessionDurations(Collection $records): void
+    {
+        $openLocks = $records->filter(
+            fn (DeviceActivity $rec) => $rec->type === 'lock' && $rec->ended_at === null && $rec->started_at !== null
+        );
+
+        $unlocksByDevice = collect();
+        if ($openLocks->isNotEmpty()) {
+            $deviceIds = $openLocks->pluck('device_id')->unique()->values();
+            $minStartedAt = $openLocks->min('started_at');
+
+            $unlocksByDevice = DeviceActivity::whereIn('device_id', $deviceIds)
+                ->where('type', 'unlock')
+                ->where('started_at', '>=', $minStartedAt)
+                ->orderBy('started_at')
+                ->orderBy('id')
+                ->get(['id', 'device_id', 'started_at'])
+                ->groupBy('device_id');
+        }
+
+        foreach ($records as $rec) {
+            if ($rec->ended_at !== null && $rec->started_at !== null) {
+                $rec->computed_duration_seconds = (int) abs($rec->ended_at->getTimestamp() - $rec->started_at->getTimestamp());
+                continue;
+            }
+
+            if ($rec->type === 'lock' && $rec->started_at !== null) {
+                $deviceUnlocks = $unlocksByDevice->get($rec->device_id, collect());
+                $nextUnlock = $deviceUnlocks->first(function (DeviceActivity $unlock) use ($rec) {
+                    if ($unlock->started_at->greaterThan($rec->started_at)) {
+                        return true;
+                    }
+
+                    return $unlock->started_at->equalTo($rec->started_at) && $unlock->id > $rec->id;
+                });
+
+                $rec->computed_duration_seconds = $nextUnlock
+                    ? (int) abs($nextUnlock->started_at->getTimestamp() - $rec->started_at->getTimestamp())
+                    : null;
+                continue;
+            }
+
+            $rec->computed_duration_seconds = null;
+        }
+    }
+
     /**
      * Report 1: Login / Logout / Lock / Unlock sessions.
      */
@@ -34,14 +85,16 @@ class ReportController extends Controller
             })
             ->when($request->filled('start_date'), fn ($q) => $q->where('started_at', '>=', Carbon::parse($request->start_date)->startOfDay()))
             ->when($request->filled('end_date'), fn ($q) => $q->where('started_at', '<=', Carbon::parse($request->end_date)->endOfDay()))
-            ->latest('started_at');
+            ->latest('started_at')
+            ->latest('id');
 
         if ($request->input('export') === 'csv') {
             return CsvExportService::stream(
                 'login_logout_report_' . now()->format('Ymd_His') . '.csv',
-                ['ID', 'Device Name', 'Device UID', 'Employee', 'Event Type', 'Windows User', 'Started At', 'Ended At', 'Duration (seconds)'],
+                ['ID', 'Device Name', 'Device UID', 'Employee', 'Event Type', 'Windows User', 'Started At', 'Ended At', 'Duration'],
                 function ($writer) use ($query) {
                     $query->chunk(500, function ($records) use ($writer) {
+                        $this->attachSessionDurations($records);
                         foreach ($records as $item) {
                             $writer([
                                 $item->id,
@@ -52,7 +105,7 @@ class ReportController extends Controller
                                 $item->windows_username,
                                 $item->started_at?->toIso8601String(),
                                 $item->ended_at?->toIso8601String(),
-                                $item->duration_seconds ?? 0,
+                                DeviceActivity::formatDurationHms($item->computed_duration_seconds),
                             ]);
                         }
                     });
@@ -61,6 +114,7 @@ class ReportController extends Controller
         }
 
         $records = $query->paginate(20)->withQueryString();
+        $this->attachSessionDurations($records->getCollection());
 
         return view('admin.reports.login-logout', compact('records', 'devices', 'employees'));
     }
@@ -77,6 +131,7 @@ class ReportController extends Controller
             ->select('device_id', 'app_name', 'process_name', DB::raw('SUM(duration_seconds) as total_duration_seconds'), DB::raw('COUNT(*) as focus_count'))
             ->where('type', 'app_focus')
             ->whereNotNull('app_name')
+            ->excludeSystemProcesses()
             ->when($request->filled('device_id'), fn ($q) => $q->where('device_id', $request->device_id))
             ->when($request->filled('employee_id'), function ($q) use ($request) {
                 $q->whereHas('device', fn ($dq) => $dq->where('employee_id', $request->employee_id));
@@ -98,7 +153,7 @@ class ReportController extends Controller
                                 $item->device?->device_uid,
                                 $item->device?->employee?->name ?? 'Unassigned',
                                 $item->app_name,
-                                $item->process_name,
+                                DeviceActivity::formatProcessName($item->process_name),
                                 $item->total_duration_seconds ?? 0,
                                 $item->focus_count ?? 0,
                             ]);

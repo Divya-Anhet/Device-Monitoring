@@ -75,10 +75,10 @@
                                     <div class="text-xs text-slate-500">{{ $rec->device?->device_uid }} &bull; {{ $rec->device?->employee?->name ?? 'Unassigned' }}</div>
                                 </td>
                                 <td class="px-6 py-4 font-semibold text-slate-900">{{ $rec->app_name }}</td>
-                                <td class="px-6 py-4 font-mono text-xs text-slate-500">{{ $rec->process_name ?? '—' }}</td>
+                                <td class="px-6 py-4 font-mono text-xs text-slate-500">{{ \App\Models\DeviceActivity::formatProcessName($rec->process_name) }}</td>
                                 <td class="px-6 py-4 text-xs text-slate-600">{{ number_format($rec->focus_count) }}</td>
                                 <td class="px-6 py-4 text-xs font-semibold text-indigo-600">
-                                    {{ gmdate('H:i:s', (int) $rec->total_duration_seconds) }} ({{ number_format($rec->total_duration_seconds) }}s)
+                                    {{ \App\Models\DeviceActivity::formatDurationHms((int) $rec->total_duration_seconds) }} ({{ number_format($rec->total_duration_seconds) }}s)
                                 </td>
                             </tr>
                         @empty

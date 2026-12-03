@@ -1,3 +1,4 @@
+const path = require('path');
 const { formatDateTime } = require('./date_helper');
 
 /**
@@ -20,6 +21,60 @@ const VALID_TYPES = [
   'idle_start',
   'idle_end',
 ];
+
+/**
+ * Windows system/lock/shell processes excluded from app_focus tracking.
+ */
+const IGNORED_SYSTEM_PROCESSES = [
+  'LockApp.exe',
+  'LogonUI.exe',
+  'SearchHost.exe',
+  'ShellExperienceHost.exe',
+  'StartMenuExperienceHost.exe',
+  'TextInputHost.exe',
+];
+
+const IGNORED_SYSTEM_PROCESSES_SET = new Set(
+  IGNORED_SYSTEM_PROCESSES.map((name) => name.toLowerCase())
+);
+
+/**
+ * Normalize a process name to a bare executable name with a single ".exe" suffix.
+ */
+function normalizeProcessName(raw) {
+  if (!raw || typeof raw !== 'string') return null;
+  const base = path.win32.basename(raw.trim());
+  if (!base) return null;
+  const stripped = base.replace(/(\.exe)+$/i, '');
+  return stripped ? `${stripped}.exe` : null;
+}
+
+/**
+ * Extract bare executable name (e.g. chrome.exe, notepad.exe) from active-win owner.
+ */
+function extractProcessName(owner) {
+  if (!owner || typeof owner !== 'object') return null;
+  if (owner.path) {
+    const fromPath = normalizeProcessName(owner.path);
+    if (fromPath) return fromPath;
+  }
+  if (owner.processName) {
+    return normalizeProcessName(owner.processName);
+  }
+  if (owner.name) {
+    return normalizeProcessName(owner.name);
+  }
+  return null;
+}
+
+/**
+ * Check if a process name belongs to the ignored Windows system process list.
+ */
+function isIgnoredSystemProcess(processName) {
+  const normalized = normalizeProcessName(processName);
+  if (!normalized) return false;
+  return IGNORED_SYSTEM_PROCESSES_SET.has(normalized.toLowerCase());
+}
 
 /**
  * Regex matching accepted Laravel date_format formats in StoreDeviceActivitiesRequest:
@@ -143,7 +198,11 @@ function validateActivity(item) {
 module.exports = {
   FIELD_LIMITS,
   VALID_TYPES,
+  IGNORED_SYSTEM_PROCESSES,
   truncateString,
+  normalizeProcessName,
+  extractProcessName,
+  isIgnoredSystemProcess,
   normalizeActivity,
   validateActivity,
 };

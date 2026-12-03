@@ -5,7 +5,11 @@ const path = require('path');
 
 const {
   FIELD_LIMITS,
+  IGNORED_SYSTEM_PROCESSES,
   truncateString,
+  normalizeProcessName,
+  extractProcessName,
+  isIgnoredSystemProcess,
   normalizeActivity,
   validateActivity,
 } = require('./activity_helper');
@@ -156,12 +160,12 @@ async function runTests() {
     assert.strictEqual(updatedRejected[1].activity.client_event_id, 'server-rejected-item');
     console.log('✓ Test 4: Server-index 422 moves offending item to rejected_activities.json and uploads rest');
 
-    // 5. WindowTracker and SessionMonitor truncate before pushing
+    // 5. WindowTracker and SessionMonitor truncate string fields, extract bare process_name, and filter system processes
     const wt = new WindowTracker(mockApi);
     wt.activeWinModule = {
       activeWindow: async () => ({
         title: 'W'.repeat(650),
-        owner: { name: 'N'.repeat(300), processName: 'P'.repeat(300) },
+        owner: { name: 'N'.repeat(300), path: 'C:\\Program Files\\App\\' + 'p'.repeat(300) + '.exe' },
       }),
     };
     const origPush = require('./queue').push;
@@ -178,12 +182,43 @@ async function runTests() {
       assert.strictEqual(wt.currentActivity.process_name.length, 255);
       assert.strictEqual(wt.currentActivity.windows_username.length, 255);
 
+      // Test bare executable extraction & no double .exe
+      assert.strictEqual(
+        extractProcessName({ name: 'Google Chrome', path: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' }),
+        'chrome.exe'
+      );
+      assert.strictEqual(
+        extractProcessName({ name: 'Notepad.exe' }),
+        'Notepad.exe'
+      );
+      assert.strictEqual(normalizeProcessName('SearchHost.exe.exe'), 'SearchHost.exe');
+
+      // Test system process filtering in WindowTracker
+      for (const sysProc of IGNORED_SYSTEM_PROCESSES) {
+        assert.strictEqual(isIgnoredSystemProcess(sysProc), true);
+      }
+      wt.currentActivity = {
+        client_event_id: 'prev-active-1',
+        type: 'app_focus',
+        app_name: 'Google Chrome',
+        process_name: 'chrome.exe',
+        window_title: 'Tab',
+        started_at: '2026-12-01T12:00:00+05:30',
+      };
+      wt.activeWinModule = {
+        activeWindow: async () => ({
+          title: 'Windows Default Lock Screen',
+          owner: { name: 'LockApp.exe', path: 'C:\\Windows\\SystemApps\\Microsoft.LockApp_cw5n1h2txyewy\\LockApp.exe' },
+        }),
+      };
+      await wt.pollActiveWindow('thean');
+      assert.strictEqual(wt.currentActivity, null, 'LockApp.exe must close prior activity and not start a new one');
+
       const sm = new SessionMonitor();
       sm.handleEvent({ event: 'session', type: 'logon', user: 'S'.repeat(300) });
-      assert.strictEqual(pushedEvents.length, 1);
-      assert.strictEqual(pushedEvents[0].windows_username.length, 255);
-      assert.ok(pushedEvents[0].windows_username.endsWith('...'));
-      console.log('✓ Test 5: WindowTracker and SessionMonitor truncate string fields before queuing');
+      assert.strictEqual(pushedEvents[pushedEvents.length - 1].windows_username.length, 255);
+      assert.ok(pushedEvents[pushedEvents.length - 1].windows_username.endsWith('...'));
+      console.log('✓ Test 5: WindowTracker & SessionMonitor truncate, extract bare process_name, and filter system processes');
     } finally {
       require('./queue').push = origPush;
     }

@@ -6,8 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ReassignDeviceRequest;
 use App\Http\Requests\Admin\StoreDeviceRequest;
 use App\Models\Device;
+use App\Models\DeviceActivity;
 use App\Models\Employee;
 use App\Services\AuditLogger;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -26,7 +28,17 @@ class DeviceController extends Controller
         $status = $request->input('status');
 
         $devices = Device::with('employee')
-            ->search($search)
+            ->when(filled($search), function ($query) use ($search) {
+                $query->where(function ($q) use ($search) {
+                    $q->where('devices.name', 'like', "%{$search}%")
+                        ->orWhere('devices.device_uid', 'like', "%{$search}%")
+                        ->orWhereHas('employee', function ($eq) use ($search) {
+                            $eq->where('name', 'like', "%{$search}%")
+                                ->orWhere('email', 'like', "%{$search}%")
+                                ->orWhere('employee_id', 'like', "%{$search}%");
+                        });
+                });
+            })
             ->when(in_array($platform, ['windows', 'android'], true), function ($query) use ($platform) {
                 $query->where('devices.platform', $platform);
             })
@@ -71,7 +83,6 @@ class DeviceController extends Controller
                 'employee_id' => $request->employee_id,
                 'name' => $request->name,
                 'platform' => $request->platform,
-                'serial_number' => $request->serial_number,
                 'enrollment_token_hash' => hash('sha256', $plainEnrollmentToken),
                 'enrollment_token_expires_at' => now()->addHours(48),
                 'status' => 'pending',
@@ -122,7 +133,99 @@ class DeviceController extends Controller
             ->orderBy('name')
             ->get();
 
-        return view('admin.devices.show', compact('device', 'activeEmployees'));
+        $liveSnapshot = $this->buildLivePayload($device);
+
+        return view('admin.devices.show', compact('device', 'activeEmployees', 'liveSnapshot'));
+    }
+
+    /**
+     * Return live telemetry and current activity snapshot as JSON for polling.
+     */
+    public function live(Device $device): JsonResponse
+    {
+        return response()->json($this->buildLivePayload($device));
+    }
+
+    /**
+     * Build current activity summary from latest app_focus / idle_start / idle_end row.
+     */
+    protected function buildCurrentActivityPayload(Device $device): ?array
+    {
+        $latest = DeviceActivity::where('device_id', $device->id)
+            ->whereIn('type', ['app_focus', 'idle_start', 'idle_end'])
+            ->latest('started_at')
+            ->latest('id')
+            ->first();
+
+        if (! $latest) {
+            return null;
+        }
+
+        $status = $latest->type === 'idle_start' ? 'Idle' : 'Active';
+
+        $appName = $latest->app_name;
+        $windowTitle = $latest->window_title;
+
+        if ($latest->type !== 'app_focus') {
+            $lastFocus = DeviceActivity::where('device_id', $device->id)
+                ->where('type', 'app_focus')
+                ->excludeSystemProcesses()
+                ->latest('started_at')
+                ->latest('id')
+                ->first();
+
+            $appName = $lastFocus?->app_name ?? ($status === 'Idle' ? 'System Idle' : 'Active Session');
+            $windowTitle = $lastFocus?->window_title;
+        }
+
+        return [
+            'app_name' => $appName ?: 'Unknown App',
+            'window_title' => $windowTitle ? Str::limit($windowTitle, 80) : null,
+            'started_at' => $latest->started_at?->toIso8601String(),
+            'started_at_formatted' => $latest->started_at?->format('M d, Y H:i:s'),
+            'started_at_human' => $latest->started_at?->diffForHumans(),
+            'status' => $status,
+        ];
+    }
+
+    /**
+     * Build live JSON payload for device detail polling and initial SSR hydration.
+     */
+    protected function buildLivePayload(Device $device): array
+    {
+        $isOnline = $device->isOnline();
+        $status = ! $isOnline
+            ? 'Offline'
+            : ($device->locked_state ? 'Locked' : 'Online');
+
+        $lastSeenSecondsAgo = $device->last_seen_at
+            ? (int) abs(now()->getTimestamp() - $device->last_seen_at->getTimestamp())
+            : null;
+
+        $currentApp = $this->buildCurrentActivityPayload($device);
+
+        return [
+            'status' => $status,
+            'is_online' => $isOnline,
+            'locked_state' => (bool) $device->locked_state,
+            'last_seen_seconds_ago' => $lastSeenSecondsAgo,
+            'last_seen_human' => $device->last_seen_at?->diffForHumans(),
+            'last_seen_formatted' => $device->last_seen_at?->format('M d, Y H:i:s'),
+            'battery' => [
+                'level' => $device->battery_level,
+                'status' => $device->battery_status,
+            ],
+            'ram' => [
+                'total' => $device->ram_total,
+                'used' => $device->ram_used,
+            ],
+            'storage' => [
+                'total' => $device->storage_total,
+                'used' => $device->storage_used,
+            ],
+            'current_app' => $currentApp,
+            'idle_state' => $currentApp['status'] ?? null,
+        ];
     }
 
     /**

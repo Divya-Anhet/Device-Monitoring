@@ -4,7 +4,6 @@
         <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
                 <h1 class="text-2xl font-bold tracking-tight text-slate-900">Device Inventory & Enrollment</h1>
-                <p class="text-sm text-slate-500 mt-1">Manage workstation and mobile device enrollments, hardware telemetry, and employee associations.</p>
             </div>
             <div>
                 <a
@@ -39,7 +38,7 @@
                 href="{{ route('admin.devices.index', array_filter(['status' => 'pending', 'search' => $search, 'platform' => $platform])) }}"
                 class="inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium {{ $status === 'pending' ? 'bg-amber-600 text-white' : 'bg-amber-50 text-amber-700 hover:bg-amber-100' }} transition"
             >
-                Pending Handshake
+                Pending Setup
                 <span class="rounded-full px-1.5 py-0.2 {{ $status === 'pending' ? 'bg-amber-700 text-white' : 'bg-amber-200 text-amber-800' }}">{{ $counts['pending'] }}</span>
             </a>
             <a
@@ -68,7 +67,7 @@
                         type="text"
                         name="search"
                         value="{{ $search }}"
-                        placeholder="Search by device name, UID, hardware UUID, serial, or employee..."
+                        placeholder="Search by device name, UID, or employee..."
                         class="block w-full rounded-lg border-0 bg-slate-50 py-2 pl-9 pr-3 text-sm text-slate-900 ring-1 ring-inset ring-slate-200 placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-inset focus:ring-indigo-600"
                     >
                 </div>
@@ -113,7 +112,6 @@
                                 <th scope="col" class="px-6 py-3.5">Device</th>
                                 <th scope="col" class="px-6 py-3.5">Platform & OS</th>
                                 <th scope="col" class="px-6 py-3.5">Assigned Employee</th>
-                                <th scope="col" class="px-6 py-3.5">Hardware Identifier</th>
                                 <th scope="col" class="px-6 py-3.5">Status</th>
                                 <th scope="col" class="px-6 py-3.5">Telemetry / Last Seen</th>
                                 <th scope="col" class="px-6 py-3.5 text-right">Actions</th>
@@ -159,13 +157,6 @@
                                             <span class="font-mono text-xs text-slate-500 block">{{ $device->employee->employee_id }}</span>
                                         @else
                                             <span class="text-xs text-slate-400">Unassigned</span>
-                                        @endif
-                                    </td>
-                                    <td class="whitespace-nowrap px-6 py-4 text-xs font-mono text-slate-600">
-                                        @if ($device->hardware_uuid)
-                                            <span class="truncate block max-w-[140px]" title="{{ $device->hardware_uuid }}">{{ $device->hardware_uuid }}</span>
-                                        @else
-                                            <span class="italic text-slate-400">Awaiting client agent</span>
                                         @endif
                                     </td>
                                     <td class="whitespace-nowrap px-6 py-4">

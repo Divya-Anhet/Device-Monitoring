@@ -2,18 +2,26 @@
 
 namespace Tests\Feature;
 
-// use Illuminate\Foundation\Testing\RefreshDatabase;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class ExampleTest extends TestCase
 {
-    /**
-     * A basic test example.
-     */
-    public function test_the_application_returns_a_successful_response(): void
-    {
-        $response = $this->get('/');
+    use RefreshDatabase;
 
-        $response->assertStatus(200);
+    /**
+     * Root URL redirects guests to admin login and authenticated users to admin dashboard.
+     */
+    public function test_root_redirects_based_on_authentication(): void
+    {
+        $this->get('/')
+            ->assertRedirect(route('admin.login'));
+
+        $admin = User::factory()->create(['role' => 'super_admin']);
+
+        $this->actingAs($admin)
+            ->get('/')
+            ->assertRedirect(route('admin.dashboard'));
     }
 }

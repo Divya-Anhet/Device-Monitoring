@@ -2,7 +2,13 @@ const { v4: uuidv4 } = require('uuid');
 const logger = require('./logger');
 const queue = require('./queue');
 const { formatDateTime } = require('./date_helper');
-const { FIELD_LIMITS, truncateString, normalizeActivity } = require('./activity_helper');
+const {
+  FIELD_LIMITS,
+  truncateString,
+  extractProcessName,
+  isIgnoredSystemProcess,
+  normalizeActivity,
+} = require('./activity_helper');
 const { flushActivityQueue } = require('./activity_uploader');
 
 class WindowTracker {
@@ -41,11 +47,16 @@ class WindowTracker {
 
       const appName = truncateString(win.owner?.name || win.title || 'Unknown App', FIELD_LIMITS.app_name);
       const processName = truncateString(
-        win.owner?.processName || (win.owner?.name ? `${win.owner.name}.exe` : null),
+        extractProcessName(win.owner),
         FIELD_LIMITS.process_name
       );
       const windowTitle = truncateString(win.title || appName, FIELD_LIMITS.window_title);
       const windowsUsername = truncateString(currentUsername, FIELD_LIMITS.windows_username);
+
+      if (isIgnoredSystemProcess(processName) || isIgnoredSystemProcess(appName)) {
+        this.closeCurrentActivity(now);
+        return;
+      }
 
       // Check if window or app changed
       if (

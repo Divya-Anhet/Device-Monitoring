@@ -1,5 +1,9 @@
 <x-layouts.admin :title="'Device ' . $device->device_uid . ' - ' . config('app.name')" headerTitle="Device Details">
-    <div class="max-w-6xl mx-auto space-y-6" x-data="{ reassignModal: false }">
+    <div
+        class="max-w-6xl mx-auto space-y-6"
+        x-data="deviceLiveMonitor(@js($liveSnapshot), '{{ route('admin.devices.live', $device) }}')"
+        x-init="startPolling()"
+    >
         <!-- Top Navigation & Action Buttons -->
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <a href="{{ route('admin.devices.index') }}" class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-800 transition">
@@ -139,35 +143,59 @@
 
         <!-- Hardware Telemetry Metric Cards (Battery, RAM, Storage, Heartbeat) -->
         <div>
-            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Live Hardware & Connectivity Telemetry</h2>
+            <div class="flex items-center justify-between mb-3">
+                <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Live Status</h2>
+                <span class="inline-flex items-center gap-1.5 text-[11px] text-slate-400">
+                    <span class="h-1.5 w-1.5 rounded-full" :class="live.is_online ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'"></span>
+                    Auto-refresh: 5s
+                </span>
+            </div>
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <!-- Connectivity / Heartbeat Card -->
                 <div class="rounded-xl bg-white p-5 shadow-xs border border-slate-200">
                     <div class="flex items-center justify-between">
                         <span class="text-xs font-medium text-slate-500 uppercase tracking-wider">Connectivity</span>
-                        <div class="flex h-8 w-8 items-center justify-center rounded-lg {{ $device->isOnline() ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 text-slate-500' }}">
+                        <div
+                            class="flex h-8 w-8 items-center justify-center rounded-lg"
+                            :class="live.status === 'Online' ? 'bg-emerald-50 text-emerald-600' : (live.status === 'Locked' ? 'bg-amber-50 text-amber-600' : 'bg-slate-100 text-slate-500')"
+                        >
                             <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0" />
                             </svg>
                         </div>
                     </div>
                     <div class="mt-3">
-                        @if ($device->isOnline())
+                        <div x-show="live.is_online && live.status === 'Online'" @if (! ($device->isOnline() && ! $device->locked_state)) style="display: none;" @endif>
                             <span class="inline-flex items-center gap-1.5 text-base font-bold text-emerald-600">
                                 <span class="h-2 w-2 rounded-full bg-emerald-500 animate-ping"></span>
                                 Online
                             </span>
-                            <p class="mt-1 text-xs text-slate-500">Active (seen {{ $device->last_seen_at->diffForHumans() }})</p>
-                        @elseif ($device->last_seen_at)
+                            <p class="mt-1 text-xs text-slate-500" x-text="'Active (seen ' + (live.last_seen_human || 'just now') + ')'">
+                                Active (seen {{ $device->last_seen_at?->diffForHumans() }})
+                            </p>
+                        </div>
+                        <div x-show="live.is_online && live.status === 'Locked'" @if (! ($device->isOnline() && $device->locked_state)) style="display: none;" @endif>
+                            <span class="inline-flex items-center gap-1.5 text-base font-bold text-amber-600">
+                                <span class="h-2 w-2 rounded-full bg-amber-500"></span>
+                                Locked
+                            </span>
+                            <p class="mt-1 text-xs text-slate-500" x-text="'Workstation locked (' + (live.last_seen_human || 'just now') + ')'">
+                                Workstation locked ({{ $device->last_seen_at?->diffForHumans() }})
+                            </p>
+                        </div>
+                        <div x-show="!live.is_online && live.last_seen_human" @if ($device->isOnline() || ! $device->last_seen_at) style="display: none;" @endif>
                             <span class="inline-flex items-center gap-1.5 text-base font-bold text-slate-700">
                                 <span class="h-2 w-2 rounded-full bg-slate-400"></span>
                                 Offline
                             </span>
-                            <p class="mt-1 text-xs text-slate-500">Last seen {{ $device->last_seen_at->diffForHumans() }}</p>
-                        @else
+                            <p class="mt-1 text-xs text-slate-500" x-text="'Last seen ' + live.last_seen_human">
+                                Last seen {{ $device->last_seen_at?->diffForHumans() }}
+                            </p>
+                        </div>
+                        <div x-show="!live.is_online && !live.last_seen_human" @if ($device->isOnline() || $device->last_seen_at) style="display: none;" @endif>
                             <span class="text-sm font-semibold text-slate-400">Never Connected</span>
                             <p class="mt-1 text-xs text-slate-400">Awaiting initial handshake</p>
-                        @endif
+                        </div>
                     </div>
                 </div>
 
@@ -182,16 +210,22 @@
                         </div>
                     </div>
                     <div class="mt-3">
-                        @if (! is_null($device->battery_level))
-                            <span class="text-xl font-bold text-slate-900">{{ $device->battery_level }}%</span>
-                            <span class="text-xs text-slate-500 ml-1">({{ $device->battery_status ?: 'Normal' }})</span>
+                        <div x-show="live.battery && live.battery.level !== null && live.battery.level !== undefined" @if (is_null($device->battery_level)) style="display: none;" @endif>
+                            <span class="text-xl font-bold text-slate-900" x-text="(live.battery?.level ?? '') + '%'">{{ ! is_null($device->battery_level) ? $device->battery_level . '%' : '' }}</span>
+                            <span class="text-xs text-slate-500 ml-1" x-text="'(' + (live.battery?.status || 'Normal') + ')'">({{ $device->battery_status ?: 'Normal' }})</span>
                             <div class="mt-2 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-                                <div class="h-full rounded-full {{ $device->battery_level > 20 ? 'bg-emerald-500' : 'bg-rose-500' }}" style="width: {{ $device->battery_level }}%"></div>
+                                <div
+                                    class="h-full rounded-full {{ ($device->battery_level ?? 0) > 20 ? 'bg-emerald-500' : 'bg-rose-500' }}"
+                                    :class="(live.battery?.level ?? 0) > 20 ? 'bg-emerald-500' : 'bg-rose-500'"
+                                    style="width: {{ $device->battery_level ?? 0 }}%"
+                                    :style="'width: ' + (live.battery?.level ?? 0) + '%'"
+                                ></div>
                             </div>
-                        @else
+                        </div>
+                        <div x-show="!live.battery || live.battery.level === null || live.battery.level === undefined" @if (! is_null($device->battery_level)) style="display: none;" @endif>
                             <span class="text-sm font-medium text-slate-400 italic block">Not reported</span>
                             <p class="mt-1 text-[11px] text-slate-400">Awaiting agent hardware telemetry</p>
-                        @endif
+                        </div>
                     </div>
                 </div>
 
@@ -206,16 +240,17 @@
                         </div>
                     </div>
                     <div class="mt-3">
-                        @if ($device->ram_total)
+                        <div x-show="live.ram && live.ram.total" @if (! $device->ram_total) style="display: none;" @endif>
                             <div class="flex items-baseline justify-between">
-                                <span class="text-base font-bold text-slate-900">{{ $device->ram_used ?: '—' }}</span>
-                                <span class="text-xs text-slate-500">of {{ $device->ram_total }}</span>
+                                <span class="text-base font-bold text-slate-900" x-text="live.ram?.used || '—'">{{ $device->ram_used ?: '—' }}</span>
+                                <span class="text-xs text-slate-500" x-text="'of ' + (live.ram?.total || '')">of {{ $device->ram_total }}</span>
                             </div>
                             <p class="mt-1 text-[11px] text-slate-500">System Physical Memory</p>
-                        @else
+                        </div>
+                        <div x-show="!live.ram || !live.ram.total" @if ($device->ram_total) style="display: none;" @endif>
                             <span class="text-sm font-medium text-slate-400 italic block">Not reported</span>
                             <p class="mt-1 text-[11px] text-slate-400">Awaiting agent hardware telemetry</p>
-                        @endif
+                        </div>
                     </div>
                 </div>
 
@@ -230,19 +265,63 @@
                         </div>
                     </div>
                     <div class="mt-3">
-                        @if ($device->storage_total)
+                        <div x-show="live.storage && live.storage.total" @if (! $device->storage_total) style="display: none;" @endif>
                             <div class="flex items-baseline justify-between">
-                                <span class="text-base font-bold text-slate-900">{{ $device->storage_used ?: '—' }}</span>
-                                <span class="text-xs text-slate-500">of {{ $device->storage_total }}</span>
+                                <span class="text-base font-bold text-slate-900" x-text="live.storage?.used || '—'">{{ $device->storage_used ?: '—' }}</span>
+                                <span class="text-xs text-slate-500" x-text="'of ' + (live.storage?.total || '')">of {{ $device->storage_total }}</span>
                             </div>
                             <p class="mt-1 text-[11px] text-slate-500">Primary Disk Space</p>
-                        @else
+                        </div>
+                        <div x-show="!live.storage || !live.storage.total" @if ($device->storage_total) style="display: none;" @endif>
                             <span class="text-sm font-medium text-slate-400 italic block">Not reported</span>
                             <p class="mt-1 text-[11px] text-slate-400">Awaiting agent hardware telemetry</p>
-                        @endif
+                        </div>
                     </div>
                 </div>
             </div>
+        </div>
+
+        <!-- Current Activity Card -->
+        <div class="rounded-xl bg-white p-5 shadow-xs border border-slate-200">
+            <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Current Activity</span>
+                    <span
+                        x-show="live.current_app"
+                        @if (! $liveSnapshot['current_app']) style="display: none;" @endif
+                        class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset"
+                        :class="live.current_app?.status === 'Idle' ? 'bg-amber-50 text-amber-700 ring-amber-600/20' : 'bg-emerald-50 text-emerald-700 ring-emerald-600/20'"
+                        x-text="live.current_app?.status || ''"
+                    >{{ $liveSnapshot['current_app']['status'] ?? '' }}</span>
+                </div>
+                <span
+                    x-show="live.current_app && live.current_app.started_at_formatted"
+                    @if (empty($liveSnapshot['current_app']['started_at_formatted'])) style="display: none;" @endif
+                    class="text-xs text-slate-400"
+                    x-text="'Started ' + (live.current_app?.started_at_formatted || '') + (live.current_app?.started_at_human ? ' (' + live.current_app.started_at_human + ')' : '')"
+                >
+                    @if (! empty($liveSnapshot['current_app']['started_at_formatted']))
+                        Started {{ $liveSnapshot['current_app']['started_at_formatted'] }} ({{ $liveSnapshot['current_app']['started_at_human'] ?? '' }})
+                    @endif
+                </span>
+            </div>
+
+            <div
+                x-show="live.current_app"
+                @if (! $liveSnapshot['current_app']) style="display: none;" @endif
+                class="grid grid-cols-1 gap-4 sm:grid-cols-2"
+            >
+                <div>
+                    <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Current Application</p>
+                    <p class="mt-0.5 text-base font-bold text-slate-900" x-text="live.current_app?.app_name || ''">{{ $liveSnapshot['current_app']['app_name'] ?? '' }}</p>
+                </div>
+                <div>
+                    <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Window Title</p>
+                    <p class="mt-0.5 text-sm text-slate-700 truncate" x-text="live.current_app?.window_title || '—'" :title="live.current_app?.window_title || ''">{{ $liveSnapshot['current_app']['window_title'] ?? '—' }}</p>
+                </div>
+            </div>
+
+            <p x-show="!live.current_app" @if ($liveSnapshot['current_app']) style="display: none;" @endif class="text-sm font-medium text-slate-400 italic">No activity yet</p>
         </div>
 
         <!-- Details Grid: Specs & Employee -->
@@ -251,16 +330,11 @@
             <div class="lg:col-span-2 space-y-6">
                 <div class="rounded-xl bg-white shadow-xs border border-slate-200 overflow-hidden">
                     <div class="border-b border-slate-200 px-6 py-4">
-                        <h2 class="text-base font-semibold text-slate-900">Hardware & Platform Specifications</h2>
+                        <h2 class="text-base font-semibold text-slate-900">Device Details</h2>
                     </div>
 
                     <div class="px-6 py-5">
                         <dl class="grid grid-cols-1 gap-y-4 gap-x-6 sm:grid-cols-2 text-sm">
-                            <div class="pb-3 border-b border-slate-100">
-                                <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Device UID</dt>
-                                <dd class="mt-1 font-mono font-medium text-slate-900">{{ $device->device_uid }}</dd>
-                            </div>
-
                             <div class="pb-3 border-b border-slate-100">
                                 <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Target Platform</dt>
                                 <dd class="mt-1 font-medium text-slate-900 capitalize">{{ $device->platform }}</dd>
@@ -272,28 +346,13 @@
                             </div>
 
                             <div class="pb-3 border-b border-slate-100">
-                                <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Serial Number</dt>
-                                <dd class="mt-1 font-mono text-slate-900">{{ $device->serial_number ?: 'Not specified' }}</dd>
-                            </div>
-
-                            <div class="pb-3 border-b border-slate-100">
-                                <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Hardware UUID</dt>
-                                <dd class="mt-1 font-mono text-xs text-slate-900">
-                                    {{ $device->hardware_uuid ?: 'Awaiting endpoint agent handshake' }}
+                                <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Operating System</dt>
+                                <dd class="mt-1 font-medium text-slate-900">
+                                    {{ $device->os_name ? $device->os_name . ($device->os_version ? ' (' . $device->os_version . ')' : '') : 'Awaiting telemetry' }}
                                 </dd>
                             </div>
 
                             <div class="pb-3 border-b border-slate-100">
-                                <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Operating System</dt>
-                                <dd class="mt-1 font-medium text-slate-900">{{ $device->os_name ?: 'Awaiting telemetry' }}</dd>
-                            </div>
-
-                            <div class="pb-3 border-b border-slate-100 sm:border-b-0">
-                                <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">OS Build / Version</dt>
-                                <dd class="mt-1 font-mono text-xs text-slate-900">{{ $device->os_version ?: 'Awaiting telemetry' }}</dd>
-                            </div>
-
-                            <div class="pb-3 border-b border-slate-100 sm:border-b-0">
                                 <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Endpoint IP Address</dt>
                                 <dd class="mt-1 font-mono text-slate-900">{{ $device->ip_address ?: 'Awaiting connection' }}</dd>
                             </div>
@@ -306,8 +365,8 @@
                             </div>
 
                             <div class="pt-3 sm:border-t sm:border-slate-100">
-                                <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Last Telemetry Ping</dt>
-                                <dd class="mt-1 font-medium text-slate-900">
+                                <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Last Seen</dt>
+                                <dd class="mt-1 font-medium text-slate-900" x-text="live.last_seen_formatted || 'No pings received'">
                                     {{ $device->last_seen_at ? $device->last_seen_at->format('M d, Y H:i:s') : 'No pings received' }}
                                 </dd>
                             </div>
@@ -370,37 +429,6 @@
                     @else
                         <p class="text-xs text-slate-500 italic">No employee currently assigned.</p>
                     @endif
-                </div>
-
-                <!-- Security Credentials Info -->
-                <div class="rounded-xl bg-white shadow-xs border border-slate-200 p-6">
-                    <h3 class="text-sm font-semibold uppercase tracking-wider text-slate-500 mb-3">Security & Tokens</h3>
-                    <dl class="space-y-2.5 text-xs">
-                        <div class="flex items-center justify-between">
-                            <dt class="text-slate-400">Enrollment Token</dt>
-                            <dd class="font-medium text-slate-700">
-                                @if ($device->isEnrolled())
-                                    <span class="text-emerald-600 font-medium">Consumed & Invalidated</span>
-                                @elseif ($device->isPending())
-                                    <span class="text-amber-600 font-medium">Active (Hashed SHA-256)</span>
-                                @else
-                                    <span class="text-slate-400">Invalidated</span>
-                                @endif
-                            </dd>
-                        </div>
-                        <div class="flex items-center justify-between">
-                            <dt class="text-slate-400">Device API Token</dt>
-                            <dd class="font-medium text-slate-700">
-                                @if ($device->isEnrolled())
-                                    <span class="text-emerald-600 font-medium">Active (Hashed SHA-256)</span>
-                                @elseif ($device->isRevoked())
-                                    <span class="text-rose-600 font-medium">Revoked</span>
-                                @else
-                                    <span class="text-slate-400">Not yet issued</span>
-                                @endif
-                            </dd>
-                        </div>
-                    </dl>
                 </div>
             </div>
         </div>
@@ -668,4 +696,59 @@
             </div>
         </div>
     </div>
+
+    <script>
+        function deviceLiveMonitor(initialData, liveUrl) {
+            return {
+                reassignModal: false,
+                live: initialData,
+                timer: null,
+                visibilityHandler: null,
+                async refresh() {
+                    if (document.hidden) return;
+                    try {
+                        const res = await fetch(liveUrl, {
+                            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                            credentials: 'same-origin',
+                        });
+                        if (res.ok) {
+                            this.live = await res.json();
+                        }
+                    } catch (e) {
+                        // Keep existing snapshot on transient network error
+                    }
+                },
+                startLoop() {
+                    if (this.timer) clearInterval(this.timer);
+                    this.timer = setInterval(() => this.refresh(), 5000);
+                },
+                stopLoop() {
+                    if (this.timer) {
+                        clearInterval(this.timer);
+                        this.timer = null;
+                    }
+                },
+                startPolling() {
+                    if (!document.hidden) {
+                        this.startLoop();
+                    }
+                    this.visibilityHandler = () => {
+                        if (document.hidden) {
+                            this.stopLoop();
+                        } else {
+                            this.refresh();
+                            this.startLoop();
+                        }
+                    };
+                    document.addEventListener('visibilitychange', this.visibilityHandler);
+                },
+                destroy() {
+                    this.stopLoop();
+                    if (this.visibilityHandler) {
+                        document.removeEventListener('visibilitychange', this.visibilityHandler);
+                    }
+                },
+            };
+        }
+    </script>
 </x-layouts.admin>

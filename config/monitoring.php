@@ -7,4 +7,12 @@ return [
     'allowed_command_types' => [
         'lock',
     ],
+    'ignored_system_processes' => [
+        'LockApp.exe',
+        'LogonUI.exe',
+        'SearchHost.exe',
+        'ShellExperienceHost.exe',
+        'StartMenuExperienceHost.exe',
+        'TextInputHost.exe',
+    ],
 ];

@@ -72,7 +72,6 @@ class DeviceManagementTest extends TestCase
             'employee_id' => $this->employeeA->id,
             'name' => 'Workstation-Initial',
             'platform' => 'windows',
-            'serial_number' => 'SER-INIT-100',
         ]);
 
         $response->assertRedirect();

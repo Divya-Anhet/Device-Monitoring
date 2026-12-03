@@ -6,7 +6,6 @@
         <div class="sm:flex sm:items-center sm:justify-between">
             <div>
                 <h1 class="text-2xl font-bold tracking-tight text-slate-900">Audit Logs</h1>
-                <p class="mt-1 text-sm text-slate-500">Immutable governance and security activity log.</p>
             </div>
             <div class="mt-4 sm:mt-0">
                 <a href="{{ request()->fullUrlWithQuery(['export' => 'csv']) }}" class="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-xs ring-1 ring-inset ring-slate-300 hover:bg-slate-50">
@@ -32,7 +31,15 @@
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-slate-700">Action</label>
-                    <input type="text" name="action" value="{{ request('action') }}" placeholder="e.g. admin_login" class="mt-1 block w-full rounded-lg border-slate-300 py-1.5 text-sm text-slate-800 shadow-xs focus:border-indigo-500 focus:ring-indigo-500">
+                    <select name="action" class="mt-1 block w-full rounded-lg border-slate-300 py-1.5 text-sm text-slate-800 shadow-xs focus:border-indigo-500 focus:ring-indigo-500">
+                        <option value="">All Actions</option>
+                        @foreach($actionLabels as $code => $label)
+                            <option value="{{ $code }}" {{ request('action') === $code ? 'selected' : '' }}>{{ $label }}</option>
+                        @endforeach
+                        @if(request('action') && ! array_key_exists(request('action'), $actionLabels))
+                            <option value="{{ request('action') }}" selected>{{ \Illuminate\Support\Str::headline(request('action')) }}</option>
+                        @endif
+                    </select>
                 </div>
                 <div>
                     <label class="block text-xs font-medium text-slate-700">Start Date</label>
@@ -60,13 +67,13 @@
                             <th class="px-6 py-3">Action</th>
                             <th class="px-6 py-3">Target</th>
                             <th class="px-6 py-3">IP Address</th>
-                            <th class="px-6 py-3">Metadata</th>
+                            <th class="px-6 py-3">Details</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-200 text-slate-700">
                         @forelse($records as $log)
                             <tr class="hover:bg-slate-50/50">
-                                <td class="px-6 py-4 text-xs font-mono text-slate-500">{{ $log->created_at?->format('Y-m-d H:i:s') }}</td>
+                                <td class="px-6 py-4 text-xs font-mono text-slate-500 whitespace-nowrap">{{ $log->created_at?->format('Y-m-d H:i:s') }}</td>
                                 <td class="px-6 py-4">
                                     <div class="font-medium text-slate-900">{{ $log->user?->name ?? 'System / Agent' }}</div>
                                     @if($log->user?->email)
@@ -74,20 +81,27 @@
                                     @endif
                                 </td>
                                 <td class="px-6 py-4">
-                                    <span class="inline-flex items-center rounded-md bg-indigo-50 px-2 py-1 text-xs font-mono font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-700/10">
-                                        {{ $log->action }}
+                                    <span class="inline-flex items-center rounded-md bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700 ring-1 ring-inset ring-indigo-700/10">
+                                        {{ $log->action_label }}
                                     </span>
                                 </td>
-                                <td class="px-6 py-4 text-xs text-slate-600">
-                                    @if($log->target_type)
-                                        <div>{{ class_basename($log->target_type) }} #{{ $log->target_id }}</div>
+                                <td class="px-6 py-4 text-xs text-slate-700">
+                                    {{ $log->target_label ?? '—' }}
+                                </td>
+                                <td class="px-6 py-4 text-xs font-mono text-slate-500">{{ $log->ip_address ?? '—' }}</td>
+                                <td class="px-6 py-4 text-xs text-slate-600 max-w-xs">
+                                    @if(! empty($log->formatted_meta))
+                                        <div class="space-y-0.5">
+                                            @foreach($log->formatted_meta as $item)
+                                                <div>
+                                                    <span class="font-medium text-slate-700">{{ $item['label'] }}:</span>
+                                                    <span class="text-slate-600">{{ $item['value'] }}</span>
+                                                </div>
+                                            @endforeach
+                                        </div>
                                     @else
                                         —
                                     @endif
-                                </td>
-                                <td class="px-6 py-4 text-xs font-mono text-slate-500">{{ $log->ip_address ?? '—' }}</td>
-                                <td class="px-6 py-4 text-xs font-mono text-slate-600 max-w-xs truncate" title="{{ json_encode($log->meta) }}">
-                                    {{ $log->meta ? json_encode($log->meta) : '—' }}
                                 </td>
                             </tr>
                         @empty

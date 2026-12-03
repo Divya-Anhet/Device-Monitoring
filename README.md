@@ -1,3 +1,12 @@
+## How to start
+
+1. **Admin Laptop:** Start **MySQL** in **Laragon (Start All)**, then double-click `start-server.bat` (shows your local IPv4 Server URL).
+2. **Admin Portal:** Open `http://127.0.0.1:8000` in your browser, log in, and provision a device to get a setup code.
+3. **Employee Laptop:** Double-click `agent-node\start-agent.bat`, then enter the Server URL and setup code in the browser window that opens.
+4. **Stop Server:** Double-click `stop-server.bat` on the admin laptop to close the server and scheduler windows.
+
+---
+
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 
 <p align="center">

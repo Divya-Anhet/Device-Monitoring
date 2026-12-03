@@ -89,7 +89,7 @@
                             <span class="rounded bg-indigo-500/20 px-1.5 py-0.5 text-xs text-indigo-300 font-medium">Active</span>
                         </a>
 
-                        <span class="flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium text-slate-400 hover:bg-slate-800/50">
+                        {{-- <span class="flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium text-slate-400 hover:bg-slate-800/50">
                             <span class="flex items-center gap-3">
                                 <svg class="h-5 w-5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -97,7 +97,7 @@
                                 Activity Logs
                             </span>
                             <span class="rounded bg-slate-800 px-1.5 py-0.5 text-xs text-slate-400">Next</span>
-                        </span>
+                        </span> --}}
 
                         <div class="pt-4 pb-1">
                             <p class="px-3 text-xs font-semibold uppercase tracking-wider text-slate-400">Reports & Governance</p>
@@ -198,7 +198,7 @@
                             <span class="rounded bg-indigo-500/20 px-2 py-0.5 text-xs text-indigo-300 font-medium">Manage</span>
                         </a>
 
-                        <div class="flex items-center justify-between rounded-lg px-3.5 py-2.5 text-sm font-medium text-slate-400 hover:bg-slate-800/40 transition">
+                        {{-- <div class="flex items-center justify-between rounded-lg px-3.5 py-2.5 text-sm font-medium text-slate-400 hover:bg-slate-800/40 transition">
                             <span class="flex items-center gap-3">
                                 <svg class="h-5 w-5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -206,7 +206,7 @@
                                 Activity Logs
                             </span>
                             <span class="rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-400">Next</span>
-                        </div>
+                        </div> --}}
 
                         <div class="pt-5 pb-2">
                             <p class="px-3.5 text-xs font-semibold uppercase tracking-wider text-slate-400">Reports & Governance</p>

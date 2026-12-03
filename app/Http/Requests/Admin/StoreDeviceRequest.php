@@ -25,7 +25,6 @@ class StoreDeviceRequest extends FormRequest
             'employee_id' => ['required', 'integer', 'exists:employees,id'],
             'name' => ['required', 'string', 'max:255'],
             'platform' => ['required', 'string', 'in:windows,android'],
-            'serial_number' => ['nullable', 'string', 'max:100'],
         ];
     }
 }

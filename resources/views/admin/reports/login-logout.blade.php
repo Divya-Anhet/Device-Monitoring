@@ -84,7 +84,7 @@
                                 <td class="px-6 py-4 text-xs text-slate-500">{{ $rec->started_at?->format('M d, Y H:i:s') }}</td>
                                 <td class="px-6 py-4 text-xs text-slate-500">{{ $rec->ended_at?->format('M d, Y H:i:s') ?? '—' }}</td>
                                 <td class="px-6 py-4 text-xs font-medium text-slate-900">
-                                    {{ $rec->duration_seconds ? gmdate('H:i:s', $rec->duration_seconds) : '—' }}
+                                    {{ \App\Models\DeviceActivity::formatDurationHms($rec->computed_duration_seconds) }}
                                 </td>
                             </tr>
                         @empty

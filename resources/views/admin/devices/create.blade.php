@@ -71,7 +71,7 @@
                     </div>
 
                     <!-- Device Name -->
-                    <div>
+                    <div class="sm:col-span-2">
                         <label for="name" class="block text-sm font-medium text-slate-700">
                             Device Name / Hostname <span class="text-rose-500">*</span>
                         </label>
@@ -88,27 +88,6 @@
                         </div>
                         <p class="mt-1 text-xs text-slate-400">A recognizable nickname or corporate asset label.</p>
                         @error('name')
-                            <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
-                        @enderror
-                    </div>
-
-                    <!-- Serial Number -->
-                    <div>
-                        <label for="serial_number" class="block text-sm font-medium text-slate-700">
-                            Hardware Serial Number (Optional)
-                        </label>
-                        <div class="mt-1.5">
-                            <input
-                                type="text"
-                                id="serial_number"
-                                name="serial_number"
-                                value="{{ old('serial_number') }}"
-                                placeholder="e.g. PF29XYZ1 or IMEI"
-                                class="block w-full rounded-lg border-0 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-xs ring-1 ring-inset ring-slate-300 placeholder:text-slate-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600 font-mono"
-                            >
-                        </div>
-                        <p class="mt-1 text-xs text-slate-400">Manufacturer hardware serial or asset barcode.</p>
-                        @error('serial_number')
                             <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
                         @enderror
                     </div>

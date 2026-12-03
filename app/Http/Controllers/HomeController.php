@@ -2,15 +2,15 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\View\View;
+use Illuminate\Http\RedirectResponse;
 
 class HomeController extends Controller
 {
     /**
-     * Display the application home page.
+     * Redirect the root URL to the Super Admin portal.
      */
-    public function index(): View
+    public function index(): RedirectResponse
     {
-        return view('home');
+        return redirect()->route('admin.login');
     }
 }

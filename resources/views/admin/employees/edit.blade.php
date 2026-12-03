@@ -15,7 +15,6 @@
             <div class="border-b border-slate-200 px-6 py-5 flex items-center justify-between">
                 <div>
                     <h1 class="text-xl font-bold tracking-tight text-slate-900">Edit Employee Details</h1>
-                    <p class="mt-1 text-xs text-slate-500">Update employee records and department designation.</p>
                 </div>
                 <span class="font-mono text-xs px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 font-semibold">
                     {{ $employee->employee_id }}

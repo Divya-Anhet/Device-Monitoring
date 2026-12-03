@@ -10,7 +10,7 @@
                     Welcome back, {{ auth()->user()->name }}
                 </h1>
                 <p class="mt-2 text-sm sm:text-base text-slate-300">
-                    Device monitoring and agent telemetry overview. System is operational and awaiting device enrollments.
+                    Centralized device monitoring, activity tracking, and fleet management overview.
                 </p>
             </div>
             <!-- Background decorative glow -->
@@ -37,7 +37,7 @@
                         </div>
                     </div>
                     <div class="mt-4 flex items-center gap-1.5 text-xs text-slate-500">
-                        <span class="inline-flex items-center rounded-md bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600">0 enrolled</span>
+                        <span class="inline-flex items-center rounded-md bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600">{{ number_format($stats['enrolled_devices'] ?? 0) }} enrolled</span>
                         <span>across all departments</span>
                     </div>
                 </div>
@@ -79,8 +79,8 @@
                         </div>
                     </div>
                     <div class="mt-4 flex items-center gap-1.5 text-xs text-slate-500">
-                        <span class="h-2 w-2 rounded-full bg-slate-400"></span>
-                        <span>No disconnected devices</span>
+                        <span class="h-2 w-2 rounded-full {{ ($stats['offline_devices'] ?? 0) > 0 ? 'bg-amber-400' : 'bg-slate-400' }}"></span>
+                        <span>{{ ($stats['offline_devices'] ?? 0) > 0 ? 'Currently disconnected' : 'No disconnected devices' }}</span>
                     </div>
                 </div>
 
@@ -107,10 +107,8 @@
             </div>
         </div>
 
-        <!-- Main Dashboard Content Grid -->
-        <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
-            <!-- Recent Device Activity Section (Span 2 cols) -->
-            <div class="lg:col-span-2 rounded-xl bg-white shadow-xs border border-slate-200">
+        <!-- Recent Device Activity Section -->
+        <div class="rounded-xl bg-white shadow-xs border border-slate-200">
                 <div class="flex items-center justify-between border-b border-slate-200 px-6 py-4">
                     <div>
                         <h3 class="text-base font-semibold text-slate-900">Recent Device Activity</h3>
@@ -173,58 +171,6 @@
                             </div>
                         </div>
                     @endif
-                </div>
-            </div>
-
-            <!-- System Information & Security Summary -->
-            <div class="space-y-6">
-                <div class="rounded-xl bg-white shadow-xs border border-slate-200 p-6">
-                    <h3 class="text-base font-semibold text-slate-900 mb-4">Environment & Security</h3>
-                    
-                    <dl class="space-y-3 text-sm">
-                        <div class="flex items-center justify-between pb-3 border-b border-slate-100">
-                            <dt class="text-slate-500">Active Role</dt>
-                            <dd class="font-semibold text-indigo-600">Super Admin</dd>
-                        </div>
-                        <div class="flex items-center justify-between pb-3 border-b border-slate-100">
-                            <dt class="text-slate-500">Auth Driver</dt>
-                            <dd class="font-medium text-slate-900">Session (Database)</dd>
-                        </div>
-                        <div class="flex items-center justify-between pb-3 border-b border-slate-100">
-                            <dt class="text-slate-500">Rate Limiting</dt>
-                            <dd class="inline-flex items-center gap-1 text-xs font-medium text-emerald-600">
-                                <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
-                                Enabled (5 req/min)
-                            </dd>
-                        </div>
-                        <div class="flex items-center justify-between pb-3 border-b border-slate-100">
-                            <dt class="text-slate-500">CSRF Defense</dt>
-                            <dd class="inline-flex items-center gap-1 text-xs font-medium text-emerald-600">
-                                <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
-                                Enforced
-                            </dd>
-                        </div>
-                        <div class="flex items-center justify-between">
-                            <dt class="text-slate-500">Laravel Version</dt>
-                            <dd class="font-mono text-xs text-slate-700">{{ app()->version() }}</dd>
-                        </div>
-                    </dl>
-                </div>
-
-                <div class="rounded-xl bg-indigo-50/60 border border-indigo-100 p-6">
-                    <div class="flex items-start gap-3">
-                        <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white shrink-0">
-                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                            </svg>
-                        </div>
-                        <div>
-                            <h4 class="text-sm font-semibold text-indigo-950">Next Implementation Phase</h4>
-                            <p class="mt-1 text-xs text-indigo-800 leading-relaxed">
-                                Module 2 will integrate Device Enrollment, Agent API authentication tokens, and Heartbeat status tracking.
-                            </p>
-                        </div>
-                    </div>
                 </div>
             </div>
         </div>

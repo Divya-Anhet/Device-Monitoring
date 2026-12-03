@@ -145,10 +145,6 @@
         <div>
             <div class="flex items-center justify-between mb-3">
                 <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Live Status</h2>
-                <span class="inline-flex items-center gap-1.5 text-[11px] text-slate-400">
-                    <span class="h-1.5 w-1.5 rounded-full" :class="live.is_online ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'"></span>
-                    Auto-refresh: 5s
-                </span>
             </div>
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <!-- Connectivity / Heartbeat Card -->
@@ -438,7 +434,6 @@
             <div class="border-b border-slate-200 px-6 py-4 flex items-center justify-between">
                 <div>
                     <h2 class="text-base font-semibold text-slate-900">Device Assignment History</h2>
-                    <p class="text-xs text-slate-500">Audit trail of employee handovers, reassignments, and administrative allocations.</p>
                 </div>
                 <span class="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">
                     {{ $device->assignments->count() }} {{ Str::plural('event', $device->assignments->count()) }}
@@ -515,7 +510,6 @@
             <div class="border-b border-slate-200 px-6 py-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                     <h2 class="text-base font-semibold text-slate-900">Installed Applications Inventory</h2>
-                    <p class="text-xs text-slate-500">Software packages and workstation applications reported by the monitoring agent.</p>
                 </div>
                 <div class="flex items-center gap-3">
                     <span class="rounded bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">

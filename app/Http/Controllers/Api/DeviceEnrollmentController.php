@@ -14,6 +14,8 @@ use App\Models\DeviceInstalledApplication;
 use App\Models\DeviceStatusLog;
 use App\Services\AuditLogger;
 use Carbon\Carbon;
+use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -49,56 +51,133 @@ class DeviceEnrollmentController extends Controller
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        // Prevent duplicate hardware registration across other enrolled devices
-        $hardwareConflict = Device::where('hardware_uuid', $request->hardware_uuid)
-            ->where('id', '!=', $device->id)
-            ->where('status', 'enrolled')
-            ->exists();
+        try {
+            $outcome = DB::transaction(function () use ($request, $device) {
+                $lockedDevice = Device::whereKey($device->id)->lockForUpdate()->first();
 
-        if ($hardwareConflict) {
-            return response()->json([
-                'message' => 'Duplicate device rejected. This hardware identifier is already enrolled under another device record.',
-            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+                if (! $lockedDevice || ! $lockedDevice->isPending()) {
+                    return ['status' => 'unauthorized'];
+                }
+
+                // Check inside the transaction if another record holds the same hardware_uuid
+                $existingDevice = Device::where('hardware_uuid', $request->hardware_uuid)
+                    ->where('id', '!=', $lockedDevice->id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($existingDevice) {
+                    if ($existingDevice->isRevoked()) {
+                        // Release the UUID from the revoked row while keeping the row and its history
+                        $existingDevice->update(['hardware_uuid' => null]);
+                    } else {
+                        return [
+                            'status' => 'conflict',
+                            'conflicting_device' => $existingDevice,
+                        ];
+                    }
+                }
+
+                // Generate permanent API authentication Bearer token for client agent
+                $plainApiToken = 'dvt_' . Str::random(48);
+
+                $lockedDevice->update([
+                    'hardware_uuid' => $request->hardware_uuid,
+                    'name' => $request->filled('device_name') ? $request->device_name : $lockedDevice->name,
+                    'os_name' => $request->os_name,
+                    'os_version' => $request->os_version,
+                    'serial_number' => $request->serial_number ?: $lockedDevice->serial_number,
+                    'status' => 'enrolled',
+                    'enrollment_token_hash' => null, // Consume one-time enrollment token
+                    'enrollment_token_expires_at' => null,
+                    'api_token_hash' => hash('sha256', $plainApiToken),
+                    'ip_address' => $request->ip(),
+                    'enrolled_at' => now(),
+                    'last_seen_at' => now(),
+                ]);
+
+                DeviceStatusLog::create([
+                    'device_id' => $lockedDevice->id,
+                    'status' => 'online',
+                    'changed_at' => now(),
+                ]);
+
+                AuditLogger::log('device_enrolled', $lockedDevice, [
+                    'platform' => $lockedDevice->platform,
+                    'hardware_uuid' => $lockedDevice->hardware_uuid,
+                ]);
+
+                return [
+                    'status' => 'enrolled',
+                    'device' => $lockedDevice,
+                    'plain_api_token' => $plainApiToken,
+                ];
+            });
+        } catch (QueryException $e) {
+            if ($this->isUniqueConstraintViolation($e)) {
+                return $this->duplicateHardwareResponse($device, $request->hardware_uuid);
+            }
+
+            throw $e;
         }
 
-        // Generate permanent API authentication Bearer token for client agent
-        $plainApiToken = 'dvt_' . Str::random(48);
+        if ($outcome['status'] === 'unauthorized') {
+            return response()->json([
+                'message' => 'Invalid or expired device enrollment credentials.',
+            ], Response::HTTP_UNAUTHORIZED);
+        }
 
-        $device->update([
-            'hardware_uuid' => $request->hardware_uuid,
-            'name' => $request->filled('device_name') ? $request->device_name : $device->name,
-            'os_name' => $request->os_name,
-            'os_version' => $request->os_version,
-            'serial_number' => $request->serial_number ?: $device->serial_number,
-            'status' => 'enrolled',
-            'enrollment_token_hash' => null, // Consume one-time enrollment token
-            'enrollment_token_expires_at' => null,
-            'api_token_hash' => hash('sha256', $plainApiToken),
-            'ip_address' => $request->ip(),
-            'enrolled_at' => now(),
-            'last_seen_at' => now(),
-        ]);
+        if ($outcome['status'] === 'conflict') {
+            return $this->duplicateHardwareResponse(
+                $device,
+                $request->hardware_uuid,
+                $outcome['conflicting_device']
+            );
+        }
 
-        DeviceStatusLog::create([
-            'device_id' => $device->id,
-            'status' => 'online',
-            'changed_at' => now(),
-        ]);
-
-        AuditLogger::log('device_enrolled', $device, [
-            'platform' => $device->platform,
-            'hardware_uuid' => $device->hardware_uuid,
-        ]);
+        /** @var Device $enrolledDevice */
+        $enrolledDevice = $outcome['device'];
 
         return response()->json([
             'message' => 'Device successfully enrolled.',
-            'device_uid' => $device->device_uid,
-            'name' => $device->name,
-            'platform' => $device->platform,
+            'device_uid' => $enrolledDevice->device_uid,
+            'name' => $enrolledDevice->name,
+            'platform' => $enrolledDevice->platform,
             'status' => 'enrolled',
-            'device_token' => $plainApiToken, // Returned ONLY ONCE in enrollment handshake
-            'enrolled_at' => $device->enrolled_at->toIso8601String(),
+            'device_token' => $outcome['plain_api_token'], // Returned ONLY ONCE in enrollment handshake
+            'enrolled_at' => $enrolledDevice->enrolled_at->toIso8601String(),
         ], Response::HTTP_OK);
+    }
+
+    /**
+     * Return a 422 response and write an audit log when a hardware UUID is already enrolled.
+     */
+    protected function duplicateHardwareResponse(Device $attemptingDevice, string $hardwareUuid, ?Device $conflictingDevice = null): JsonResponse
+    {
+        AuditLogger::log('device_enrollment_conflict', $attemptingDevice, array_filter([
+            'hardware_uuid' => $hardwareUuid,
+            'conflicting_device_uid' => $conflictingDevice?->device_uid,
+            'conflicting_status' => $conflictingDevice?->status,
+        ], fn ($val) => ! is_null($val)));
+
+        return response()->json([
+            'message' => 'This device is already enrolled. Revoke the existing record first.',
+        ], Response::HTTP_UNPROCESSABLE_ENTITY);
+    }
+
+    /**
+     * Determine whether a QueryException represents a unique-constraint violation.
+     */
+    protected function isUniqueConstraintViolation(QueryException $exception): bool
+    {
+        if ($exception instanceof UniqueConstraintViolationException) {
+            return true;
+        }
+
+        $sqlState = (string) ($exception->errorInfo[0] ?? '');
+        $driverCode = (int) ($exception->errorInfo[1] ?? 0);
+
+        return $sqlState === '23505'
+            || ($sqlState === '23000' && ($driverCode === 1062 || str_contains($exception->getMessage(), 'UNIQUE constraint failed')));
     }
 
     /**
@@ -189,6 +268,8 @@ class DeviceEnrollmentController extends Controller
             'timestamp' => now()->toIso8601String(),
             'server_time' => now()->toIso8601String(),
             'heartbeat_interval' => (int) config('monitoring.heartbeat_interval', 10),
+            'admin_locked' => (bool) $device->admin_locked,
+            'lock_message' => 'This device has been locked by your administrator',
             'pending_commands' => $pendingCommands,
         ]);
     }
@@ -231,8 +312,9 @@ class DeviceEnrollmentController extends Controller
                     continue;
                 }
 
-                $startedAt = Carbon::parse($item['started_at']);
-                $endedAt = ! empty($item['ended_at']) ? Carbon::parse($item['ended_at']) : null;
+                $appTimezone = config('app.timezone', 'UTC');
+                $startedAt = Carbon::parse($item['started_at'])->timezone($appTimezone);
+                $endedAt = ! empty($item['ended_at']) ? Carbon::parse($item['ended_at'])->timezone($appTimezone) : null;
                 $duration = $item['duration_seconds'] ?? null;
 
                 if ($endedAt && is_null($duration)) {
@@ -347,6 +429,10 @@ class DeviceEnrollmentController extends Controller
         if ($command->type === 'lock' && $status === 'success') {
             $device->update([
                 'locked_state' => true,
+            ]);
+        } elseif ($command->type === 'unlock' && $status === 'success') {
+            $device->update([
+                'locked_state' => false,
             ]);
         }
 

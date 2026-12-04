@@ -8,6 +8,7 @@ use App\Models\Device;
 use App\Models\DeviceCommand;
 use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
 
 class DeviceCommandController extends Controller
 {
@@ -26,6 +27,14 @@ class DeviceCommandController extends Controller
 
         $type = $request->validated('type');
 
+        if ($type === 'lock' && $device->admin_locked) {
+            return back()->with('error', 'Device is already locked by an administrator.');
+        }
+
+        if ($type === 'unlock' && ! $device->admin_locked) {
+            return back()->with('error', 'Device is not currently locked by an administrator.');
+        }
+
         // Reject if a pending or sent command of the same type already exists for the device
         $existing = DeviceCommand::where('device_id', $device->id)
             ->where('type', $type)
@@ -36,18 +45,37 @@ class DeviceCommandController extends Controller
             return back()->with('error', "A '{$type}' command is already pending or sent for this device.");
         }
 
-        $command = DeviceCommand::create([
-            'device_id' => $device->id,
-            'type' => $type,
-            'status' => 'pending',
-            'issued_by' => auth()->id(),
-        ]);
+        $admin = auth()->user();
 
-        AuditLogger::log('command_issued', $command, [
-            'device_id' => $device->id,
-            'device_uid' => $device->device_uid,
-            'type' => $type,
-        ]);
+        DB::transaction(function () use ($device, $type, $admin) {
+            if ($type === 'lock') {
+                $device->update([
+                    'admin_locked' => true,
+                    'admin_locked_at' => now(),
+                    'admin_locked_by' => $admin?->id,
+                ]);
+            } elseif ($type === 'unlock') {
+                $device->update([
+                    'admin_locked' => false,
+                    'admin_locked_at' => null,
+                    'admin_locked_by' => null,
+                ]);
+            }
+
+            $command = DeviceCommand::create([
+                'device_id' => $device->id,
+                'type' => $type,
+                'status' => 'pending',
+                'issued_by' => $admin?->id,
+            ]);
+
+            AuditLogger::log("device.{$type}", $command, [
+                'device_id' => $device->id,
+                'device_uid' => $device->device_uid,
+                'type' => $type,
+                'admin_name' => $admin?->name,
+            ]);
+        });
 
         return back()->with('status', "Command '{$type}' has been queued for {$device->name}.");
     }

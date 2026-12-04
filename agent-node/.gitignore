@@ -2,5 +2,9 @@ node_modules/
 config.json
 offline_queue.json
 rejected_activities.json
+lock_state.json
+executed_commands.json
+unlock.signal
+emergency_unlock.txt
 agent.log
 *.log

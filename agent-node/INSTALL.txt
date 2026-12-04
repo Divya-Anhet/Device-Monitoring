@@ -1,0 +1,43 @@
+======================================================================
+Device Monitoring Windows Agent - Installation & Upgrade Guide
+======================================================================
+
+1. PREREQUISITES (Install Node.js LTS if missing)
+   - Windows 10 or Windows 11 (64-bit)
+   - Install Node.js 18+ LTS (https://nodejs.org/) if not already installed.
+     Verify by opening Command Prompt and running: node -v
+
+2. EXTRACT THE PACKAGE
+   - Extract all files from this ZIP to a permanent folder, for example:
+     C:\DeviceAgent
+
+3. UPGRADING AN EXISTING INSTALLATION (skip if fresh install)
+   - Double-click stop-agent.bat first to stop the running agent and any lock overlay.
+   - Keep your existing config.json (it holds your device credentials and server URL).
+   - Extract/overwrite all other files from the new ZIP into the same folder.
+
+4. START THE AGENT
+   - Double-click start-agent.bat.
+   - On the first run (or whenever dependencies update), start-agent.bat will
+     automatically run "npm.cmd install" before starting the agent.
+   - Note: Keep the agent running in the logged-in user's desktop session
+     (do not install as a background Windows Service).
+
+5. FRESH INSTALL ENROLLMENT
+   - If config.json does not yet contain an api_token, the agent opens:
+     http://127.0.0.1:7878/setup
+   - Enter the Admin Server URL (for example http://192.168.x.x:8000) and
+     the one-time ENROLL token provided by your administrator.
+   - Check the monitoring notice consent box and click Enroll.
+   - Your device credentials will be saved automatically to config.json.
+
+6. SAFETY & SUPPORT RECOVERY
+   - Stop agent / overlay cleanly:
+     Double-click stop-agent.bat
+   - Support-only emergency unlock (if locked while offline):
+     If config.json has "emergency_unlock_file" configured (default:
+     "emergency_unlock.txt"), create a file with that exact filename inside
+     the agent folder (for example C:\DeviceAgent\emergency_unlock.txt).
+     The agent checks every 3 seconds and unlocks immediately while that
+     file is present. Remove the file once normal operation resumes.
+======================================================================

@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuditLog;
+use App\Models\Device;
 use App\Models\Employee;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -320,5 +322,65 @@ class EmployeeManagementTest extends TestCase
 
         $response->assertStatus(200);
         $response->assertSee('3');
+    }
+
+    public function test_super_admin_can_delete_unassigned_employee_and_logs_audit(): void
+    {
+        $employee = Employee::factory()->create([
+            'employee_id' => 'EMP-DEL-01',
+            'name' => 'Delete Target',
+            'email' => 'delete.target@example.com',
+        ]);
+
+        // Delete button visible on index and show pages
+        $this->actingAs($this->admin)->get(route('admin.employees.index'))
+            ->assertOk()
+            ->assertSee('Delete');
+        $this->actingAs($this->admin)->get(route('admin.employees.show', $employee))
+            ->assertOk()
+            ->assertSee('Delete Employee');
+
+        $response = $this->actingAs($this->admin)
+            ->delete(route('admin.employees.destroy', $employee));
+
+        $response->assertRedirect(route('admin.employees.index'))
+            ->assertSessionHas('status');
+
+        $this->assertDatabaseMissing('employees', [
+            'id' => $employee->id,
+        ]);
+
+        $audit = AuditLog::where('action', 'employee.delete')->first();
+        $this->assertNotNull($audit);
+        $this->assertSame('Employee deleted', $audit->action_label);
+        $this->assertSame('EMP-DEL-01', $audit->meta['employee_id'] ?? null);
+    }
+
+    public function test_cannot_delete_employee_with_assigned_active_device(): void
+    {
+        $employee = Employee::factory()->create();
+        $device = Device::factory()->enrolled()->create([
+            'employee_id' => $employee->id,
+        ]);
+
+        $response = $this->actingAs($this->admin)
+            ->delete(route('admin.employees.destroy', $employee));
+
+        $response->assertRedirect()
+            ->assertSessionHas('error', 'Reassign or revoke devices first.');
+
+        $this->assertDatabaseHas('employees', [
+            'id' => $employee->id,
+        ]);
+
+        // Once the device is revoked, employee deletion succeeds
+        $device->update(['status' => 'revoked', 'hardware_uuid' => null]);
+
+        $this->actingAs($this->admin)
+            ->delete(route('admin.employees.destroy', $employee))
+            ->assertRedirect(route('admin.employees.index'))
+            ->assertSessionHas('status');
+
+        $this->assertDatabaseMissing('employees', ['id' => $employee->id]);
     }
 }

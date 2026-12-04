@@ -6,6 +6,8 @@ return [
     'command_timeout_seconds' => env('MONITORING_COMMAND_TIMEOUT_SECONDS', 120),
     'allowed_command_types' => [
         'lock',
+        'unlock',
+        'restart',
     ],
     'ignored_system_processes' => [
         'LockApp.exe',

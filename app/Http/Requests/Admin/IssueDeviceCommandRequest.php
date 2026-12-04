@@ -14,7 +14,7 @@ class IssueDeviceCommandRequest extends FormRequest
 
     public function rules(): array
     {
-        $allowed = config('monitoring.allowed_command_types', ['lock']);
+        $allowed = config('monitoring.allowed_command_types', ['lock', 'unlock', 'restart']);
 
         return [
             'type' => ['required', 'string', Rule::in($allowed)],

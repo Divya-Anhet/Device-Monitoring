@@ -47,7 +47,7 @@ async function getEnrollmentData(enrollmentToken) {
 /**
  * Gather live telemetry for periodic heartbeat.
  */
-async function getHeartbeatTelemetry(lockedState = false, currentUsername = null) {
+async function getHeartbeatTelemetry(lockedState = false, currentUsername = null, overlayRunning = false) {
   const [osInfo, sysInfo, mem, bat, fsSizes] = await Promise.all([
     si.osInfo().catch(() => ({})),
     si.system().catch(() => ({})),
@@ -100,7 +100,7 @@ async function getHeartbeatTelemetry(lockedState = false, currentUsername = null
     storage_used: storageUsed,
     os_name: osInfo.distro || 'Microsoft Windows',
     os_version: osInfo.release || os.release() || '10.0',
-    locked_state: Boolean(lockedState),
+    locked_state: Boolean(lockedState || overlayRunning),
     current_username: currentUsername || os.userInfo()?.username || process.env.USERNAME || null,
   };
 }

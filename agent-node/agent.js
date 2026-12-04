@@ -10,6 +10,7 @@ const queue = require('./queue');
 const ApiClient = require('./api');
 const { getEnrollmentData, getHeartbeatTelemetry } = require('./sysinfo');
 const CommandExecutor = require('./commands');
+const { LockManager } = require('./lock_manager');
 const WindowTracker = require('./window_tracker');
 const SessionMonitor = require('./session_monitor');
 const AppScanner = require('./app_scanner');
@@ -235,6 +236,12 @@ async function main() {
   }
 
   let config = loadConfig();
+  if (!config.emergency_unlock_file) {
+    config.emergency_unlock_file = 'emergency_unlock.txt';
+    if (config.api_token) {
+      saveConfig(config);
+    }
+  }
   const apiClient = new ApiClient(config);
 
   // Run initial enrollment if unauthenticated
@@ -247,7 +254,29 @@ async function main() {
   let heartbeatTimer = null;
 
   // Initialize Modules
-  const commandExecutor = new CommandExecutor(apiClient);
+  const lockManager = new LockManager({
+    baseDir: __dirname,
+    config,
+    isMockMode,
+    onLockChange: (activityType) => {
+      currentLockedState = activityType === 'lock';
+      queue.push({
+        client_event_id: uuidv4(),
+        type: activityType,
+        windows_username: currentUsername,
+        started_at: formatDateTime(new Date()),
+      });
+    },
+  });
+
+  const commandExecutor = new CommandExecutor(apiClient, {
+    lockManager,
+    isMockMode,
+  });
+
+  // Restore saved admin lock immediately before first heartbeat (even if offline)
+  await lockManager.initFromSavedState();
+  lockManager.startWatchdog();
   const windowTracker = new WindowTracker(apiClient);
   const sessionMonitor = new SessionMonitor((sessionType, user) => {
     if (user) currentUsername = user;
@@ -313,6 +342,7 @@ async function main() {
   // Periodic Heartbeat Routine
   async function sendHeartbeat() {
     try {
+      const overlayRunning = lockManager.isOverlayRunning();
       const telemetry = isMockMode
         ? {
             model: 'Acme Virtual Laptop 15',
@@ -324,10 +354,10 @@ async function main() {
             storage_used: '210.5 GB',
             os_name: 'Microsoft Windows 11 Pro',
             os_version: '10.0.22631',
-            locked_state: currentLockedState,
+            locked_state: Boolean(currentLockedState || overlayRunning),
             current_username: currentUsername,
           }
-        : await getHeartbeatTelemetry(currentLockedState, currentUsername);
+        : await getHeartbeatTelemetry(currentLockedState, currentUsername, overlayRunning);
 
       const res = await apiClient.heartbeat(telemetry);
 
@@ -339,9 +369,14 @@ async function main() {
 
       // Check and execute pending commands
       if (res.pending_commands && res.pending_commands.length > 0) {
-        await commandExecutor.processCommands(res.pending_commands, () => {
+        await commandExecutor.processCommands(res.pending_commands, res.lock_message, () => {
           currentLockedState = true;
         });
+      }
+
+      // Reconcile desired admin lock state on every heartbeat
+      if (typeof res.admin_locked === 'boolean') {
+        await lockManager.reconcile(res.admin_locked, res.lock_message);
       }
     } catch (err) {
       logger.warn(`Heartbeat warning (${err.message}). Will retry next cycle.`);
@@ -366,6 +401,7 @@ async function main() {
   async function handleExit(signal) {
     logger.info(`Received ${signal}. Shutting down agent gracefully...`);
     if (heartbeatTimer) clearTimeout(heartbeatTimer);
+    lockManager.shutdown();
     windowTracker.stop();
     sessionMonitor.stop();
     appScanner.stop();

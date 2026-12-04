@@ -69,11 +69,11 @@ Simulates hardware metrics, mock application switches, and mock installed applic
 4. Run `npm start` in `agent-node` and paste the URL and token.
 5. In the Admin dashboard, verify the device is now **Enrolled**, marked **Online**, and shows battery/RAM/storage metrics.
 
-### Step 2: Remote Workstation Lock ("Demo Wow Moment")
-1. In Admin Portal, open the enrolled device detail page: `http://127.0.0.1:8000/admin/devices/{id}`.
-2. Click the amber **"Remote Lock"** button and confirm.
-3. On the next heartbeat ping (within 10s), the laptop executes Windows `LockWorkStation` immediately.
-4. Refresh the Admin page; the command status displays **Success** and `locked_state` shows locked.
+### Step 2: Remote Admin Lock Overlay, Unlock & Restart
+1. In Admin Portal, open the enrolled online device detail page: `http://127.0.0.1:8000/admin/devices/{id}`.
+2. Click **"Lock"** and confirm. Within ~10s heartbeat, `lock_overlay.ps1` launches a fullscreen borderless WinForms overlay across all monitors displaying `"Device Locked"`, the admin message, and live clock (`admin_locked` is persisted in `lock_state.json`).
+3. Click **"Unlock"** in Admin Portal to dismiss the overlay cleanly and record an `unlock` activity.
+4. Click **"Restart"** and confirm (`Device will restart in 30 seconds. Unsaved work may be lost.`). The agent reports command success **before** invoking `shutdown.exe /r /t 30`.
 
 ### Step 3: Active Window Tracking
 1. Switch between different applications (e.g., Chrome, VS Code, File Explorer).
@@ -87,6 +87,28 @@ Simulates hardware metrics, mock application switches, and mock installed applic
 ### Step 5: Installed Applications
 1. At startup (and every 30 mins), the agent queries 64-bit and 32-bit uninstall registry entries.
 2. In Admin Portal, open the device's detail page and scroll to **Installed Applications Inventory** to view the full inventory.
+
+---
+
+## 🛡️ Developer Safety & Support Recovery Options
+
+- **Stop Agent & Overlay Script (`stop-agent.bat`):**
+  Run `stop-agent.bat` in `agent-node/` during local development/testing to terminate the Node agent and any running `lock_overlay.ps1` window.
+- **Keep Overlay on Exit (Optional):**
+  On `SIGINT`/`SIGTERM`, the agent stops the overlay automatically for developer safety unless `KEEP_OVERLAY_ON_EXIT=true` is set in the environment.
+- **Emergency Unlock File (Support-Only Recovery):**
+  `config.json` supports `"emergency_unlock_file": "emergency_unlock.txt"` (customizable filename inside `agent-node/`).
+  If an endpoint is locked offline or needs local IT recovery, creating a file with that configured filename inside the `agent-node/` folder forces the agent watchdog (`3s` interval) and startup routine to dismiss the lock overlay immediately until the recovery file is removed.
+
+---
+
+## 🧪 Unit Tests
+
+Run all Node agent tests:
+```cmd
+npm test
+```
+This runs `test_setup_server.js`, `test_activity_resilience.js`, and `test_lock_manager.js` (including mocked `LockManager.reconcile()` and `CommandExecutor` tests).
 
 ---
 

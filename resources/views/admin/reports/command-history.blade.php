@@ -85,8 +85,15 @@
                                     <div class="text-xs text-slate-500">{{ $rec->device?->device_uid }} &bull; {{ $rec->device?->employee?->name ?? 'Unassigned' }}</div>
                                 </td>
                                 <td class="px-6 py-4">
-                                    <span class="inline-flex items-center rounded bg-slate-100 px-2 py-1 text-xs font-mono font-semibold text-slate-800">
-                                        {{ strtoupper($rec->type) }}
+                                    @php
+                                        $typeStyles = [
+                                            'lock' => 'bg-rose-50 text-rose-700 ring-rose-600/20',
+                                            'unlock' => 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
+                                            'restart' => 'bg-amber-50 text-amber-700 ring-amber-600/20',
+                                        ];
+                                    @endphp
+                                    <span class="inline-flex items-center rounded-md px-2 py-1 text-xs font-semibold ring-1 ring-inset {{ $typeStyles[$rec->type] ?? 'bg-slate-100 text-slate-800 ring-slate-600/20' }}">
+                                        {{ $rec->type_label }}
                                     </span>
                                 </td>
                                 <td class="px-6 py-4">

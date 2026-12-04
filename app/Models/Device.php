@@ -40,6 +40,9 @@ class Device extends Model
         'api_token_hash',
         'status',
         'locked_state',
+        'admin_locked',
+        'admin_locked_at',
+        'admin_locked_by',
         'is_demo',
         'current_username',
         'ip_address',
@@ -67,6 +70,8 @@ class Device extends Model
         return [
             'battery_level' => 'integer',
             'locked_state' => 'boolean',
+            'admin_locked' => 'boolean',
+            'admin_locked_at' => 'datetime',
             'is_demo' => 'boolean',
             'enrollment_token_expires_at' => 'datetime',
             'enrolled_at' => 'datetime',
@@ -80,6 +85,14 @@ class Device extends Model
     public function employee(): BelongsTo
     {
         return $this->belongsTo(Employee::class);
+    }
+
+    /**
+     * Get the administrator who locked the device.
+     */
+    public function adminLocker(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'admin_locked_by');
     }
 
     /**

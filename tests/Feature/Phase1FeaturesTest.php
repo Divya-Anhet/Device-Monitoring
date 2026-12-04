@@ -333,7 +333,7 @@ class Phase1FeaturesTest extends TestCase
         ]);
 
         $this->assertDatabaseHas('audit_logs', [
-            'action' => 'command_issued',
+            'action' => 'device.lock',
         ]);
 
         // Reject duplicate pending command

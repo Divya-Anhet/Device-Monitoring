@@ -122,6 +122,7 @@ class DeviceController extends Controller
     {
         $device->load([
             'employee',
+            'adminLocker',
             'assignments.employee',
             'assignments.previousEmployee',
             'assignments.assigner',
@@ -178,11 +179,13 @@ class DeviceController extends Controller
             $windowTitle = $lastFocus?->window_title;
         }
 
+        $timezone = config('app.timezone', 'UTC');
+
         return [
             'app_name' => $appName ?: 'Unknown App',
             'window_title' => $windowTitle ? Str::limit($windowTitle, 80) : null,
-            'started_at' => $latest->started_at?->toIso8601String(),
-            'started_at_formatted' => $latest->started_at?->format('M d, Y H:i:s'),
+            'started_at' => $latest->started_at?->copy()->timezone($timezone)->toIso8601String(),
+            'started_at_formatted' => $latest->started_at?->copy()->timezone($timezone)->format('M d, Y H:i:s'),
             'started_at_human' => $latest->started_at?->diffForHumans(),
             'status' => $status,
         ];
@@ -202,15 +205,30 @@ class DeviceController extends Controller
             ? (int) abs(now()->getTimestamp() - $device->last_seen_at->getTimestamp())
             : null;
 
+        $device->loadMissing('adminLocker');
+        $latestCommand = $device->commands()->latest('id')->first();
         $currentApp = $this->buildCurrentActivityPayload($device);
+        $timezone = config('app.timezone', 'UTC');
 
         return [
             'status' => $status,
             'is_online' => $isOnline,
             'locked_state' => (bool) $device->locked_state,
+            'admin_locked' => (bool) $device->admin_locked,
+            'admin_locked_at' => $device->admin_locked_at?->copy()->timezone($timezone)->toIso8601String(),
+            'admin_locked_at_formatted' => $device->admin_locked_at?->copy()->timezone($timezone)->format('M d, Y H:i'),
+            'admin_locked_by_name' => $device->adminLocker?->name,
+            'latest_command' => $latestCommand ? [
+                'id' => $latestCommand->id,
+                'type' => $latestCommand->type,
+                'type_label' => $latestCommand->type_label,
+                'status' => $latestCommand->status,
+                'result_message' => $latestCommand->result_message,
+                'created_at_human' => $latestCommand->created_at?->diffForHumans(),
+            ] : null,
             'last_seen_seconds_ago' => $lastSeenSecondsAgo,
             'last_seen_human' => $device->last_seen_at?->diffForHumans(),
-            'last_seen_formatted' => $device->last_seen_at?->format('M d, Y H:i:s'),
+            'last_seen_formatted' => $device->last_seen_at?->copy()->timezone($timezone)->format('M d, Y H:i:s'),
             'battery' => [
                 'level' => $device->battery_level,
                 'status' => $device->battery_status,
@@ -280,6 +298,7 @@ class DeviceController extends Controller
     {
         $device->update([
             'status' => 'revoked',
+            'hardware_uuid' => null,
             'api_token_hash' => null,
             'enrollment_token_hash' => null,
             'enrollment_token_expires_at' => null,

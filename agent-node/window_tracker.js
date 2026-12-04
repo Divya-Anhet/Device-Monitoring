@@ -7,6 +7,7 @@ const {
   truncateString,
   extractProcessName,
   isIgnoredSystemProcess,
+  isIgnoredOverlayWindow,
   normalizeActivity,
 } = require('./activity_helper');
 const { flushActivityQueue } = require('./activity_uploader');
@@ -53,7 +54,11 @@ class WindowTracker {
       const windowTitle = truncateString(win.title || appName, FIELD_LIMITS.window_title);
       const windowsUsername = truncateString(currentUsername, FIELD_LIMITS.windows_username);
 
-      if (isIgnoredSystemProcess(processName) || isIgnoredSystemProcess(appName)) {
+      if (
+        isIgnoredSystemProcess(processName) ||
+        isIgnoredSystemProcess(appName) ||
+        isIgnoredOverlayWindow(processName, windowTitle)
+      ) {
         this.closeCurrentActivity(now);
         return;
       }

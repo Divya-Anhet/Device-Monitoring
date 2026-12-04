@@ -7,6 +7,16 @@
 
 ---
 
+## Production checklist
+
+- Set `APP_ENV=production` and `APP_DEBUG=false` in `.env` (never expose debug traces in production).
+- Serve the portal and `/api/v1/devices/*` endpoints strictly over **HTTPS** so device bearer tokens (`dvt_*`) and admin sessions are encrypted in transit.
+- Change all default/demo credentials and rotate the Super Admin password (`php artisan make:super-admin`).
+- Configure `APP_TIMEZONE` in `.env` if you want dashboard/UI timestamps in a specific local timezone (defaults to `UTC`).
+- Run `php artisan config:cache`, `php artisan route:cache`, and `php artisan view:cache` after updating environment config.
+
+---
+
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 
 <p align="center">

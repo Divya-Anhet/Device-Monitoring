@@ -166,6 +166,16 @@
                                                     {{ $employee->isActive() ? 'Deactivate' : 'Activate' }}
                                                 </button>
                                             </form>
+                                            <form method="POST" action="{{ route('admin.employees.destroy', $employee) }}" onsubmit="return confirm('Delete this employee? This action cannot be undone.');" class="inline">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button
+                                                    type="submit"
+                                                    class="rounded-md border border-rose-200 px-2.5 py-1.5 font-medium text-rose-700 hover:bg-rose-50 transition"
+                                                >
+                                                    Delete
+                                                </button>
+                                            </form>
                                         </div>
                                     </td>
                                 </tr>

@@ -242,7 +242,7 @@ class ReportController extends Controller
                                 $item->device?->name,
                                 $item->device?->device_uid,
                                 $item->device?->employee?->name ?? 'Unassigned',
-                                strtoupper($item->type),
+                                $item->type_label,
                                 ucfirst($item->status),
                                 $item->issuer?->name ?? 'System',
                                 $item->sent_at?->toIso8601String(),

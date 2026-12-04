@@ -26,12 +26,16 @@ class AuditLog extends Model
         'employee_created' => 'Employee created',
         'employee_updated' => 'Employee updated',
         'employee_status_toggled' => 'Employee status changed',
+        'employee.delete' => 'Employee deleted',
         'device_provisioned' => 'Device provisioned',
         'device_enrolled' => 'Device enrolled',
         'device_reassigned' => 'Device reassigned',
         'device_revoked' => 'Device access revoked',
         'command_issued' => 'Remote command issued',
         'command_completed' => 'Remote command completed',
+        'device.lock' => 'Device locked by admin',
+        'device.unlock' => 'Device unlocked by admin',
+        'device.restart' => 'Device restart requested',
         'device_offline' => 'Device went offline',
         'revoked_device_attempt' => 'Revoked device tried to connect',
     ];
@@ -179,6 +183,7 @@ class AuditLog extends Model
                 'device_uid' => 'Device UID',
                 'previous_employee_id' => 'Previous employee ID',
                 'new_employee_id' => 'New employee ID',
+                'admin_name' => 'Admin',
             ];
 
             $valueLabels = [
@@ -187,6 +192,8 @@ class AuditLog extends Model
                 'windows' => 'Windows',
                 'android' => 'Android',
                 'lock' => 'Lock',
+                'unlock' => 'Unlock',
+                'restart' => 'Restart',
                 'success' => 'Success',
                 'failed' => 'Failed',
                 'pending' => 'Pending',

@@ -92,7 +92,7 @@ class ReportController extends Controller
         if ($request->input('export') === 'csv') {
             return CsvExportService::stream(
                 'login_logout_report_' . now()->format('Ymd_His') . '.csv',
-                ['ID', 'Device Name', 'Device UID', 'Employee', 'Event Type', 'Windows User', 'Started At', 'Ended At', 'Duration'],
+                ['ID', 'Device Name', 'Device UID', 'Employee', 'Event Type', 'Device User', 'Started At', 'Ended At', 'Duration'],
                 function ($writer) use ($query) {
                     $query->chunk(500, function ($records) use ($writer) {
                         $this->attachSessionDurations($records);
@@ -154,7 +154,7 @@ class ReportController extends Controller
                                 $item->device?->device_uid,
                                 $item->device?->employee?->name ?? 'Unassigned',
                                 $item->app_name,
-                                DeviceActivity::formatProcessName($item->process_name),
+                                DeviceActivity::formatProcessName($item->process_name, $item->device?->platform),
                                 $item->total_duration_seconds ?? 0,
                                 $item->focus_count ?? 0,
                             ]);

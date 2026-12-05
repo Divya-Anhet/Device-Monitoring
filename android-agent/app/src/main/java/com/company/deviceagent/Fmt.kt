@@ -1,0 +1,20 @@
+package com.company.deviceagent
+
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+object Fmt {
+    /** "8.0 GB" - same string format the Windows agent sends, so dashboard works unchanged. */
+    fun gb(bytes: Long): String = String.format(Locale.US, "%.1f GB", bytes / 1024.0 / 1024.0 / 1024.0)
+    fun iso(ms: Long): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).format(Date(ms))
+    fun date(ms: Long): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(ms))
+}
+
+object Consent {
+    const val TEXT = "This device is company-owned and managed by your organization.\n\n" +
+        "Collected: device info, battery/storage/RAM, installed apps, app usage and screen time.\n" +
+        "Admin actions: lock, restart, and (with your approval) screen viewing.\n\n" +
+        "Never collected: passwords, keystrokes, messages, camera or microphone data.\n" +
+        "Screen viewing always asks for your approval and shows an indicator while active."
+}

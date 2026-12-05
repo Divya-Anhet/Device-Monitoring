@@ -22,6 +22,10 @@ class ScreenSessionController extends Controller
      */
     public function store(Request $request, Device $device): RedirectResponse|JsonResponse
     {
+        if ($device->platform === 'android') {
+            return $this->errorResponse($request, 'Screen viewing is not supported on Android yet (Phase B).');
+        }
+
         if (! $device->isEnrolled()) {
             return $this->errorResponse($request, 'Screen viewing is only available for enrolled devices.');
         }

@@ -260,7 +260,7 @@ class DeviceEnrollmentController extends Controller
             return $commands->map(fn (DeviceCommand $cmd) => [
                 'id' => $cmd->id,
                 'type' => $cmd->type,
-            ])->values()->all();
+            ] + ($cmd->payload ? ['payload' => $cmd->payload] : []))->values()->all();
         });
 
         $openScreenSession = ScreenSession::with('requester')
@@ -278,12 +278,17 @@ class DeviceEnrollmentController extends Controller
             'max_duration' => (int) config('monitoring.screen_view.max_duration', 900),
         ] : null;
 
+        $platform = $device->platform ?: 'windows';
+
         return response()->json([
             'status' => 'acknowledged',
             'device_uid' => $device->device_uid,
             'timestamp' => now()->toIso8601String(),
             'server_time' => now()->toIso8601String(),
-            'heartbeat_interval' => (int) config('monitoring.heartbeat_interval', 10),
+            'heartbeat_interval' => (int) config(
+                "monitoring.platform.{$platform}.heartbeat_interval",
+                config('monitoring.heartbeat_interval', 10)
+            ),
             'admin_locked' => (bool) $device->admin_locked,
             'lock_message' => 'This device has been locked by your administrator',
             'screen_session' => $screenSessionPayload,

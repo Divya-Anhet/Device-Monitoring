@@ -78,21 +78,12 @@
                             Restart
                         </button>
 
-                        <form method="POST" action="{{ route('admin.devices.screen-sessions.store', $device) }}" class="inline">
-                            @csrf
+                        @if ($device->platform === 'android')
                             <button
-                                type="submit"
-                                :disabled="!live.is_online || live.admin_locked || (live.screen_session && ['requested', 'active'].includes(live.screen_session.status))"
-                                :title="!live.is_online
-                                    ? 'Device is offline. Screen viewing requires an online device.'
-                                    : (live.admin_locked
-                                        ? 'Device is currently locked by an administrator.'
-                                        : ((live.screen_session && ['requested', 'active'].includes(live.screen_session.status))
-                                            ? 'A screen viewing session is already pending or active.'
-                                            : 'Request view-only screen access with employee consent'))"
-                                :class="(!live.is_online || live.admin_locked || (live.screen_session && ['requested', 'active'].includes(live.screen_session.status))) ? 'opacity-50 cursor-not-allowed' : 'hover:bg-sky-100'"
-                                class="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2 text-sm font-semibold text-sky-800 shadow-xs transition"
-                                onclick="return confirm('Request view-only screen access? The employee will see a consent prompt before sharing.');"
+                                type="button"
+                                disabled
+                                title="Not supported on Android yet (Phase B)"
+                                class="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2 text-sm font-semibold text-sky-800 shadow-xs opacity-50 cursor-not-allowed"
                             >
                                 <svg class="h-4 w-4 text-sky-600" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
@@ -100,7 +91,31 @@
                                 </svg>
                                 Request Screen View
                             </button>
-                        </form>
+                        @else
+                            <form method="POST" action="{{ route('admin.devices.screen-sessions.store', $device) }}" class="inline">
+                                @csrf
+                                <button
+                                    type="submit"
+                                    :disabled="!live.is_online || live.admin_locked || (live.screen_session && ['requested', 'active'].includes(live.screen_session.status))"
+                                    :title="!live.is_online
+                                        ? 'Device is offline. Screen viewing requires an online device.'
+                                        : (live.admin_locked
+                                            ? 'Device is currently locked by an administrator.'
+                                            : ((live.screen_session && ['requested', 'active'].includes(live.screen_session.status))
+                                                ? 'A screen viewing session is already pending or active.'
+                                                : 'Request view-only screen access with employee consent'))"
+                                    :class="(!live.is_online || live.admin_locked || (live.screen_session && ['requested', 'active'].includes(live.screen_session.status))) ? 'opacity-50 cursor-not-allowed' : 'hover:bg-sky-100'"
+                                    class="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2 text-sm font-semibold text-sky-800 shadow-xs transition"
+                                    onclick="return confirm('Request view-only screen access? The employee will see a consent prompt before sharing.');"
+                                >
+                                    <svg class="h-4 w-4 text-sky-600" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                    </svg>
+                                    Request Screen View
+                                </button>
+                            </form>
+                        @endif
 
                         <span
                             x-show="live.screen_session"
@@ -193,6 +208,23 @@
                                 ⏳ Expires in 48 hours
                             </span>
                         </div>
+
+                        @if ($device->platform === 'android' && config('monitoring.android.show_provisioning_qr', false))
+                            <div class="mt-5 flex flex-col sm:flex-row sm:items-center gap-4 rounded-xl bg-slate-950/60 p-4 border border-indigo-500/30">
+                                <div class="inline-flex items-center justify-center rounded-lg bg-white p-3 shrink-0">
+                                    {!! \SimpleSoftwareIO\QrCode\Facades\QrCode::size(220)->generate(app(\App\Services\AndroidProvisioningService::class)->json(session('plain_enrollment_token'))) !!}
+                                </div>
+                                <div class="space-y-1.5 text-xs text-slate-300">
+                                    <p class="font-semibold text-white text-sm">Android Enterprise Provisioning QR</p>
+                                    <p>Scan on the factory-reset device welcome screen (tap 6x) to provision automatically.</p>
+                                    @if (! config('monitoring.android.apk_url') || ! config('monitoring.android.signature_checksum'))
+                                        <p class="text-amber-300">
+                                            Note: Set <code>ANDROID_AGENT_APK_URL</code> and <code>ANDROID_AGENT_SIGNATURE_CHECKSUM</code> in <code>.env</code> for zero-touch APK download.
+                                        </p>
+                                    @endif
+                                </div>
+                            </div>
+                        @endif
                     </div>
                 </div>
             </div>

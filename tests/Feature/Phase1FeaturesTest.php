@@ -31,6 +31,7 @@ class Phase1FeaturesTest extends TestCase
 
         $this->plainToken = 'dvt_sample_test_token_phase1_' . bin2hex(random_bytes(16));
         $this->enrolledDevice = Device::factory()->enrolled()->create([
+            'platform' => 'windows',
             'api_token_hash' => hash('sha256', $this->plainToken),
             'last_seen_at' => now(),
             'locked_state' => false,

@@ -24,4 +24,22 @@ return [
         'frame_max_bytes' => (int) env('SCREEN_VIEW_FRAME_MAX_BYTES', 1500000),
         'frame_stale_seconds' => (int) env('SCREEN_VIEW_FRAME_STALE_SECONDS', 15),
     ],
+    'android' => [
+        'package' => 'com.company.deviceagent',
+        'apk_url' => env('ANDROID_AGENT_APK_URL'),
+        'signature_checksum' => env('ANDROID_AGENT_SIGNATURE_CHECKSUM'),
+        'show_provisioning_qr' => (bool) env('ANDROID_SHOW_PROVISIONING_QR', false),
+    ],
+    'platform' => [
+        'windows' => [
+            'heartbeat_interval' => (int) env('MONITORING_HEARTBEAT_INTERVAL', 10),
+            'offline_after_seconds' => (int) env('MONITORING_OFFLINE_AFTER_SECONDS', 60),
+            'command_timeout_seconds' => (int) env('MONITORING_COMMAND_TIMEOUT_SECONDS', 120),
+        ],
+        'android' => [
+            'heartbeat_interval' => (int) env('MONITORING_ANDROID_HEARTBEAT_INTERVAL', 30),
+            'offline_after_seconds' => (int) env('MONITORING_ANDROID_OFFLINE_AFTER_SECONDS', 120),
+            'command_timeout_seconds' => (int) env('MONITORING_ANDROID_COMMAND_TIMEOUT_SECONDS', 300),
+        ],
+    ],
 ];

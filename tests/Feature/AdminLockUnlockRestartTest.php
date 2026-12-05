@@ -189,7 +189,7 @@ class AdminLockUnlockRestartTest extends TestCase
                 'admin_locked_by_name' => 'Security Admin',
                 'latest_command' => [
                     'type' => 'lock',
-                    'type_label' => 'Lock Workstation',
+                    'type_label' => 'Lock Device',
                     'status' => 'pending',
                 ],
             ]);
@@ -221,8 +221,8 @@ class AdminLockUnlockRestartTest extends TestCase
             ->get(route('admin.reports.command-history'));
 
         $historyRes->assertOk()
-            ->assertSee('Lock Workstation')
-            ->assertSee('Unlock Workstation')
+            ->assertSee('Lock Device')
+            ->assertSee('Unlock Device')
             ->assertSee('Restart Device');
     }
 

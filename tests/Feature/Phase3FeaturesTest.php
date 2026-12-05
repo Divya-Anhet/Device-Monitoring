@@ -29,6 +29,7 @@ class Phase3FeaturesTest extends TestCase
 
         $this->device = Device::factory()->enrolled()->create([
             'employee_id' => $this->employee->id,
+            'platform' => 'windows',
             'last_seen_at' => now()->subSeconds(10),
             'battery_level' => 84,
             'battery_status' => 'Discharging',

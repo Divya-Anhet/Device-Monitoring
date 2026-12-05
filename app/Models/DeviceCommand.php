@@ -14,14 +14,15 @@ class DeviceCommand extends Model
     use HasFactory;
 
     public const TYPE_LABELS = [
-        'lock' => 'Lock Workstation',
-        'unlock' => 'Unlock Workstation',
+        'lock' => 'Lock Device',
+        'unlock' => 'Unlock Device',
         'restart' => 'Restart Device',
     ];
 
     protected $fillable = [
         'device_id',
         'type',
+        'payload',
         'status',
         'issued_by',
         'result_message',
@@ -32,6 +33,7 @@ class DeviceCommand extends Model
     protected function casts(): array
     {
         return [
+            'payload' => 'array',
             'sent_at' => 'datetime',
             'completed_at' => 'datetime',
         ];

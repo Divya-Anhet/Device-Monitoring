@@ -20,54 +20,68 @@ Artisan::command('inspire', function () {
 */
 
 Artisan::command('monitoring:timeout-commands', function () {
-    $timeoutSeconds = (int) config('monitoring.command_timeout_seconds', 120);
-    $threshold = now()->subSeconds($timeoutSeconds);
+    $timedOutCount = 0;
 
-    $timedOutCount = DeviceCommand::whereIn('status', ['pending', 'sent'])
-        ->where('created_at', '<', $threshold)
-        ->update([
-            'status' => 'failed',
-            'result_message' => 'timeout',
-            'completed_at' => now(),
-        ]);
+    foreach (['windows', 'android'] as $platform) {
+        $timeoutSeconds = (int) config(
+            "monitoring.platform.{$platform}.command_timeout_seconds",
+            config('monitoring.command_timeout_seconds', 120)
+        );
+        $threshold = now()->subSeconds($timeoutSeconds);
+
+        $timedOutCount += DeviceCommand::whereIn('status', ['pending', 'sent'])
+            ->where('created_at', '<', $threshold)
+            ->whereHas('device', fn ($q) => $q->where('platform', $platform))
+            ->update([
+                'status' => 'failed',
+                'result_message' => 'timeout',
+                'completed_at' => now(),
+            ]);
+    }
 
     $this->info("Timed out {$timedOutCount} stale commands.");
 })->purpose('Mark stale pending and sent commands as timed out');
 
 Artisan::command('monitoring:detect-offline-devices', function () {
-    $offlineSeconds = (int) config('monitoring.offline_after_seconds', 60);
-    $threshold = now()->subSeconds($offlineSeconds);
-
-    // Find enrolled devices whose last_seen_at is older than offline_after_seconds
-    $devices = Device::where('status', 'enrolled')
-        ->where(function ($q) use ($threshold) {
-            $q->whereNull('last_seen_at')
-                ->orWhere('last_seen_at', '<', $threshold);
-        })
-        ->get();
-
     $offlineDetected = 0;
 
-    foreach ($devices as $device) {
-        $lastLog = DeviceStatusLog::where('device_id', $device->id)
-            ->latest('changed_at')
-            ->first();
+    foreach (['windows', 'android'] as $platform) {
+        $offlineSeconds = (int) config(
+            "monitoring.platform.{$platform}.offline_after_seconds",
+            config('monitoring.offline_after_seconds', 60)
+        );
+        $threshold = now()->subSeconds($offlineSeconds);
 
-        // If the last status log is not offline (or does not exist), record offline
-        if (! $lastLog || $lastLog->status !== 'offline') {
-            DeviceStatusLog::create([
-                'device_id' => $device->id,
-                'status' => 'offline',
-                'changed_at' => now(),
-            ]);
+        // Find enrolled devices whose last_seen_at is older than the platform threshold
+        $devices = Device::where('platform', $platform)
+            ->where('status', 'enrolled')
+            ->where(function ($q) use ($threshold) {
+                $q->whereNull('last_seen_at')
+                    ->orWhere('last_seen_at', '<', $threshold);
+            })
+            ->get();
 
-            AuditLogger::log('device_offline', $device, [
-                'device_uid' => $device->device_uid,
-                'name' => $device->name,
-                'last_seen_at' => $device->last_seen_at?->toIso8601String(),
-            ]);
+        foreach ($devices as $device) {
+            $lastLog = DeviceStatusLog::where('device_id', $device->id)
+                ->latest('changed_at')
+                ->first();
 
-            $offlineDetected++;
+            // If the last status log is not offline (or does not exist), record offline
+            if (! $lastLog || $lastLog->status !== 'offline') {
+                DeviceStatusLog::create([
+                    'device_id' => $device->id,
+                    'status' => 'offline',
+                    'changed_at' => now(),
+                ]);
+
+                AuditLogger::log('device_offline', $device, [
+                    'device_uid' => $device->device_uid,
+                    'name' => $device->name,
+                    'last_seen_at' => $device->last_seen_at?->toIso8601String(),
+                ]);
+
+                $offlineDetected++;
+            }
         }
     }
 

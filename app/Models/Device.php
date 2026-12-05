@@ -38,6 +38,7 @@ class Device extends Model
         'enrollment_token_hash',
         'enrollment_token_expires_at',
         'api_token_hash',
+        'fcm_token',
         'status',
         'locked_state',
         'admin_locked',
@@ -194,7 +195,11 @@ class Device extends Model
      */
     public function isOnline(): bool
     {
-        $offlineSeconds = (int) config('monitoring.offline_after_seconds', 60);
+        $platform = $this->platform ?: 'windows';
+        $offlineSeconds = (int) config(
+            "monitoring.platform.{$platform}.offline_after_seconds",
+            config('monitoring.offline_after_seconds', 60)
+        );
 
         return $this->isEnrolled() && $this->last_seen_at && $this->last_seen_at->isAfter(now()->subSeconds($offlineSeconds));
     }

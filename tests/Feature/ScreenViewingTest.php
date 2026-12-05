@@ -45,6 +45,7 @@ class ScreenViewingTest extends TestCase
         $this->plainToken = 'dvt_screen_test_token_123456';
         $this->onlineDevice = Device::factory()->enrolled()->create([
             'employee_id' => $this->employee->id,
+            'platform' => 'windows',
             'name' => 'Alice-ThinkPad',
             'api_token_hash' => hash('sha256', $this->plainToken),
             'last_seen_at' => now(),

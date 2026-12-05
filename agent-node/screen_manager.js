@@ -1,0 +1,360 @@
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const readline = require('readline');
+const { spawn, execSync } = require('child_process');
+const logger = require('./logger');
+
+class ScreenManager {
+  constructor(options = {}) {
+    this.baseDir = options.baseDir || __dirname;
+    this.api = options.apiClient;
+    this.lockManager = options.lockManager || null;
+    this.isMockMode = Boolean(options.isMockMode);
+
+    this.consentScript = options.consentScript || path.join(this.baseDir, 'screen_consent.ps1');
+    this.indicatorScript = options.indicatorScript || path.join(this.baseDir, 'screen_indicator.ps1');
+    this.captureScript = options.captureScript || path.join(this.baseDir, 'screen_capture.ps1');
+
+    // Dependency hooks for deterministic unit tests
+    this.spawnConsentFn = options.spawnConsentFn || ((adminName, timeout) => this.defaultSpawnConsent(adminName, timeout));
+    this.spawnIndicatorFn = options.spawnIndicatorFn || ((adminName, onStop) => this.defaultSpawnIndicator(adminName, onStop));
+    this.captureFrameFn = options.captureFrameFn || ((sessionId) => this.defaultCaptureFrame(sessionId));
+    this.killProcessFn = options.killProcessFn || ((proc) => this.defaultKillProcess(proc));
+    this.setIntervalFn = options.setIntervalFn || setInterval;
+    this.clearIntervalFn = options.clearIntervalFn || clearInterval;
+    this.setTimeoutFn = options.setTimeoutFn || setTimeout;
+    this.clearTimeoutFn = options.clearTimeoutFn || clearTimeout;
+
+    this.promptingSessionId = null;
+    this.consentProcess = null;
+    this.approvedSessionIds = new Set();
+    this.deniedSessionIds = new Set();
+
+    this.activeSessionId = null;
+    this.streamTimer = null;
+    this.maxDurationTimer = null;
+    this.indicatorProcess = null;
+    this.isCapturing = false;
+  }
+
+  defaultKillProcess(proc) {
+    if (!proc) return;
+    const pid = proc.pid;
+    try {
+      if (process.platform === 'win32' && pid) {
+        execSync(`taskkill /PID ${pid} /T /F`, { stdio: 'ignore' });
+      } else if (typeof proc.kill === 'function') {
+        proc.kill('SIGTERM');
+      }
+    } catch {
+      // Already exited
+    }
+  }
+
+  defaultSpawnConsent(adminName, timeoutSeconds) {
+    return new Promise((resolve) => {
+      const child = spawn(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-WindowStyle',
+          'Hidden',
+          '-STA',
+          '-File',
+          this.consentScript,
+          '-AdminName',
+          adminName || 'Administrator',
+          '-TimeoutSeconds',
+          String(timeoutSeconds || 30),
+        ],
+        { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }
+      );
+
+      this.consentProcess = child;
+      let stdout = '';
+
+      child.stdout.on('data', (chunk) => {
+        stdout += chunk.toString();
+      });
+
+      child.on('close', () => {
+        if (this.consentProcess === child) {
+          this.consentProcess = null;
+        }
+        resolve(stdout.trim().toUpperCase() === 'ALLOW');
+      });
+
+      child.on('error', () => {
+        if (this.consentProcess === child) {
+          this.consentProcess = null;
+        }
+        resolve(false);
+      });
+    });
+  }
+
+  defaultSpawnIndicator(adminName, onStop) {
+    const child = spawn(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-ExecutionPolicy',
+        'Bypass',
+        '-WindowStyle',
+        'Hidden',
+        '-STA',
+        '-File',
+        this.indicatorScript,
+        '-AdminName',
+        adminName || 'Administrator',
+      ],
+      { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }
+    );
+
+    const rl = readline.createInterface({ input: child.stdout, terminal: false });
+    rl.on('line', (line) => {
+      if (line.trim().toUpperCase() === 'STOP' && typeof onStop === 'function') {
+        onStop();
+      }
+    });
+
+    return child;
+  }
+
+  defaultCaptureFrame(sessionId) {
+    return new Promise((resolve) => {
+      if (this.isMockMode) {
+        // Minimal valid JPEG SOI + EOI header for mock mode testing
+        return resolve(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9]));
+      }
+
+      const tmpFile = path.join(os.tmpdir(), `screen-frame-${sessionId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`);
+      const child = spawn(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-WindowStyle',
+          'Hidden',
+          '-File',
+          this.captureScript,
+          '-OutputPath',
+          tmpFile,
+        ],
+        { stdio: ['ignore', 'ignore', 'ignore'], windowsHide: true }
+      );
+
+      child.on('close', (code) => {
+        try {
+          if (code === 0 && fs.existsSync(tmpFile)) {
+            const bytes = fs.readFileSync(tmpFile);
+            resolve(bytes.length > 0 ? bytes : null);
+          } else {
+            resolve(null);
+          }
+        } catch {
+          resolve(null);
+        } finally {
+          try {
+            if (fs.existsSync(tmpFile)) {
+              fs.unlinkSync(tmpFile);
+            }
+          } catch {}
+        }
+      });
+
+      child.on('error', () => {
+        try {
+          if (fs.existsSync(tmpFile)) {
+            fs.unlinkSync(tmpFile);
+          }
+        } catch {}
+        resolve(null);
+      });
+    });
+  }
+
+  isLockActive() {
+    if (!this.lockManager) return false;
+    return Boolean(this.lockManager.adminLocked || this.lockManager.isOverlayRunning());
+  }
+
+  async handleHeartbeat(screenSession) {
+    if (this.isLockActive()) {
+      if (this.activeSessionId) {
+        await this.stopStreaming('lock_active', true);
+      }
+      return;
+    }
+
+    if (!screenSession || !['requested', 'active'].includes(screenSession.status)) {
+      if (this.activeSessionId) {
+        await this.stopStreaming('session_closed', false);
+      }
+      return;
+    }
+
+    if (screenSession.status === 'requested') {
+      if (this.deniedSessionIds.has(screenSession.id) || this.promptingSessionId === screenSession.id) {
+        return;
+      }
+
+      this.promptingSessionId = screenSession.id;
+      try {
+        const allowed = await this.spawnConsentFn(screenSession.requested_by_name, screenSession.consent_timeout || 30);
+
+        if (this.isLockActive()) {
+          return;
+        }
+
+        if (allowed) {
+          this.approvedSessionIds.add(screenSession.id);
+          await this.api.respondScreenSession(screenSession.id, true);
+          this.startStreaming(screenSession);
+        } else {
+          this.deniedSessionIds.add(screenSession.id);
+          await this.api.respondScreenSession(screenSession.id, false);
+        }
+      } catch (err) {
+        logger.warn(`Screen consent handling error for session #${screenSession.id}`, err.message);
+      } finally {
+        if (this.promptingSessionId === screenSession.id) {
+          this.promptingSessionId = null;
+        }
+      }
+      return;
+    }
+
+    if (screenSession.status === 'active') {
+      if (this.deniedSessionIds.has(screenSession.id)) {
+        return;
+      }
+      if (!this.approvedSessionIds.has(screenSession.id)) {
+        // Require explicit ALLOW decision before streaming
+        return;
+      }
+      if (this.activeSessionId !== screenSession.id) {
+        this.startStreaming(screenSession);
+      }
+    }
+  }
+
+  startStreaming(screenSession) {
+    if (this.activeSessionId === screenSession.id || this.isLockActive()) {
+      return;
+    }
+
+    if (this.activeSessionId) {
+      this.cleanupLocalStream();
+    }
+
+    this.activeSessionId = screenSession.id;
+    const frameIntervalMs = Math.max(1, Number(screenSession.frame_interval || 2)) * 1000;
+    const maxDurationMs = Math.max(1, Number(screenSession.max_duration || 900)) * 1000;
+
+    logger.info(`Starting authorized screen viewing stream for session #${screenSession.id}`);
+
+    this.indicatorProcess = this.spawnIndicatorFn(screenSession.requested_by_name, () => {
+      this.handleEmployeeStop(screenSession.id);
+    });
+
+    this.streamTimer = this.setIntervalFn(() => {
+      this.captureAndUpload(screenSession.id);
+    }, frameIntervalMs);
+
+    this.maxDurationTimer = this.setTimeoutFn(() => {
+      logger.info(`Local max_duration reached for screen session #${screenSession.id}; stopping.`);
+      this.stopStreaming('max_duration', true);
+    }, maxDurationMs);
+
+    // Trigger immediate first frame without waiting a full interval
+    this.captureAndUpload(screenSession.id);
+  }
+
+  async handleEmployeeStop(sessionId) {
+    if (this.activeSessionId !== sessionId) return;
+    logger.info(`Employee clicked Stop on screen indicator for session #${sessionId}`);
+    await this.stopStreaming('employee_stopped', true);
+  }
+
+  async captureAndUpload(sessionId) {
+    if (this.activeSessionId !== sessionId || this.isCapturing) return;
+    if (this.isLockActive()) {
+      await this.stopStreaming('lock_active', true);
+      return;
+    }
+
+    this.isCapturing = true;
+    try {
+      const jpegBuffer = await this.captureFrameFn(sessionId);
+      if (!jpegBuffer || this.activeSessionId !== sessionId) {
+        return;
+      }
+
+      const res = await this.api.uploadScreenFrame(sessionId, jpegBuffer);
+      if (res && res.continue === false) {
+        logger.info(`Server requested stop for screen session #${sessionId}`);
+        await this.stopStreaming('server_stopped', false);
+      }
+    } catch (err) {
+      if (err && (err.data?.continue === false || err.status === 404 || err.status === 410 || err.status === 422)) {
+        if (err.status === 422 && err.data?.continue === true) {
+          // Transient invalid frame warning; stay alive
+          logger.warn(`Screen frame validation warning for session #${sessionId}: ${err.message}`);
+        } else {
+          logger.info(`Stopping screen stream for session #${sessionId}: ${err.message}`);
+          await this.stopStreaming('server_stopped', false);
+        }
+      } else {
+        logger.debug(`Transient frame upload failure for session #${sessionId}: ${err?.message || err}`);
+      }
+    } finally {
+      this.isCapturing = false;
+    }
+  }
+
+  cleanupLocalStream() {
+    this.activeSessionId = null;
+    if (this.streamTimer) {
+      this.clearIntervalFn(this.streamTimer);
+      this.streamTimer = null;
+    }
+    if (this.maxDurationTimer) {
+      this.clearTimeoutFn(this.maxDurationTimer);
+      this.maxDurationTimer = null;
+    }
+    if (this.indicatorProcess) {
+      this.killProcessFn(this.indicatorProcess);
+      this.indicatorProcess = null;
+    }
+  }
+
+  async stopStreaming(reason = 'employee_stopped', notifyServer = false) {
+    const sessionId = this.activeSessionId;
+    this.cleanupLocalStream();
+
+    if (notifyServer && sessionId) {
+      try {
+        await this.api.endScreenSession(sessionId, reason);
+      } catch (err) {
+        logger.debug(`Best-effort screen session end failed for #${sessionId}: ${err.message}`);
+      }
+    }
+  }
+
+  async shutdown() {
+    if (this.consentProcess) {
+      this.killProcessFn(this.consentProcess);
+      this.consentProcess = null;
+    }
+    await this.stopStreaming('agent_stopped', true);
+  }
+}
+
+module.exports = {
+  ScreenManager,
+};

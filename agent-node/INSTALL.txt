@@ -2,42 +2,61 @@
 Device Monitoring Windows Agent - Installation & Upgrade Guide
 ======================================================================
 
-1. PREREQUISITES (Install Node.js LTS if missing)
-   - Windows 10 or Windows 11 (64-bit)
-   - Install Node.js 18+ LTS (https://nodejs.org/) if not already installed.
-     Verify by opening Command Prompt and running: node -v
+OPTION A: WINDOWS INSTALLER (DeviceAgent-Setup-<version>.exe)
+----------------------------------------------------------------------
+1. FRESH INSTALL (No Node.js or Admin Rights Required)
+   - Double-click DeviceAgent-Setup-<version>.exe.
+   - Note: Because the installer is unsigned, Windows SmartScreen or AV may
+     show an "Unknown publisher" warning -> click "More info" -> "Run anyway".
+   - Read and check "I understand" on the Transparency Notice page.
+   - Installs per-user to: %LOCALAPPDATA%\DeviceAgent
+   - Creates Task Scheduler task "DeviceMonitoringAgent" (runs hidden at
+     logon via wscript.exe run-agent.vbs) and starts the agent immediately.
+   - If not yet enrolled, opens http://127.0.0.1:7878/setup in your browser.
+     Enter the Server URL and the ENROLL token provided by your IT admin.
 
-2. EXTRACT THE PACKAGE
-   - Extract all files from this ZIP to a permanent folder, for example:
-     C:\DeviceAgent
+2. SILENT INSTALL (IT Deployment / Scripting)
+   - Run: DeviceAgent-Setup-<version>.exe /VERYSILENT /SUPPRESSMSGBOXES
+   - Installs, configures the logon scheduled task, and starts the agent
+     without interactive prompts or opening the browser.
 
-3. UPGRADING AN EXISTING INSTALLATION (skip if fresh install)
-   - Double-click stop-agent.bat first to stop the running agent and any lock overlay.
-   - Keep your existing config.json (it holds your device credentials and server URL).
-   - Extract/overwrite all other files from the new ZIP into the same folder.
+3. UPGRADE OVER AN EXISTING INSTALLER SETUP
+   - Run the newer DeviceAgent-Setup-<version>.exe directly.
+   - Existing agent/overlay processes and the scheduled task are stopped
+     automatically before files are updated.
+   - Your existing config.json and saved state are preserved.
 
-4. START THE AGENT
-   - Double-click start-agent.bat.
-   - On the first run (or whenever dependencies update), start-agent.bat will
-     automatically run "npm.cmd install" before starting the agent.
-   - Note: Keep the agent running in the logged-in user's desktop session
-     (do not install as a background Windows Service).
+4. UNINSTALL
+   - Remove "Device Monitoring Agent" in Windows Settings > Installed apps
+     (or run %LOCALAPPDATA%\DeviceAgent\unins000.exe).
+   - You will be asked whether to remove config.json and local state data
+     (default: Yes). Uninstall events are written to agent.log first.
 
-5. FRESH INSTALL ENROLLMENT
-   - If config.json does not yet contain an api_token, the agent opens:
-     http://127.0.0.1:7878/setup
-   - Enter the Admin Server URL (for example http://192.168.x.x:8000) and
-     the one-time ENROLL token provided by your administrator.
-   - Check the monitoring notice consent box and click Enroll.
-   - Your device credentials will be saved automatically to config.json.
+----------------------------------------------------------------------
+OPTION B: PORTABLE ZIP INSTALL (agent-node / device-agent-*.zip)
+----------------------------------------------------------------------
+1. PREREQUISITES: Install Node.js 18+ LTS (https://nodejs.org/).
+2. EXTRACT: Extract ZIP contents to a permanent folder (e.g. C:\DeviceAgent).
+3. UPGRADE: Double-click stop-agent.bat first, keep config.json, overwrite
+   all other files.
+4. START: Double-click start-agent.bat (runs "npm.cmd install" automatically
+   on first run, then starts the agent in your interactive desktop session).
+5. ENROLL: Open http://127.0.0.1:7878/setup and enter your ENROLL token.
 
-6. SAFETY & SUPPORT RECOVERY
-   - Stop agent / overlay cleanly:
-     Double-click stop-agent.bat
-   - Support-only emergency unlock (if locked while offline):
-     If config.json has "emergency_unlock_file" configured (default:
-     "emergency_unlock.txt"), create a file with that exact filename inside
-     the agent folder (for example C:\DeviceAgent\emergency_unlock.txt).
-     The agent checks every 3 seconds and unlocks immediately while that
-     file is present. Remove the file once normal operation resumes.
+----------------------------------------------------------------------
+LOGS & SUPPORT RECOVERY (BOTH INSTALL METHODS)
+----------------------------------------------------------------------
+- Logs location:
+  Installer build : %LOCALAPPDATA%\DeviceAgent\agent.log (rotates at 5 MB)
+  Portable ZIP    : <AgentFolder>\agent.log
+- Stop agent / overlay immediately:
+  Double-click stop-agent.bat in the agent folder.
+- Disable auto-start scheduled task:
+  schtasks /End /TN "DeviceMonitoringAgent"
+  schtasks /Change /TN "DeviceMonitoringAgent" /DISABLE
+- Support-only emergency unlock (if locked while offline):
+  Create the configured recovery file (default: emergency_unlock.txt)
+  inside the agent folder (e.g. %LOCALAPPDATA%\DeviceAgent\emergency_unlock.txt).
+  The agent unlocks within 3 seconds while that file exists. Delete it to
+  resume normal operation.
 ======================================================================

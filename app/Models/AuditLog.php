@@ -36,6 +36,11 @@ class AuditLog extends Model
         'device.lock' => 'Device locked by admin',
         'device.unlock' => 'Device unlocked by admin',
         'device.restart' => 'Device restart requested',
+        'screen.request' => 'Screen view requested',
+        'screen.allow' => 'Screen view approved',
+        'screen.deny' => 'Screen view denied',
+        'screen.stop' => 'Screen view stopped by admin',
+        'screen.end' => 'Screen view ended',
         'device_offline' => 'Device went offline',
         'revoked_device_attempt' => 'Revoked device tried to connect',
     ];
@@ -90,6 +95,8 @@ class AuditLog extends Model
             $query = $targetType::query()->whereIn((new $targetType)->getKeyName(), $ids);
 
             if ($targetType === DeviceCommand::class) {
+                $query->with('device');
+            } elseif ($targetType === ScreenSession::class) {
                 $query->with('device');
             }
 
@@ -148,6 +155,14 @@ class AuditLog extends Model
                 return 'Command #' . $target->id;
             }
 
+            if ($target instanceof ScreenSession) {
+                if ($target->device) {
+                    return "Screen View → {$target->device->name} ({$target->device->device_uid})";
+                }
+
+                return 'Screen Session #' . $target->id;
+            }
+
             return $fallback;
         });
     }
@@ -174,6 +189,8 @@ class AuditLog extends Model
             } elseif ($this->target_type === User::class) {
                 $hiddenKeys = array_merge($hiddenKeys, ['email']);
             } elseif ($this->target_type === DeviceCommand::class && $this->target?->device) {
+                $hiddenKeys = array_merge($hiddenKeys, ['device_uid']);
+            } elseif ($this->target_type === ScreenSession::class && $this->target?->device) {
                 $hiddenKeys = array_merge($hiddenKeys, ['device_uid']);
             }
 

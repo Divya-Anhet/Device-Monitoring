@@ -136,6 +136,14 @@ class Device extends Model
     }
 
     /**
+     * Get authorized screen viewing sessions for this device.
+     */
+    public function screenSessions(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(ScreenSession::class)->latest('requested_at');
+    }
+
+    /**
      * Scope a query to search devices by name, UID, hardware UUID, serial, or employee.
      */
     public function scopeSearch(Builder $query, ?string $term): Builder

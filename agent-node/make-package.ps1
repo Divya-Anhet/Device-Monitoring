@@ -20,6 +20,7 @@ $excludedExactFiles = @(
     'executed_commands.json',
     'emergency_unlock.txt',
     'unlock.signal',
+    'agent.lock',
     'make-package.ps1',
     '.gitignore'
 )
@@ -27,6 +28,7 @@ $excludedExactFiles = @(
 $excludedDirs = @(
     'node_modules',
     'logs',
+    'installer',
     '.git'
 )
 

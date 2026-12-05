@@ -17,4 +17,11 @@ return [
         'StartMenuExperienceHost.exe',
         'TextInputHost.exe',
     ],
+    'screen_view' => [
+        'consent_timeout' => (int) env('SCREEN_VIEW_CONSENT_TIMEOUT', 30),
+        'frame_interval' => (int) env('SCREEN_VIEW_FRAME_INTERVAL', 2),
+        'max_duration' => (int) env('SCREEN_VIEW_MAX_DURATION', 900),
+        'frame_max_bytes' => (int) env('SCREEN_VIEW_FRAME_MAX_BYTES', 1500000),
+        'frame_stale_seconds' => (int) env('SCREEN_VIEW_FRAME_STALE_SECONDS', 15),
+    ],
 ];

@@ -257,7 +257,8 @@ function getSetupHtml(prefillUrl = 'http://127.0.0.1:8000') {
               <li>Device hardware & operating system telemetry (RAM, Disk, Battery, Model)</li>
               <li>Active foreground application name and window title</li>
               <li>App usage duration, logon/logoff/lock/unlock events, and idle time</li>
-              <li>Installed software application inventory & remote lock execution</li>
+              <li>Installed software application inventory &amp; Remote Lock, Unlock and Restart commands</li>
+              <li>Screen viewing ONLY when an administrator requests it AND you approve the on-screen prompt; a visible indicator is shown for the whole session and you can stop it at any time. Screen images are never recorded or saved.</li>
             </ul>
           </div>
 
@@ -268,7 +269,7 @@ function getSetupHtml(prefillUrl = 'http://127.0.0.1:8000') {
             </div>
             <ul>
               <li>NO keylogging, passwords, or keyboard inputs</li>
-              <li>NO screen captures, recordings, or video capture</li>
+              <li>NO screenshots without your explicit approval, NO screen recording or saved screen images</li>
               <li>NO webcam or microphone activation</li>
               <li>NO clipboard contents or private message interception</li>
             </ul>

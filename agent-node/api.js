@@ -75,6 +75,30 @@ class ApiClient {
       body: JSON.stringify({ applications }),
     });
   }
+
+  async respondScreenSession(sessionId, allow) {
+    return this.request(`/screen-sessions/${sessionId}/respond`, {
+      method: 'POST',
+      body: JSON.stringify({ allow: Boolean(allow) }),
+    });
+  }
+
+  async uploadScreenFrame(sessionId, jpegBuffer) {
+    return this.request(`/screen-sessions/${sessionId}/frame`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'image/jpeg',
+      },
+      body: jpegBuffer,
+    });
+  }
+
+  async endScreenSession(sessionId, reason = 'employee_stopped') {
+    return this.request(`/screen-sessions/${sessionId}/end`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    });
+  }
 }
 
 module.exports = ApiClient;

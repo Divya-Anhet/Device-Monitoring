@@ -12,6 +12,7 @@ use App\Models\DeviceActivity;
 use App\Models\DeviceCommand;
 use App\Models\DeviceInstalledApplication;
 use App\Models\DeviceStatusLog;
+use App\Models\ScreenSession;
 use App\Services\AuditLogger;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
@@ -262,6 +263,21 @@ class DeviceEnrollmentController extends Controller
             ])->values()->all();
         });
 
+        $openScreenSession = ScreenSession::with('requester')
+            ->where('device_id', $device->id)
+            ->whereIn('status', ['requested', 'active'])
+            ->latest('id')
+            ->first();
+
+        $screenSessionPayload = $openScreenSession ? [
+            'id' => $openScreenSession->id,
+            'status' => $openScreenSession->status,
+            'requested_by_name' => $openScreenSession->requester?->name ?? 'Administrator',
+            'consent_timeout' => (int) config('monitoring.screen_view.consent_timeout', 30),
+            'frame_interval' => (int) config('monitoring.screen_view.frame_interval', 2),
+            'max_duration' => (int) config('monitoring.screen_view.max_duration', 900),
+        ] : null;
+
         return response()->json([
             'status' => 'acknowledged',
             'device_uid' => $device->device_uid,
@@ -270,6 +286,7 @@ class DeviceEnrollmentController extends Controller
             'heartbeat_interval' => (int) config('monitoring.heartbeat_interval', 10),
             'admin_locked' => (bool) $device->admin_locked,
             'lock_message' => 'This device has been locked by your administrator',
+            'screen_session' => $screenSessionPayload,
             'pending_commands' => $pendingCommands,
         ]);
     }

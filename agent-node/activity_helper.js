@@ -26,6 +26,14 @@ const VALID_TYPES = [
  * Windows system/lock/shell processes excluded from app_focus tracking.
  */
 const OVERLAY_WINDOW_TITLE = 'DeviceMonitoringLockOverlay';
+const SCREEN_CONSENT_WINDOW_TITLE = 'DeviceMonitoringScreenConsent';
+const SCREEN_INDICATOR_WINDOW_TITLE = 'DeviceMonitoringScreenIndicator';
+
+const IGNORED_AGENT_WINDOW_TITLES = [
+  OVERLAY_WINDOW_TITLE,
+  SCREEN_CONSENT_WINDOW_TITLE,
+  SCREEN_INDICATOR_WINDOW_TITLE,
+];
 
 const IGNORED_SYSTEM_PROCESSES = [
   'LockApp.exe',
@@ -79,12 +87,13 @@ function isIgnoredSystemProcess(processName) {
 }
 
 /**
- * Check if an active window belongs to the admin lock overlay form.
+ * Check if an active window belongs to an internal agent overlay/consent/indicator form.
  */
 function isIgnoredOverlayWindow(processName, windowTitle) {
   if (!windowTitle || typeof windowTitle !== 'string') return false;
   const titleLower = windowTitle.trim().toLowerCase();
-  if (!titleLower.includes(OVERLAY_WINDOW_TITLE.toLowerCase())) {
+  const matchesAgentTitle = IGNORED_AGENT_WINDOW_TITLES.some((t) => titleLower.includes(t.toLowerCase()));
+  if (!matchesAgentTitle) {
     return false;
   }
 
@@ -216,6 +225,8 @@ module.exports = {
   FIELD_LIMITS,
   VALID_TYPES,
   OVERLAY_WINDOW_TITLE,
+  SCREEN_CONSENT_WINDOW_TITLE,
+  SCREEN_INDICATOR_WINDOW_TITLE,
   IGNORED_SYSTEM_PROCESSES,
   truncateString,
   normalizeProcessName,

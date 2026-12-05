@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\IssueDeviceCommandRequest;
 use App\Models\Device;
 use App\Models\DeviceCommand;
+use App\Models\ScreenSession;
 use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
@@ -54,6 +55,23 @@ class DeviceCommandController extends Controller
                     'admin_locked_at' => now(),
                     'admin_locked_by' => $admin?->id,
                 ]);
+
+                // End any active or requested screen viewing sessions immediately
+                $openScreenSessions = ScreenSession::with('requester')
+                    ->where('device_id', $device->id)
+                    ->whereIn('status', ['requested', 'active'])
+                    ->get();
+
+                foreach ($openScreenSessions as $screenSession) {
+                    $screenSession->closeSession('ended', 'lock_active');
+
+                    AuditLogger::log('screen.end', $screenSession, [
+                        'device_id' => $device->id,
+                        'device_uid' => $device->device_uid,
+                        'reason' => 'lock_active',
+                        'admin_name' => $admin?->name ?? $screenSession->requester?->name,
+                    ]);
+                }
             } elseif ($type === 'unlock') {
                 $device->update([
                     'admin_locked' => false,

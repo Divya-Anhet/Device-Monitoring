@@ -56,6 +56,8 @@ async function runTests() {
     const getRes = await makeRawRequest({ hostHeader: `127.0.0.1:${SETUP_PORT}`, path: '/setup' });
     assert.strictEqual(getRes.status, 200, 'GET /setup should return 200 OK');
     assert.ok(getRes.body.includes('Transparency & Privacy Policy'), 'Should include Transparency notice');
+    assert.ok(getRes.body.includes('Screen viewing ONLY when an administrator requests it AND you approve the on-screen prompt'), 'Should include consented screen viewing notice');
+    assert.ok(getRes.body.includes('NO screenshots without your explicit approval, NO screen recording or saved screen images'), 'Should include updated screenshot policy');
     assert.ok(getRes.body.includes('I understand this device is monitored by company IT'), 'Should include consent checkbox');
     console.log('✓ Test 1: GET /setup serves transparency policy and HTML form');
 

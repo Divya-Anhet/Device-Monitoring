@@ -207,6 +207,25 @@ class DeviceController extends Controller
 
         $device->loadMissing('adminLocker');
         $latestCommand = $device->commands()->latest('id')->first();
+        $latestSession = $device->screenSessions()->with('requester')->latest('id')->first();
+        $visibleSession = null;
+        if ($latestSession) {
+            $isRecentTerminal = in_array($latestSession->status, ['denied', 'expired'], true)
+                && ($latestSession->ended_at ?? $latestSession->updated_at)?->isAfter(now()->subMinutes(5));
+
+            if ($latestSession->isOpen() || $isRecentTerminal) {
+                $visibleSession = [
+                    'id' => $latestSession->id,
+                    'status' => $latestSession->status,
+                    'status_label' => $latestSession->status_label,
+                    'end_reason' => $latestSession->end_reason,
+                    'frame_count' => (int) $latestSession->frame_count,
+                    'requested_by_name' => $latestSession->requester?->name,
+                    'viewer_url' => route('admin.screen-sessions.show', $latestSession),
+                ];
+            }
+        }
+
         $currentApp = $this->buildCurrentActivityPayload($device);
         $timezone = config('app.timezone', 'UTC');
 
@@ -218,6 +237,7 @@ class DeviceController extends Controller
             'admin_locked_at' => $device->admin_locked_at?->copy()->timezone($timezone)->toIso8601String(),
             'admin_locked_at_formatted' => $device->admin_locked_at?->copy()->timezone($timezone)->format('M d, Y H:i'),
             'admin_locked_by_name' => $device->adminLocker?->name,
+            'screen_session' => $visibleSession,
             'latest_command' => $latestCommand ? [
                 'id' => $latestCommand->id,
                 'type' => $latestCommand->type,

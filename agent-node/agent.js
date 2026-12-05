@@ -11,12 +11,15 @@ const ApiClient = require('./api');
 const { getEnrollmentData, getHeartbeatTelemetry } = require('./sysinfo');
 const CommandExecutor = require('./commands');
 const { LockManager } = require('./lock_manager');
+const { ScreenManager } = require('./screen_manager');
 const WindowTracker = require('./window_tracker');
 const SessionMonitor = require('./session_monitor');
 const AppScanner = require('./app_scanner');
 const { formatDateTime } = require('./date_helper');
 const { flushActivityQueue } = require('./activity_uploader');
 const { startSetupServer, openBrowser, SETUP_PORT, SETUP_HOST } = require('./setup_server');
+const { acquireSingleInstanceLock } = require('./single_instance');
+const pkg = require('./package.json');
 
 const CONFIG_FILE = path.join(__dirname, 'config.json');
 const isMockMode = process.argv.includes('--mock');
@@ -68,11 +71,12 @@ function showTransparencyNotice() {
    - Active foreground application name and window title
    - App usage duration, user login/logout/lock/unlock events, and idle time
    - Installed applications inventory
-   - Remote Lock command execution
+   - Remote Lock, Unlock and Restart commands
+   - Screen viewing ONLY when an administrator requests it AND you approve the on-screen prompt; a visible indicator is shown for the whole session and you can stop it at any time. Screen images are never recorded or saved.
 
  \x1b[31m✖ WHAT IS NEVER COLLECTED (STRICT PRIVACY POLICY):\x1b[0m
    - NO keystrokes or password logging
-   - NO screenshots or screen recording
+   - NO screenshots without your explicit approval, NO screen recording or saved screen images
    - NO webcam or microphone capture
    - NO clipboard contents or private message intercept
 \x1b[36m========================================================================================\x1b[0m
@@ -229,6 +233,24 @@ async function ensureEnrolled(config, apiClient) {
 }
 
 async function main() {
+  if (process.argv.includes('--version') || process.argv.includes('-v')) {
+    console.log(pkg.version);
+    process.exit(0);
+  }
+
+  const instanceLock = acquireSingleInstanceLock({
+    lockFile: path.join(__dirname, 'agent.lock'),
+  });
+
+  if (!instanceLock.acquired) {
+    // Another agent instance is already active; exit silently
+    process.exit(0);
+  }
+
+  process.on('exit', () => {
+    instanceLock.release();
+  });
+
   showTransparencyNotice();
 
   if (isMockMode) {
@@ -277,6 +299,13 @@ async function main() {
   // Restore saved admin lock immediately before first heartbeat (even if offline)
   await lockManager.initFromSavedState();
   lockManager.startWatchdog();
+
+  const screenManager = new ScreenManager({
+    baseDir: __dirname,
+    apiClient,
+    lockManager,
+    isMockMode,
+  });
   const windowTracker = new WindowTracker(apiClient);
   const sessionMonitor = new SessionMonitor((sessionType, user) => {
     if (user) currentUsername = user;
@@ -378,6 +407,9 @@ async function main() {
       if (typeof res.admin_locked === 'boolean') {
         await lockManager.reconcile(res.admin_locked, res.lock_message);
       }
+
+      // Handle authorized screen viewing consent / streaming state
+      await screenManager.handleHeartbeat(res.screen_session || null);
     } catch (err) {
       logger.warn(`Heartbeat warning (${err.message}). Will retry next cycle.`);
     } finally {
@@ -401,6 +433,7 @@ async function main() {
   async function handleExit(signal) {
     logger.info(`Received ${signal}. Shutting down agent gracefully...`);
     if (heartbeatTimer) clearTimeout(heartbeatTimer);
+    await screenManager.shutdown();
     lockManager.shutdown();
     windowTracker.stop();
     sessionMonitor.stop();
@@ -421,6 +454,7 @@ async function main() {
     }
 
     logger.info('Agent stopped.');
+    instanceLock.release();
     process.exit(0);
   }
 

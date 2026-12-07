@@ -1,5 +1,5 @@
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.0"
+  #define MyAppVersion "1.0.1"
 #endif
 #ifndef StageDir
   #define StageDir "..\..\dist\stage"
@@ -32,11 +32,66 @@ UninstallDisplayIcon={app}\node.exe
 [Files]
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "config.json,lock_state.json,executed_commands.json,offline_queue.json,rejected_activities.json,*.log,agent.lock,unlock.signal,emergency_unlock.txt"
 
+[Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "DeviceMonitoringAgent"; ValueData: "wscript.exe ""{app}\run-agent.vbs"""; Flags: uninsdeletevalue
+
+[Run]
+Filename: "wscript.exe"; Parameters: """{app}\run-agent.vbs"""; WorkingDir: "{app}"; Flags: nowait runasoriginaluser skipifdoesntexist
+
 [Code]
 var
   TransparencyPage: TWizardPage;
   AcceptCheck: TNewCheckBox;
   EnrollNoteLabel: TNewStaticText;
+
+procedure AppendAgentLog(AppDir, Level, Msg: string);
+var
+  LogFile: string;
+  Line: AnsiString;
+begin
+  if not DirExists(AppDir) then
+    ForceDirectories(AppDir);
+  LogFile := AddBackslash(AppDir) + 'agent.log';
+  Line := '[' + GetDateTimeString('yyyy-mm-dd"T"hh:nn:ss', '-', ':') + '] [' + Level + '] [Installer] ' + Msg + #13#10;
+  SaveStringToFile(LogFile, Line, True);
+end;
+
+function RunAndCaptureLog(AppDir, StepLabel, FileName, Params: string): Integer;
+var
+  OutFile: string;
+  CmdParams: string;
+  RawOut: AnsiString;
+  LogLevel: string;
+begin
+  OutFile := ExpandConstant('{tmp}\inst_cmd_out.txt');
+  DeleteFile(OutFile);
+
+  // Use cmd.exe /C to capture stdout + stderr reliably into a temp file for agent.log
+  CmdParams := '/C "' + FileName + ' ' + Params + ' > "' + OutFile + '" 2>&1"';
+  if not Exec(ExpandConstant('{cmd}'), CmdParams, AppDir, SW_HIDE, ewWaitUntilTerminated, Result) then
+  begin
+    Result := -1;
+    AppendAgentLog(AppDir, 'ERROR', StepLabel + ' could not be launched (' + FileName + ').');
+    Exit;
+  end;
+
+  RawOut := '';
+  if FileExists(OutFile) then
+  begin
+    LoadStringFromFile(OutFile, RawOut);
+    DeleteFile(OutFile);
+  end;
+
+  if Result = 0 then
+    LogLevel := 'INFO'
+  else
+    LogLevel := 'WARN';
+
+  if Trim(string(RawOut)) <> '' then
+    AppendAgentLog(AppDir, LogLevel, StepLabel + ' exited with code ' + IntToStr(Result) + ': ' + Trim(string(RawOut)))
+  else
+    AppendAgentLog(AppDir, LogLevel, StepLabel + ' exited with code ' + IntToStr(Result) + '.');
+end;
 
 procedure StopRunningAgentProcesses(AppDir: string);
 var
@@ -52,42 +107,54 @@ begin
       '($_.Name -match ''powershell|pwsh'') -and ($_.CommandLine -like ''*lock_overlay.ps1*'' -or $_.CommandLine -like ''*screen_consent.ps1*'' -or $_.CommandLine -like ''*screen_indicator.ps1*'' -or $_.CommandLine -like ''*screen_capture.ps1*'') ' +
       '} | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; ' +
       'Get-CimInstance Win32_Process | Where-Object { ' +
-      '$_.Name -eq ''node.exe'' -and ($_.CommandLine -like ''*agent.js*'' -or $_.CommandLine -like ''*DeviceAgent*'') ' +
-      '} | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"';
+      '$_.Name -eq ''node.exe'' -and ($_.CommandLine -like ''*agent.js*'' -or $_.CommandLine -like ''*DeviceAgent*'' -or $_.ExecutablePath -like ''*DeviceAgent*'') ' +
+      '} | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep -Milliseconds 400"';
     Exec('powershell.exe', PsCmd, AppDir, SW_HIDE, ewWaitUntilTerminated, ResultCode);
     DeleteFile(AddBackslash(AppDir) + 'unlock.signal');
     DeleteFile(AddBackslash(AppDir) + 'agent.lock');
   end;
 end;
 
-procedure LogUninstallToAgentLog(AppDir: string);
+procedure CreateScheduledTask(AppDir: string);
 var
-  LogFile: string;
-  Line: AnsiString;
-begin
-  LogFile := AddBackslash(AppDir) + 'agent.log';
-  Line := '[' + GetDateTimeString('yyyy/mm/dd"T"hh:nn:ss', '-', ':') + '] [INFO] Device Monitoring Agent uninstall initiated.' + #13#10;
-  SaveStringToFile(LogFile, Line, True);
-end;
-
-procedure CreateAndStartScheduledTask(AppDir: string);
-var
-  ResultCode: Integer;
   VbsPath: string;
-  PsTaskCmd: string;
+  ScriptPath: string;
+  PsScript: string;
+  PsExit: Integer;
+  SchtasksExit: Integer;
 begin
   VbsPath := AddBackslash(AppDir) + 'run-agent.vbs';
+  ScriptPath := ExpandConstant('{tmp}\create_task.ps1');
 
-  Exec('schtasks.exe', '/Create /F /TN "DeviceMonitoringAgent" /SC ONLOGON /RL LIMITED /TR "wscript.exe \"' + VbsPath + '\""', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  // Scope AtLogOn + Principal to current user so standard non-admin accounts can register when policy permits
+  PsScript :=
+    'param([string]$AppDir)' + #13#10 +
+    '$ErrorActionPreference = ''Stop''' + #13#10 +
+    '$taskName = ''DeviceMonitoringAgent''' + #13#10 +
+    '$vbsPath = Join-Path $AppDir ''run-agent.vbs''' + #13#10 +
+    '$userId = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name' + #13#10 +
+    '$action = New-ScheduledTaskAction -Execute ''wscript.exe'' -Argument (''"'' + $vbsPath + ''"'') -WorkingDirectory $AppDir' + #13#10 +
+    '$trigger = New-ScheduledTaskTrigger -AtLogOn -User $userId' + #13#10 +
+    '$principal = New-ScheduledTaskPrincipal -UserId $userId -LogonType Interactive -RunLevel Limited' + #13#10 +
+    '$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable' + #13#10 +
+    'Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null' + #13#10 +
+    'Write-Output ("Registered scheduled task for user " + $userId)' + #13#10;
 
-  PsTaskCmd := '-NoProfile -ExecutionPolicy Bypass -Command "' +
-    'try { ' +
-    '$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -StartWhenAvailable; ' +
-    'Set-ScheduledTask -TaskName ''DeviceMonitoringAgent'' -Settings $settings | Out-Null ' +
-    '} catch {}"';
-  Exec('powershell.exe', PsTaskCmd, AppDir, SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  SaveStringToFile(ScriptPath, PsScript, False);
+  PsExit := RunAndCaptureLog(AppDir, 'Register-ScheduledTask DeviceMonitoringAgent', 'powershell.exe',
+    '-NoProfile -ExecutionPolicy Bypass -File "' + ScriptPath + '" -AppDir "' + AppDir + '"');
+  DeleteFile(ScriptPath);
 
-  Exec('schtasks.exe', '/Run /TN "DeviceMonitoringAgent"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  if PsExit <> 0 then
+  begin
+    // Explicit fallback attempt via schtasks.exe (captured into agent.log, never ignored silently)
+    SchtasksExit := RunAndCaptureLog(AppDir, 'schtasks.exe /Create DeviceMonitoringAgent', 'schtasks.exe',
+      '/Create /F /TN "DeviceMonitoringAgent" /SC ONLOGON /RL LIMITED /TR "wscript.exe \"' + VbsPath + '\""');
+    if SchtasksExit <> 0 then
+    begin
+      AppendAgentLog(AppDir, 'WARN', 'Task Scheduler registration was blocked or failed for current user; HKCU\Software\Microsoft\Windows\CurrentVersion\Run will provide per-user autostart.');
+    end;
+  end;
 end;
 
 procedure InitializeWizard;
@@ -144,7 +211,7 @@ end;
 function NextButtonClick(CurPageID: Integer): Boolean;
 begin
   Result := True;
-  if CurPageID = TransparencyPage.ID then
+  if (CurPageID = TransparencyPage.ID) and (not WizardSilent()) then
   begin
     if not AcceptCheck.Checked then
     begin
@@ -163,40 +230,35 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   AppDir: string;
-  ConfigExists: Boolean;
-  ErrCode: Integer;
 begin
   if CurStep = ssPostInstall then
   begin
     AppDir := ExpandConstant('{app}');
-    CreateAndStartScheduledTask(AppDir);
+    AppendAgentLog(AppDir, 'INFO', 'Device Monitoring Agent v{#MyAppVersion} files installed to ' + AppDir + '.');
+    CreateScheduledTask(AppDir);
 
-    ConfigExists := FileExists(AddBackslash(AppDir) + 'config.json');
-    if not ConfigExists then
+    if not FileExists(AddBackslash(AppDir) + 'config.json') then
     begin
       EnrollNoteLabel.Visible := True;
-      if not WizardSilent() then
-      begin
-        Sleep(1500);
-        ShellExec('open', 'http://127.0.0.1:7878/setup', '', '', SW_SHOWNORMAL, ewNoWait, ErrCode);
-      end;
-    end;
+      AppendAgentLog(AppDir, 'INFO', 'No config.json found; launching agent via [Run] to open http://127.0.0.1:7878/setup.');
+    end
+    else
+      AppendAgentLog(AppDir, 'INFO', 'Existing config.json preserved; launching agent via [Run].');
   end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   AppDir: string;
-  ResultCode: Integer;
   ShouldDeleteState: Boolean;
 begin
   AppDir := ExpandConstant('{app}');
 
   if CurUninstallStep = usUninstall then
   begin
-    LogUninstallToAgentLog(AppDir);
+    AppendAgentLog(AppDir, 'INFO', 'Device Monitoring Agent uninstall initiated.');
     StopRunningAgentProcesses(AppDir);
-    Exec('schtasks.exe', '/Delete /F /TN "DeviceMonitoringAgent"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    RunAndCaptureLog(AppDir, 'schtasks.exe /Delete DeviceMonitoringAgent', 'schtasks.exe', '/Delete /F /TN "DeviceMonitoringAgent"');
   end
   else if CurUninstallStep = usPostUninstall then
   begin

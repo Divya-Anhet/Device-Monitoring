@@ -1,8 +1,9 @@
 const fs = require('fs');
+const fsPromises = fs.promises;
 const os = require('os');
 const path = require('path');
 const readline = require('readline');
-const { spawn, execSync } = require('child_process');
+const { spawn } = require('child_process');
 const logger = require('./logger');
 
 class ScreenManager {
@@ -26,6 +27,7 @@ class ScreenManager {
     this.setTimeoutFn = options.setTimeoutFn || setTimeout;
     this.clearTimeoutFn = options.clearTimeoutFn || clearTimeout;
 
+    this.captureTimeoutMs = Math.max(1000, Number(options.captureTimeoutMs || 10000));
     this.promptingSessionId = null;
     this.consentProcess = null;
     this.approvedSessionIds = new Set();
@@ -43,7 +45,11 @@ class ScreenManager {
     const pid = proc.pid;
     try {
       if (process.platform === 'win32' && pid) {
-        execSync(`taskkill /PID ${pid} /T /F`, { stdio: 'ignore' });
+        const killer = spawn('taskkill', ['/PID', String(pid), '/T', '/F'], {
+          stdio: 'ignore',
+          windowsHide: true,
+        });
+        killer.on('error', () => {});
       } else if (typeof proc.kill === 'function') {
         proc.kill('SIGTERM');
       }
@@ -131,7 +137,8 @@ class ScreenManager {
         return resolve(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9]));
       }
 
-      const tmpFile = path.join(os.tmpdir(), `screen-frame-${sessionId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`);
+      const startedAt = Date.now();
+      const tmpFile = path.join(os.tmpdir(), `screen-frame-${sessionId}-${startedAt}-${Math.random().toString(36).slice(2, 7)}.jpg`);
       const child = spawn(
         'powershell.exe',
         [
@@ -148,32 +155,57 @@ class ScreenManager {
         { stdio: ['ignore', 'ignore', 'ignore'], windowsHide: true }
       );
 
-      child.on('close', (code) => {
+      let settled = false;
+      const cleanupTemp = () => {
+        fsPromises.unlink(tmpFile).catch(() => {});
+      };
+
+      const finish = (buf) => {
+        if (settled) return;
+        settled = true;
+        this.clearTimeoutFn(timer);
+        resolve(buf);
+      };
+
+      const timer = this.setTimeoutFn(() => {
+        if (settled) return;
+        const durationMs = Date.now() - startedAt;
+        logger.error(`Screen capture timed out after ${durationMs}ms for session #${sessionId}; killing capture process`);
+        this.killProcessFn(child);
+        cleanupTemp();
+        finish(null);
+      }, this.captureTimeoutMs);
+
+      child.on('close', async (code) => {
+        if (settled) {
+          cleanupTemp();
+          return;
+        }
         try {
-          if (code === 0 && fs.existsSync(tmpFile)) {
-            const bytes = fs.readFileSync(tmpFile);
-            resolve(bytes.length > 0 ? bytes : null);
-          } else {
-            resolve(null);
-          }
-        } catch {
-          resolve(null);
-        } finally {
-          try {
-            if (fs.existsSync(tmpFile)) {
-              fs.unlinkSync(tmpFile);
+          if (code === 0) {
+            const bytes = await fsPromises.readFile(tmpFile).catch(() => null);
+            if (!bytes || bytes.length === 0) {
+              logger.warn(`Screen capture produced empty file for session #${sessionId} in ${Date.now() - startedAt}ms`);
+              finish(null);
+            } else {
+              finish(bytes);
             }
-          } catch {}
+          } else {
+            logger.warn(`Screen capture exited with code ${code} for session #${sessionId} in ${Date.now() - startedAt}ms`);
+            finish(null);
+          }
+        } catch (err) {
+          logger.error(`Screen capture read failed for session #${sessionId}: ${err?.message || err}`);
+          finish(null);
+        } finally {
+          cleanupTemp();
         }
       });
 
-      child.on('error', () => {
-        try {
-          if (fs.existsSync(tmpFile)) {
-            fs.unlinkSync(tmpFile);
-          }
-        } catch {}
-        resolve(null);
+      child.on('error', (err) => {
+        logger.error(`Screen capture spawn error for session #${sessionId}: ${err?.message || err}`);
+        cleanupTemp();
+        finish(null);
       });
     });
   }
@@ -289,18 +321,51 @@ class ScreenManager {
     }
 
     this.isCapturing = true;
+    const captureStartedAt = Date.now();
+    let uploadStartedAt = null;
     try {
       const jpegBuffer = await this.captureFrameFn(sessionId);
+      const captureMs = Date.now() - captureStartedAt;
       if (!jpegBuffer || this.activeSessionId !== sessionId) {
+        if (!jpegBuffer) {
+          logger.warn(`Skipping frame upload for session #${sessionId}: empty capture (${captureMs}ms)`);
+        }
         return;
       }
 
+      uploadStartedAt = Date.now();
+      logger.info(`Uploading screen frame for session #${sessionId}`, {
+        bytes: jpegBuffer.length,
+        capture_ms: captureMs,
+      });
+
       const res = await this.api.uploadScreenFrame(sessionId, jpegBuffer);
+      const uploadMs = Date.now() - uploadStartedAt;
+      const httpStatus = res?.httpStatus ?? 200;
+
+      logger.info(`Screen frame upload succeeded for session #${sessionId}`, {
+        http_status: httpStatus,
+        duration_ms: uploadMs,
+        total_ms: Date.now() - captureStartedAt,
+        bytes: jpegBuffer.length,
+        frame_count: res?.frame_count ?? null,
+      });
+
       if (res && res.continue === false) {
         logger.info(`Server requested stop for screen session #${sessionId}`);
         await this.stopStreaming('server_stopped', false);
       }
     } catch (err) {
+      const uploadMs = uploadStartedAt ? Date.now() - uploadStartedAt : 0;
+      const totalMs = Date.now() - captureStartedAt;
+      const httpStatus = err?.status || 'ERR';
+
+      logger.error(`Screen frame upload failed for session #${sessionId}: ${err?.message || err}`, {
+        http_status: httpStatus,
+        duration_ms: uploadMs,
+        total_ms: totalMs,
+      });
+
       if (err && (err.data?.continue === false || err.status === 404 || err.status === 410 || err.status === 422)) {
         if (err.status === 422 && err.data?.continue === true) {
           // Transient invalid frame warning; stay alive
@@ -309,8 +374,6 @@ class ScreenManager {
           logger.info(`Stopping screen stream for session #${sessionId}: ${err.message}`);
           await this.stopStreaming('server_stopped', false);
         }
-      } else {
-        logger.debug(`Transient frame upload failure for session #${sessionId}: ${err?.message || err}`);
       }
     } finally {
       this.isCapturing = false;

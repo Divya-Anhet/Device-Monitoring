@@ -91,7 +91,6 @@ Artisan::command('monitoring:detect-offline-devices', function () {
 Artisan::command('monitoring:maintain-screen-sessions', function () {
     $consentTimeout = (int) config('monitoring.screen_view.consent_timeout', 30);
     $maxDuration = (int) config('monitoring.screen_view.max_duration', 900);
-    $staleSeconds = (int) config('monitoring.screen_view.frame_stale_seconds', 15);
     $now = now();
     $closedCount = 0;
 
@@ -130,30 +129,56 @@ Artisan::command('monitoring:maintain-screen-sessions', function () {
         $closedCount++;
     }
 
-    // 3. End active sessions with stale frames past frame_stale_seconds (after initial grace)
-    $staleThreshold = $now->copy()->subSeconds($staleSeconds);
-    $staleSessions = ScreenSession::with(['device', 'requester'])
+    // 3. End active sessions only when device is offline (no heartbeat or frame within platform offline threshold)
+    $activeSessions = ScreenSession::with(['device', 'requester'])
         ->where('status', 'active')
-        ->where(function ($q) use ($staleThreshold) {
-            $q->where(function ($q1) use ($staleThreshold) {
-                $q1->whereNotNull('last_frame_at')->where('last_frame_at', '<', $staleThreshold);
-            })->orWhere(function ($q2) use ($staleThreshold) {
-                $q2->whereNull('last_frame_at')
-                    ->whereNotNull('started_at')
-                    ->where('started_at', '<', $staleThreshold);
-            });
-        })
         ->get();
 
-    foreach ($staleSessions as $session) {
-        $session->closeSession('ended', 'device_offline');
-        AuditLogger::log('screen.end', $session, [
-            'device_id' => $session->device_id,
-            'device_uid' => $session->device?->device_uid,
-            'reason' => 'device_offline',
-            'admin_name' => $session->requester?->name,
+    foreach ($activeSessions as $session) {
+        $device = $session->device;
+        if (! $device || ! $device->isEnrolled()) {
+            $session->closeSession('ended', 'device_offline');
+            AuditLogger::log('screen.end', $session, [
+                'device_id' => $session->device_id,
+                'device_uid' => $device?->device_uid,
+                'reason' => 'device_offline',
+                'admin_name' => $session->requester?->name,
+            ]);
+            $closedCount++;
+            continue;
+        }
+
+        $platform = $device->platform ?: 'windows';
+        $offlineSeconds = (int) config(
+            "monitoring.platform.{$platform}.offline_after_seconds",
+            config('monitoring.offline_after_seconds', 60)
+        );
+        $offlineThreshold = $now->copy()->subSeconds($offlineSeconds);
+
+        // Fresh heartbeat (device.last_seen_at), fresh frame (last_frame_at), or session just started = alive
+        $livenessPoints = array_filter([
+            $device->last_seen_at,
+            $session->last_frame_at,
+            $session->started_at,
         ]);
-        $closedCount++;
+
+        $latestLiveness = null;
+        foreach ($livenessPoints as $point) {
+            if (! $latestLiveness || $point->greaterThan($latestLiveness)) {
+                $latestLiveness = $point;
+            }
+        }
+
+        if (! $latestLiveness || $latestLiveness->lessThan($offlineThreshold)) {
+            $session->closeSession('ended', 'device_offline');
+            AuditLogger::log('screen.end', $session, [
+                'device_id' => $session->device_id,
+                'device_uid' => $device->device_uid,
+                'reason' => 'device_offline',
+                'admin_name' => $session->requester?->name,
+            ]);
+            $closedCount++;
+        }
     }
 
     $this->info("Maintained {$closedCount} screen sessions.");

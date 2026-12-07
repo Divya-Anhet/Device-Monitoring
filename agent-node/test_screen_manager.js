@@ -165,7 +165,68 @@ async function runTests() {
     assert.ok(killedProcs.length >= 2);
   }
 
-  // 4. Window tracker ignores consent & indicator titles
+  // 4. Overlapping capture guard & recovery after transient failure
+  {
+    let inFlight = 0;
+    let maxConcurrent = 0;
+    let uploads = 0;
+    let releaseFirst = null;
+
+    const mockApi = {
+      respondScreenSession: async () => ({ id: 40, status: 'active' }),
+      uploadScreenFrame: async () => {
+        uploads++;
+        if (uploads === 1) {
+          const err = new Error('HTTP 500 Internal Server Error');
+          err.status = 500;
+          throw err;
+        }
+        return { continue: true, httpStatus: 200, frame_count: uploads };
+      },
+      endScreenSession: async () => ({}),
+    };
+
+    const sm = new ScreenManager({
+      apiClient: mockApi,
+      spawnConsentFn: async () => true,
+      spawnIndicatorFn: () => ({ pid: 80001 }),
+      captureFrameFn: () =>
+        new Promise((resolve) => {
+          inFlight++;
+          maxConcurrent = Math.max(maxConcurrent, inFlight);
+          if (!releaseFirst) {
+            releaseFirst = () => {
+              inFlight--;
+              resolve(Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+            };
+          } else {
+            inFlight--;
+            resolve(Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+          }
+        }),
+      killProcessFn: () => {},
+      setIntervalFn: () => 333,
+      clearIntervalFn: () => {},
+      setTimeoutFn: () => 444,
+      clearTimeoutFn: () => {},
+    });
+
+    await sm.handleHeartbeat({ id: 40, status: 'requested' });
+    // Second call while first capture is still in flight must be skipped
+    const overlapped = sm.captureAndUpload(40);
+    assert.strictEqual(maxConcurrent, 1, 'Capture must never overlap');
+    releaseFirst();
+    await overlapped;
+    await new Promise((r) => setTimeout(r, 20));
+    assert.strictEqual(sm.activeSessionId, 40, 'Session must survive transient 500 error');
+    assert.strictEqual(sm.isCapturing, false, 'isCapturing must reset in finally');
+
+    await sm.captureAndUpload(40);
+    assert.strictEqual(uploads, 2, 'Subsequent upload succeeds after transient error');
+    await sm.shutdown();
+  }
+
+  // 5. Window tracker ignores consent & indicator titles
   assert.strictEqual(isIgnoredOverlayWindow('powershell.exe', SCREEN_CONSENT_WINDOW_TITLE), true);
   assert.strictEqual(isIgnoredOverlayWindow('powershell.exe', SCREEN_INDICATOR_WINDOW_TITLE), true);
   assert.strictEqual(isIgnoredOverlayWindow('chrome.exe', 'Dashboard'), false);

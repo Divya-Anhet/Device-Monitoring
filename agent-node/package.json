@@ -1,6 +1,6 @@
 {
   "name": "device-monitoring-agent-windows",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Windows monitoring endpoint agent for Device Monitoring System demo",
   "main": "agent.js",
   "scripts": {

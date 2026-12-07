@@ -356,14 +356,17 @@ class ScreenViewingTest extends TestCase
         ]);
         Storage::disk('local')->put($overMax->frameStoragePath(), $this->sampleJpeg());
 
-        $dev3 = Device::factory()->enrolled()->create();
+        $dev3 = Device::factory()->enrolled()->create([
+            'platform' => 'windows',
+            'last_seen_at' => now()->subSeconds(75),
+        ]);
         $stale = ScreenSession::create([
             'device_id' => $dev3->id,
             'requested_by' => $this->admin->id,
             'status' => 'active',
             'requested_at' => now()->subMinutes(2),
             'started_at' => now()->subMinutes(2),
-            'last_frame_at' => now()->subSeconds(45),
+            'last_frame_at' => now()->subSeconds(75),
         ]);
         Storage::disk('local')->put($stale->frameStoragePath(), $this->sampleJpeg());
 
@@ -399,5 +402,65 @@ class ScreenViewingTest extends TestCase
         $this->assertStringContainsString('Device Name', $csvContent);
         $this->assertStringContainsString('Alice-ThinkPad', $csvContent);
         $this->assertStringContainsString('Approval timed out', $csvContent);
+    }
+
+    public function test_active_session_stays_alive_with_recent_heartbeat_or_frame_and_ends_past_platform_threshold(): void
+    {
+        // 1. Active session with no frames for 25s (> legacy 15s) MUST stay active if heartbeat is within 60s
+        $this->onlineDevice->update(['last_seen_at' => now()->subSeconds(10)]);
+        $aliveByHeartbeat = ScreenSession::create([
+            'device_id' => $this->onlineDevice->id,
+            'requested_by' => $this->admin->id,
+            'status' => 'active',
+            'requested_at' => now()->subSeconds(40),
+            'started_at' => now()->subSeconds(25),
+            'last_frame_at' => null,
+        ]);
+
+        // 2. Fresh frame upload updates device.last_seen_at as liveness proof
+        $frameToken = 'dvt_frame_liveness_token_123';
+        $frameDevice = Device::factory()->enrolled()->create([
+            'platform' => 'windows',
+            'api_token_hash' => hash('sha256', $frameToken),
+            'last_seen_at' => now()->subMinutes(5),
+        ]);
+        $frameSession = ScreenSession::create([
+            'device_id' => $frameDevice->id,
+            'requested_by' => $this->admin->id,
+            'status' => 'active',
+            'requested_at' => now()->subMinutes(3),
+            'started_at' => now()->subMinutes(3),
+            'last_frame_at' => now()->subMinutes(2),
+        ]);
+
+        $this->postRawFrame($frameToken, $frameSession, $this->sampleJpeg())
+            ->assertOk()
+            ->assertJson(['continue' => true]);
+
+        $this->assertTrue($frameDevice->fresh()->last_seen_at->isAfter(now()->subSeconds(10)));
+
+        // 3. Session with no heartbeat and no frame for > 60s (Windows threshold) MUST end as device_offline
+        $offlineDevice = Device::factory()->enrolled()->create([
+            'platform' => 'windows',
+            'last_seen_at' => now()->subSeconds(75),
+        ]);
+        $offlineSession = ScreenSession::create([
+            'device_id' => $offlineDevice->id,
+            'requested_by' => $this->admin->id,
+            'status' => 'active',
+            'requested_at' => now()->subMinutes(3),
+            'started_at' => now()->subMinutes(2),
+            'last_frame_at' => now()->subSeconds(75),
+        ]);
+
+        Artisan::call('monitoring:maintain-screen-sessions');
+
+        $this->assertEquals('active', $aliveByHeartbeat->fresh()->status);
+        $this->assertNull($aliveByHeartbeat->fresh()->end_reason);
+
+        $this->assertEquals('active', $frameSession->fresh()->status);
+
+        $this->assertEquals('ended', $offlineSession->fresh()->status);
+        $this->assertEquals('device_offline', $offlineSession->fresh()->end_reason);
     }
 }

@@ -368,8 +368,29 @@ async function main() {
     }, 2000);
   }
 
-  // Periodic Heartbeat Routine
+  // Independent Periodic Heartbeat Routine (never blocked by consent dialogs or screen capture)
+  let heartbeatInFlight = false;
+  let shuttingDown = false;
+
+  function scheduleNextHeartbeat() {
+    if (shuttingDown) return;
+    if (heartbeatTimer) clearTimeout(heartbeatTimer);
+    heartbeatTimer = setTimeout(sendHeartbeat, heartbeatIntervalSeconds * 1000);
+  }
+
   async function sendHeartbeat() {
+    if (shuttingDown) return;
+    if (heartbeatInFlight) {
+      logger.warn('Previous heartbeat still in flight; skipping overlapping tick');
+      scheduleNextHeartbeat();
+      return;
+    }
+
+    heartbeatInFlight = true;
+    const hbStartedAt = Date.now();
+    // Schedule next tick independently so screen consent/capture delays cannot starve heartbeats
+    scheduleNextHeartbeat();
+
     try {
       const overlayRunning = lockManager.isOverlayRunning();
       const telemetry = isMockMode
@@ -389,11 +410,22 @@ async function main() {
         : await getHeartbeatTelemetry(currentLockedState, currentUsername, overlayRunning);
 
       const res = await apiClient.heartbeat(telemetry);
+      const hbDurationMs = Date.now() - hbStartedAt;
+
+      if (res.screen_session || screenManager.activeSessionId) {
+        logger.info('Heartbeat sent during screen session', {
+          active_session_id: screenManager.activeSessionId,
+          server_session_id: res.screen_session?.id || null,
+          server_status: res.screen_session?.status || 'none',
+          duration_ms: hbDurationMs,
+        });
+      }
 
       // Adjust heartbeat interval if specified by server
       if (res.heartbeat_interval && res.heartbeat_interval !== heartbeatIntervalSeconds) {
         logger.info(`Heartbeat interval updated by server to ${res.heartbeat_interval}s`);
         heartbeatIntervalSeconds = res.heartbeat_interval;
+        scheduleNextHeartbeat();
       }
 
       // Check and execute pending commands
@@ -408,12 +440,14 @@ async function main() {
         await lockManager.reconcile(res.admin_locked, res.lock_message);
       }
 
-      // Handle authorized screen viewing consent / streaming state
-      await screenManager.handleHeartbeat(res.screen_session || null);
+      // Run screen viewing consent/streaming asynchronously without blocking heartbeat loop
+      screenManager.handleHeartbeat(res.screen_session || null).catch((err) => {
+        logger.warn(`Screen manager heartbeat handler error: ${err?.message || err}`);
+      });
     } catch (err) {
       logger.warn(`Heartbeat warning (${err.message}). Will retry next cycle.`);
     } finally {
-      heartbeatTimer = setTimeout(sendHeartbeat, heartbeatIntervalSeconds * 1000);
+      heartbeatInFlight = false;
     }
   }
 
@@ -431,6 +465,7 @@ async function main() {
 
   // Graceful Exit Handler
   async function handleExit(signal) {
+    shuttingDown = true;
     logger.info(`Received ${signal}. Shutting down agent gracefully...`);
     if (heartbeatTimer) clearTimeout(heartbeatTimer);
     await screenManager.shutdown();

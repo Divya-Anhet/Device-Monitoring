@@ -164,9 +164,16 @@ class DeviceScreenSessionController extends Controller
 
         Storage::disk('local')->put($session->frameStoragePath(), $rawBytes);
 
+        $now = now();
+
         $session->update([
-            'last_frame_at' => now(),
+            'last_frame_at' => $now,
             'frame_count' => $session->frame_count + 1,
+        ]);
+
+        // Treat a valid frame upload as device liveness so active streams stay online
+        $device->update([
+            'last_seen_at' => $now,
         ]);
 
         return response()->json([

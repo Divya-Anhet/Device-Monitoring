@@ -24,9 +24,11 @@ class ApiClient {
       headers['Authorization'] = `Bearer ${this.apiToken}`;
     }
 
+    const { timeoutMs = 15000, signal, ...fetchOptions } = options;
     const response = await fetch(url, {
-      ...options,
+      ...fetchOptions,
       headers,
+      signal: signal || AbortSignal.timeout(timeoutMs),
     });
 
     const data = await response.json().catch(() => null);
@@ -38,6 +40,9 @@ class ApiClient {
       throw err;
     }
 
+    if (data && typeof data === 'object' && !Array.isArray(data)) {
+      return { ...data, httpStatus: response.status };
+    }
     return data;
   }
 
@@ -86,6 +91,7 @@ class ApiClient {
   async uploadScreenFrame(sessionId, jpegBuffer) {
     return this.request(`/screen-sessions/${sessionId}/frame`, {
       method: 'POST',
+      timeoutMs: 10000,
       headers: {
         'Content-Type': 'image/jpeg',
       },

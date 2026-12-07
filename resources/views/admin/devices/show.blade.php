@@ -117,6 +117,18 @@
                             </form>
                         @endif
 
+                        <button
+                            type="button"
+                            @click="offlineUnlockModal = true; unlockChallenge = ''; unlockCodeResult = null; unlockCodeError = null"
+                            title="Generate an 8-digit HMAC offline unlock response code from the device's challenge"
+                            class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 shadow-xs transition"
+                        >
+                            <svg class="h-4 w-4 text-slate-600" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 5.25a3 3 0 013 3m3 0a6 6 0 01-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1121.75 8.25z" />
+                            </svg>
+                            Offline Unlock Code
+                        </button>
+
                         <span
                             x-show="live.screen_session"
                             @if (empty($liveSnapshot['screen_session'])) style="display: none;" @endif
@@ -929,6 +941,100 @@
                 </div>
             </div>
         </div>
+
+        <!-- Offline Unlock Code Modal (Alpine.js) -->
+        <div
+            x-show="offlineUnlockModal"
+            x-cloak
+            class="fixed inset-0 z-50 overflow-y-auto"
+            aria-labelledby="offline-unlock-modal-title"
+            role="dialog"
+            aria-modal="true"
+        >
+            <div class="flex min-h-screen items-end justify-center px-4 pt-4 pb-20 text-center sm:block sm:p-0">
+                <div
+                    x-show="offlineUnlockModal"
+                    x-transition:enter="ease-out duration-300"
+                    x-transition:enter-start="opacity-0"
+                    x-transition:enter-end="opacity-100"
+                    x-transition:leave="ease-in duration-200"
+                    x-transition:leave-start="opacity-100"
+                    x-transition:leave-end="opacity-0"
+                    class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"
+                    @click="offlineUnlockModal = false"
+                ></div>
+
+                <span class="hidden sm:inline-block sm:h-screen sm:align-middle" aria-hidden="true">&#8203;</span>
+
+                <div
+                    x-show="offlineUnlockModal"
+                    x-transition:enter="ease-out duration-300"
+                    x-transition:enter-start="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
+                    x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
+                    x-transition:leave="ease-in duration-200"
+                    x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
+                    x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
+                    class="inline-block transform overflow-hidden rounded-2xl bg-white text-left align-bottom shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-md sm:align-middle"
+                >
+                    <div class="border-b border-slate-100 px-6 py-4 flex items-center justify-between">
+                        <h3 class="text-base font-bold text-slate-900" id="offline-unlock-modal-title">Generate Offline Unlock Code</h3>
+                        <button type="button" @click="offlineUnlockModal = false" class="text-slate-400 hover:text-slate-600">
+                            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+
+                    <form @submit.prevent="generateOfflineUnlockCode()" class="p-6 space-y-4">
+                        <p class="text-xs text-slate-600">
+                            Enter the challenge code displayed on the locked device screen. Provide the resulting 8-digit code to the user over phone or support channel.
+                        </p>
+
+                        <div>
+                            <label for="offline_unlock_challenge" class="block text-sm font-medium text-slate-700">Device Challenge</label>
+                            <input
+                                id="offline_unlock_challenge"
+                                type="text"
+                                x-model="unlockChallenge"
+                                required
+                                minlength="4"
+                                maxlength="64"
+                                placeholder="e.g. 482910"
+                                class="mt-1.5 block w-full rounded-lg border-0 bg-white px-3.5 py-2 font-mono text-sm tracking-widest text-slate-900 shadow-xs ring-1 ring-inset ring-slate-300 focus:ring-2 focus:ring-inset focus:ring-indigo-600"
+                            >
+                        </div>
+
+                        <template x-if="unlockCodeError">
+                            <div class="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700" x-text="unlockCodeError"></div>
+                        </template>
+
+                        <template x-if="unlockCodeResult">
+                            <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-center">
+                                <p class="text-xs font-medium text-emerald-700 uppercase tracking-wider">8-Digit Unlock Code</p>
+                                <p class="mt-1 font-mono text-2xl font-bold tracking-[0.25em] text-emerald-900" x-text="unlockCodeResult"></p>
+                            </div>
+                        </template>
+
+                        <div class="flex items-center justify-end gap-3 pt-2">
+                            <button
+                                type="button"
+                                @click="offlineUnlockModal = false"
+                                class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition"
+                            >
+                                Close
+                            </button>
+                            <button
+                                type="submit"
+                                :disabled="unlockCodeLoading"
+                                class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 disabled:opacity-50 transition"
+                            >
+                                <span x-text="unlockCodeLoading ? 'Generating...' : 'Generate Code'"></span>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
     </div>
 
     <script>
@@ -936,9 +1042,42 @@
             return {
                 reassignModal: false,
                 restartModal: false,
+                offlineUnlockModal: false,
+                unlockChallenge: '',
+                unlockCodeResult: null,
+                unlockCodeError: null,
+                unlockCodeLoading: false,
                 live: initialData,
                 timer: null,
                 visibilityHandler: null,
+                async generateOfflineUnlockCode() {
+                    this.unlockCodeError = null;
+                    this.unlockCodeResult = null;
+                    this.unlockCodeLoading = true;
+                    try {
+                        const res = await fetch('{{ route('admin.devices.unlock-code', $device) }}', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                                'X-Requested-With': 'XMLHttpRequest',
+                            },
+                            credentials: 'same-origin',
+                            body: JSON.stringify({ challenge: this.unlockChallenge.trim() }),
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (!res.ok) {
+                            this.unlockCodeError = data.message || 'Unable to generate offline unlock code.';
+                        } else {
+                            this.unlockCodeResult = data.code;
+                        }
+                    } catch (e) {
+                        this.unlockCodeError = 'Network error while generating offline unlock code.';
+                    } finally {
+                        this.unlockCodeLoading = false;
+                    }
+                },
                 async refresh() {
                     if (document.hidden) return;
                     try {

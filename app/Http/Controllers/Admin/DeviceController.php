@@ -9,12 +9,14 @@ use App\Models\Device;
 use App\Models\DeviceActivity;
 use App\Models\Employee;
 use App\Services\AuditLogger;
+use App\Services\OfflineUnlockService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\Response;
 
 class DeviceController extends Controller
 {
@@ -312,6 +314,38 @@ class DeviceController extends Controller
     }
 
     /**
+     * Generate a one-time 8-digit offline unlock response code for an administrator.
+     * Never logs the device secret or generated code.
+     */
+    public function offlineUnlockCode(Request $request, Device $device): JsonResponse
+    {
+        $validated = $request->validate([
+            'challenge' => ['required', 'string', 'min:4', 'max:64'],
+        ]);
+
+        if (! $device->isEnrolled() || blank($device->device_secret)) {
+            return response()->json([
+                'message' => 'Offline unlock code is unavailable because this device is not enrolled with a device secret.',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $challenge = trim($validated['challenge']);
+        $code = OfflineUnlockService::generateCode($challenge, $device->device_secret);
+
+        AuditLogger::log('device.offline_unlock_code', $device, [
+            'device_id' => $device->id,
+            'device_uid' => $device->device_uid,
+            'admin_name' => auth()->user()?->name,
+        ]);
+
+        return response()->json([
+            'device_uid' => $device->device_uid,
+            'challenge' => $challenge,
+            'code' => $code,
+        ], Response::HTTP_OK);
+    }
+
+    /**
      * Revoke an enrolled or pending device.
      */
     public function revoke(Device $device): RedirectResponse
@@ -320,6 +354,7 @@ class DeviceController extends Controller
             'status' => 'revoked',
             'hardware_uuid' => null,
             'api_token_hash' => null,
+            'device_secret' => null,
             'enrollment_token_hash' => null,
             'enrollment_token_expires_at' => null,
         ]);

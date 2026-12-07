@@ -38,6 +38,8 @@ class Device extends Model
         'enrollment_token_hash',
         'enrollment_token_expires_at',
         'api_token_hash',
+        'device_secret',
+        'offline_grace_seconds',
         'fcm_token',
         'status',
         'locked_state',
@@ -59,6 +61,7 @@ class Device extends Model
     protected $hidden = [
         'enrollment_token_hash',
         'api_token_hash',
+        'device_secret',
     ];
 
     /**
@@ -70,6 +73,8 @@ class Device extends Model
     {
         return [
             'battery_level' => 'integer',
+            'offline_grace_seconds' => 'integer',
+            'device_secret' => 'encrypted',
             'locked_state' => 'boolean',
             'admin_locked' => 'boolean',
             'admin_locked_at' => 'datetime',

@@ -26,6 +26,7 @@ Route::prefix('v1/devices')->group(function () {
         Route::post('/applications', [DeviceEnrollmentController::class, 'syncApplications'])->name('api.v1.devices.applications');
         Route::post('/activities', [DeviceEnrollmentController::class, 'activities'])->name('api.v1.devices.activities');
         Route::post('/commands/{command}/result', [DeviceEnrollmentController::class, 'updateCommandResult'])->name('api.v1.devices.commands.result');
+        Route::post('/offline-unlock-event', [DeviceEnrollmentController::class, 'offlineUnlockEvent'])->name('api.v1.devices.offline-unlock-event');
         Route::post('/screen-sessions/{session}/respond', [DeviceScreenSessionController::class, 'respond'])->name('api.v1.devices.screen-sessions.respond');
         Route::post('/screen-sessions/{session}/frame', [DeviceScreenSessionController::class, 'frame'])->name('api.v1.devices.screen-sessions.frame');
         Route::post('/screen-sessions/{session}/end', [DeviceScreenSessionController::class, 'end'])->name('api.v1.devices.screen-sessions.end');

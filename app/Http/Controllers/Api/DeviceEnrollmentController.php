@@ -14,6 +14,7 @@ use App\Models\DeviceInstalledApplication;
 use App\Models\DeviceStatusLog;
 use App\Models\ScreenSession;
 use App\Services\AuditLogger;
+use App\Services\OfflineUnlockService;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -78,8 +79,10 @@ class DeviceEnrollmentController extends Controller
                     }
                 }
 
-                // Generate permanent API authentication Bearer token for client agent
+                // Generate permanent API authentication Bearer token and per-device offline unlock secret
+                // Production upgrade note: use Android Enterprise DPC + Ed25519 keys instead of symmetric HMAC secrets
                 $plainApiToken = 'dvt_' . Str::random(48);
+                $deviceSecret = OfflineUnlockService::generateSecret();
 
                 $lockedDevice->update([
                     'hardware_uuid' => $request->hardware_uuid,
@@ -91,6 +94,8 @@ class DeviceEnrollmentController extends Controller
                     'enrollment_token_hash' => null, // Consume one-time enrollment token
                     'enrollment_token_expires_at' => null,
                     'api_token_hash' => hash('sha256', $plainApiToken),
+                    'device_secret' => $deviceSecret,
+                    'offline_grace_seconds' => $lockedDevice->offline_grace_seconds ?: 120,
                     'ip_address' => $request->ip(),
                     'enrolled_at' => now(),
                     'last_seen_at' => now(),
@@ -111,6 +116,7 @@ class DeviceEnrollmentController extends Controller
                     'status' => 'enrolled',
                     'device' => $lockedDevice,
                     'plain_api_token' => $plainApiToken,
+                    'device_secret' => $deviceSecret,
                 ];
             });
         } catch (QueryException $e) {
@@ -145,6 +151,8 @@ class DeviceEnrollmentController extends Controller
             'platform' => $enrolledDevice->platform,
             'status' => 'enrolled',
             'device_token' => $outcome['plain_api_token'], // Returned ONLY ONCE in enrollment handshake
+            'device_secret' => $outcome['device_secret'], // Returned ONLY ONCE for offline HMAC unlock
+            'offline_grace_seconds' => (int) ($enrolledDevice->offline_grace_seconds ?? 120),
             'enrolled_at' => $enrolledDevice->enrolled_at->toIso8601String(),
         ], Response::HTTP_OK);
     }
@@ -280,6 +288,7 @@ class DeviceEnrollmentController extends Controller
 
         $platform = $device->platform ?: 'windows';
 
+        // Production upgrade note: pair polling heartbeat with WebSockets / push channel for sub-second lock sync
         return response()->json([
             'status' => 'acknowledged',
             'device_uid' => $device->device_uid,
@@ -289,11 +298,68 @@ class DeviceEnrollmentController extends Controller
                 "monitoring.platform.{$platform}.heartbeat_interval",
                 config('monitoring.heartbeat_interval', 10)
             ),
+            'offline_grace_seconds' => (int) ($device->offline_grace_seconds ?? 120),
             'admin_locked' => (bool) $device->admin_locked,
             'lock_message' => 'This device has been locked by your administrator',
             'screen_session' => $screenSessionPayload,
             'pending_commands' => $pendingCommands,
         ]);
+    }
+
+    /**
+     * Reconcile an offline HMAC challenge-response unlock performed on the device while disconnected.
+     */
+    public function offlineUnlockEvent(Request $request): JsonResponse
+    {
+        /** @var \App\Models\Device $device */
+        $device = $request->get('device');
+
+        $validated = $request->validate([
+            'unlocked_at' => ['required', 'date'],
+            'method' => ['nullable', 'string', 'max:50'],
+        ]);
+
+        $unlockedAt = Carbon::parse($validated['unlocked_at']);
+
+        // Conflict rule: if an admin locked the device AFTER the offline unlock timestamp, keep it locked
+        if ($device->admin_locked && $device->admin_locked_at && $device->admin_locked_at->greaterThan($unlockedAt)) {
+            AuditLogger::log('device.offline_unlock_relock', $device, [
+                'device_id' => $device->id,
+                'device_uid' => $device->device_uid,
+                'unlocked_at' => $unlockedAt->toIso8601String(),
+                'admin_locked_at' => $device->admin_locked_at->toIso8601String(),
+                'outcome' => 'relock_required',
+            ]);
+
+            return response()->json([
+                'status' => 'relock_required',
+                'should_relock' => true,
+                'admin_locked' => true,
+                'admin_locked_at' => $device->admin_locked_at->toIso8601String(),
+                'lock_message' => 'This device has been locked by your administrator',
+            ], Response::HTTP_OK);
+        }
+
+        $device->update([
+            'admin_locked' => false,
+            'admin_locked_at' => null,
+            'admin_locked_by' => null,
+            'locked_state' => false,
+        ]);
+
+        AuditLogger::log('device.offline_unlock', $device, [
+            'device_id' => $device->id,
+            'device_uid' => $device->device_uid,
+            'unlocked_at' => $unlockedAt->toIso8601String(),
+            'method' => $validated['method'] ?? 'hmac_challenge',
+            'outcome' => 'unlocked',
+        ]);
+
+        return response()->json([
+            'status' => 'unlocked',
+            'should_relock' => false,
+            'admin_locked' => false,
+        ], Response::HTTP_OK);
     }
 
     /**

@@ -1,5 +1,8 @@
 package com.company.deviceagent
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.util.Log
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -14,6 +17,8 @@ object Api {
     private const val TAG = "DeviceAgent"
     private val http = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
+    private val probeHttp = OkHttpClient.Builder()
+        .connectTimeout(3, TimeUnit.SECONDS).readTimeout(3, TimeUnit.SECONDS).build()
     private val JSON = "application/json; charset=utf-8".toMediaType()
 
     class Res(val code: Int, val json: JSONObject?) {
@@ -63,4 +68,36 @@ object Api {
             JSONObject().put("status", status).put("message", msg),
             true
         )
+
+    fun offlineUnlockEvent(body: JSONObject) =
+        post(base() + "/offline-unlock-event", "/offline-unlock-event", body, true)
+
+    /**
+     * Quick reachability probe used to enforce the rule that offline unlock codes
+     * cannot override an admin lock while the device can still talk to the server.
+     */
+    fun canReachServer(context: Context): Boolean {
+        if (Store.serverUrl.isBlank() || Store.deviceToken.isBlank()) return false
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        val caps = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) } ?: return false
+        val hasTransport = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+        if (!hasTransport) return false
+
+        val req = Request.Builder()
+            .url(base() + "/status")
+            .header("Accept", "application/json")
+            .header("Authorization", "Bearer ${Store.deviceToken}")
+            .get()
+            .build()
+        return try {
+            probeHttp.newCall(req).execute().use { r ->
+                r.code in 200..499
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
 }

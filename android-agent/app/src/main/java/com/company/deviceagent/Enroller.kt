@@ -25,6 +25,17 @@ object Enroller {
             Store.serverUrl = server.trim().trimEnd('/')
             Store.deviceToken = res.json.getString("device_token")
             Store.deviceUid = res.json.optString("device_uid")
+            // Never log device_secret; empty on pre-Phase-1 servers/devices (offline unlock stays disabled safely)
+            Store.deviceSecret = res.json.optString("device_secret", "")
+            val grace = res.json.optInt("offline_grace_seconds", OfflineUnlockPolicy.DEFAULT_OFFLINE_GRACE_SECONDS)
+            Store.offlineGraceSeconds = if (grace > 0) grace else OfflineUnlockPolicy.DEFAULT_OFFLINE_GRACE_SECONDS
+            Store.lastSuccessfulHeartbeatAt = System.currentTimeMillis()
+            Store.adminLocked = false
+            Store.graceLocked = false
+            Store.graceLockMessage = ""
+            Store.offlineChallenge = ""
+            Store.offlineFailedAttempts = 0
+            Store.offlineLockoutUntilMs = 0L
             Store.deviceUser = name
             Store.pendingServer = ""; Store.pendingToken = ""
             DeviceOwnerSetup.apply(ctx)

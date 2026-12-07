@@ -1,26 +1,21 @@
 package com.company.deviceagent
 
 import android.content.Context
-import android.graphics.Color
 import android.graphics.PixelFormat
-import android.graphics.Typeface
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
-import android.widget.LinearLayout
-import android.widget.TextView
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
  * Full-screen WindowManager TYPE_APPLICATION_OVERLAY lock screen controlled by AgentService.
- * Consumes all touch and key events and covers status/navigation bars without any close button.
+ * Renders LockScreenView with managed-device notice and offline HMAC challenge-response unlock.
  */
 object OverlayLockManager {
     private const val TAG = "DeviceAgent"
@@ -33,6 +28,14 @@ object OverlayLockManager {
 
     fun isShowing(): Boolean = overlayView != null
 
+    fun refresh() {
+        mainHandler.post {
+            val existing = overlayView ?: return@post
+            LockScreenView.refresh(existing)
+            applyImmersive(existing)
+        }
+    }
+
     fun show(context: Context, message: String? = null): Boolean {
         val app = context.applicationContext
         if (!canDraw(app)) {
@@ -40,26 +43,25 @@ object OverlayLockManager {
             return false
         }
 
-        val displayMsg = message?.takeIf { it.isNotBlank() }
-            ?: Store.lockMessage.ifBlank { "This device has been locked by your administrator" }
+        if (!message.isNullOrBlank() && Store.adminLocked) {
+            Store.lockMessage = message
+        }
 
         return runOnMainSync {
             try {
                 val wm = app.getSystemService(WindowManager::class.java)
                 val existing = overlayView
                 if (existing != null) {
-                    existing.findViewWithTag<TextView>("lock_msg")?.text = displayMsg
+                    LockScreenView.refresh(existing)
                     applyImmersive(existing)
-                    existing.requestFocus()
                     Log.i(TAG, "OverlayLockManager: overlay refreshed")
                     return@runOnMainSync true
                 }
 
-                val view = buildView(app, displayMsg)
+                val view = LockScreenView.build(app)
                 val params = buildLayoutParams()
                 wm.addView(view, params)
                 applyImmersive(view)
-                view.requestFocus()
                 overlayView = view
                 Log.i(TAG, "OverlayLockManager: overlay added")
                 true
@@ -104,73 +106,13 @@ object OverlayLockManager {
             PixelFormat.OPAQUE
         ).apply {
             gravity = Gravity.TOP or Gravity.START
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
         }
-    }
-
-    private fun buildView(context: Context, lockMessage: String): View {
-        val density = context.resources.displayMetrics.density
-        val pad = (32 * density).toInt()
-        val gap = (16 * density).toInt()
-
-        val root = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#0F172A"))
-            setPadding(pad, pad, pad, pad)
-            isClickable = true
-            isFocusable = true
-            isFocusableInTouchMode = true
-            setOnTouchListener { _, _ -> true }
-            setOnKeyListener { _, keyCode, event ->
-                Log.i(TAG, "OverlayLockManager: blocked keyCode=$keyCode action=${event.action}")
-                true
-            }
-        }
-
-        val orgLabel = TextView(context).apply {
-            text = "ORGANIZATION MANAGED DEVICE"
-            setTextColor(Color.parseColor("#94A3B8"))
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            letterSpacing = 0.12f
-        }
-
-        val titleView = TextView(context).apply {
-            text = "Device locked by administrator"
-            setTextColor(Color.WHITE)
-            textSize = 26f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setPadding(0, gap, 0, gap)
-        }
-
-        val messageView = TextView(context).apply {
-            tag = "lock_msg"
-            text = lockMessage
-            setTextColor(Color.parseColor("#E2E8F0"))
-            textSize = 17f
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, gap * 2)
-        }
-
-        val uidView = TextView(context).apply {
-            val uid = Store.deviceUid.ifBlank { "Managed Tablet" }
-            text = "Device ID: $uid\nContact your IT administrator to unlock this device."
-            setTextColor(Color.parseColor("#64748B"))
-            textSize = 13f
-            gravity = Gravity.CENTER
-        }
-
-        root.addView(orgLabel)
-        root.addView(titleView)
-        root.addView(messageView)
-        root.addView(uidView)
-        return root
     }
 
     @Suppress("DEPRECATION")

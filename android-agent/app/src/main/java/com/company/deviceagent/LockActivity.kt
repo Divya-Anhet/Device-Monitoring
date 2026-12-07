@@ -1,20 +1,17 @@
 package com.company.deviceagent
 
 import android.app.Activity
-import android.graphics.Color
-import android.graphics.Typeface
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
-import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
-import android.widget.LinearLayout
-import android.widget.TextView
 
 /**
  * Fallback lock screen Activity when SYSTEM_ALERT_WINDOW is unavailable ("activity_only"),
  * and LockTask host when the app is Device Owner ("device_owner").
+ * Renders LockScreenView with the 6-digit challenge and 8-digit offline unlock input.
  */
 class LockActivity : Activity() {
     companion object {
@@ -23,10 +20,12 @@ class LockActivity : Activity() {
         var instance: LockActivity? = null
     }
 
+    private var lockView: View? = null
+
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (!Store.adminLocked) {
+        if (!Store.effectiveLocked) {
             finish()
             return
         }
@@ -41,52 +40,43 @@ class LockActivity : Activity() {
             )
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        window.setSoftInputMode(
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
+        )
 
-        val density = resources.displayMetrics.density
-        val pad = (32 * density).toInt()
-        val gap = (16 * density).toInt()
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#0F172A"))
-            setPadding(pad, pad, pad, pad)
-        }
-        root.addView(TextView(this).apply {
-            text = "ORGANIZATION MANAGED DEVICE"
-            setTextColor(Color.parseColor("#94A3B8"))
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-        })
-        root.addView(TextView(this).apply {
-            text = "Device locked by administrator"
-            setTextColor(Color.WHITE)
-            textSize = 24f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setPadding(0, gap, 0, gap)
-        })
-        root.addView(TextView(this).apply {
-            text = Store.lockMessage.ifBlank { "This device has been locked by your administrator" }
-            setTextColor(Color.parseColor("#E2E8F0"))
-            textSize = 17f
-            gravity = Gravity.CENTER
-        })
-        setContentView(root)
+        val view = LockScreenView.build(this)
+        lockView = view
+        setContentView(view)
         hideSystemBars()
         Log.i(TAG, "LockActivity displayed (isOwner=${DeviceOwnerSetup.isOwner(this)})")
     }
 
-    override fun onResume() {
-        super.onResume()
-        if (!Store.adminLocked) {
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        if (!Store.effectiveLocked) {
             release()
             return
         }
+        refreshUi()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!Store.effectiveLocked) {
+            release()
+            return
+        }
+        refreshUi()
         hideSystemBars()
         if (DeviceOwnerSetup.isOwner(this) && DeviceOwnerSetup.dpm(this).isLockTaskPermitted(packageName)) {
             runCatching { startLockTask() }
+        }
+    }
+
+    fun refreshUi() {
+        runOnUiThread {
+            lockView?.let { LockScreenView.refresh(it) }
         }
     }
 

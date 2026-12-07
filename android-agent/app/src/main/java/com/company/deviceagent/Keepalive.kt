@@ -84,8 +84,16 @@ object Keepalive {
 
 class KeepaliveReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        Log.i("DeviceAgent", "KeepaliveReceiver fired enrolled=${Store.enrolled} locked=${Store.adminLocked}")
+        Log.i("DeviceAgent", "KeepaliveReceiver fired enrolled=${Store.enrolled} locked=${Store.effectiveLocked}")
         if (Store.enrolled) {
+            if (OfflineUnlockPolicy.isGraceExpired(
+                    Store.lastSuccessfulHeartbeatAt,
+                    System.currentTimeMillis(),
+                    Store.offlineGraceSeconds
+                )
+            ) {
+                LockController.applyGraceLock(context)
+            }
             Keepalive.startServiceSafe(context, "alarm")
             Keepalive.scheduleAlarm(context, 60_000L)
         }
@@ -94,8 +102,16 @@ class KeepaliveReceiver : BroadcastReceiver() {
 
 class KeepaliveWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
-        Log.i("DeviceAgent", "KeepaliveWorker running enrolled=${Store.enrolled} locked=${Store.adminLocked}")
+        Log.i("DeviceAgent", "KeepaliveWorker running enrolled=${Store.enrolled} locked=${Store.effectiveLocked}")
         if (Store.enrolled) {
+            if (OfflineUnlockPolicy.isGraceExpired(
+                    Store.lastSuccessfulHeartbeatAt,
+                    System.currentTimeMillis(),
+                    Store.offlineGraceSeconds
+                )
+            ) {
+                LockController.applyGraceLock(applicationContext)
+            }
             Keepalive.startServiceSafe(applicationContext, "workmanager")
             Keepalive.scheduleAlarm(applicationContext, 60_000L)
         }

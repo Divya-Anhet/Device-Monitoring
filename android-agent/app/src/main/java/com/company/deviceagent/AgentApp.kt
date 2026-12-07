@@ -7,5 +7,6 @@ class AgentApp : Application() {
         super.onCreate()
         Store.init(this)
         ActivityQueue.init(this)
+        OfflineUnlockQueue.init(this)
     }
 }

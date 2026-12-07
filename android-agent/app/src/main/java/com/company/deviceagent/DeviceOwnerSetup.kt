@@ -42,7 +42,14 @@ object DeviceOwnerSetup {
         }
     }
 
-    /** Level-3 policies. Every call is best-effort: validate per OEM / Android version in the PoC. */
+    /**
+     * Level-3 policies. Every call is best-effort: validate per OEM / Android version in the PoC.
+     *
+     * Production upgrade note: Integrate full Android Enterprise DPC management (zero-touch / Managed
+     * Google Play EMM, FRP policies, and hardware-backed keyguard tokens) so real remote unlock and
+     * lock enforcement work at the OS level across all OEM ROMs.
+     * TODO: Validate real remote OS keyguard unlock flow under full Android Enterprise Device Owner.
+     */
     fun apply(c: Context) {
         if (!isOwner(c)) return
         val d = dpm(c); val a = admin(c); val pkg = c.packageName

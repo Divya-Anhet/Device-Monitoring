@@ -140,11 +140,18 @@ class MainActivity : Activity() {
         if (Store.enrolled) {
             Keepalive.startServiceSafe(this, "main_activity")
             Keepalive.ensure(this)
+            val offlineUnlockStatus = if (OfflineUnlockManager.hasSecret()) {
+                "Enabled (grace ${Store.offlineGraceSeconds}s)"
+            } else {
+                "Disabled (re-enroll required)"
+            }
             box.addView(
                 Ui.text(
                     this,
                     "Enrolled: ${Store.deviceUid}\nServer: ${Store.serverUrl}\n" +
-                        "Device Owner: ${DeviceOwnerSetup.isOwner(this)} | Locked: ${Store.adminLocked}"
+                        "Device Owner: ${DeviceOwnerSetup.isOwner(this)} | Locked: ${Store.effectiveLocked} " +
+                        "(admin=${Store.adminLocked}, grace=${Store.graceLocked})\n" +
+                        "Offline Unlock: $offlineUnlockStatus"
                 )
             )
             renderChecklist()

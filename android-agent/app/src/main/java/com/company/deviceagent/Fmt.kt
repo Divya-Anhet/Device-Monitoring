@@ -3,11 +3,15 @@ package com.company.deviceagent
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 object Fmt {
     /** "8.0 GB" - same string format the Windows agent sends, so dashboard works unchanged. */
     fun gb(bytes: Long): String = String.format(Locale.US, "%.1f GB", bytes / 1024.0 / 1024.0 / 1024.0)
     fun iso(ms: Long): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).format(Date(ms))
+    fun utcIso(ms: Long): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+        timeZone = TimeZone.getTimeZone("UTC")
+    }.format(Date(ms))
     fun date(ms: Long): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(ms))
 }
 

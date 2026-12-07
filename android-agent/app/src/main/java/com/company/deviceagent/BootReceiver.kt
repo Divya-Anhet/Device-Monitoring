@@ -7,9 +7,12 @@ import android.util.Log
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
-        Log.i("DeviceAgent", "BootReceiver action=${i.action} enrolled=${Store.enrolled} locked=${Store.adminLocked}")
+        Log.i(
+            "DeviceAgent",
+            "BootReceiver action=${i.action} enrolled=${Store.enrolled} locked=${Store.effectiveLocked}"
+        )
         if (Store.enrolled) {
-            if (Store.adminLocked) {
+            if (Store.effectiveLocked) {
                 LockController.enforceIfLocked(c)
             }
             Keepalive.startServiceSafe(c, "boot:${i.action}")

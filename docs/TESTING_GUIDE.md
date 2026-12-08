@@ -71,11 +71,13 @@ Runs:
 - `test_single_instance.js`
 
 ### C. Android Agent (`android-agent/`)
-Verify Kotlin compilation and APK packaging (no device needed):
+Verify Kotlin compilation, unit tests (`BuildConfig.SERVER_URL`, URL normalization, HMAC, lockout, grace), and APK packaging:
 ```powershell
 cd android-agent
-.\gradlew.bat :app:compileDebugKotlin
-.\gradlew.bat assembleDebug
+# Debug defaults to http://10.0.2.2:8000 (emulator); release defaults to https://15.252.184.240
+.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug
+# Override build-time debug URL for adb reverse (127.0.0.1) or Wi-Fi LAN:
+# .\gradlew.bat :app:assembleDebug -PSERVER_URL_DEBUG=http://127.0.0.1:8000
 ```
 Output APK: `android-agent/app/build/outputs/apk/debug/app-debug.apk`.
 
@@ -98,11 +100,13 @@ Output APK: `android-agent/app/build/outputs/apk/debug/app-debug.apk`.
 ### Setup & Enrollment
 1. In Admin Portal: **Devices > Enroll Device** -> select employee, platform **Windows**, submit, and copy `ENROLL-XXXX-XXXX-XXXX`.
 2. Start the agent in `agent-node\`:
-   ```cmd
-   npm start
+   ```powershell
+   # Production fallback is https://15.252.184.240 (or baked build_config.json).
+   # Set SERVER_URL override for local dev testing:
+   $env:SERVER_URL="http://127.0.0.1:8000"; npm start
    ```
    *(Or use `npm run mock` to simulate telemetry without Win32 APIs.)*
-3. In the auto-opened browser setup UI (`http://127.0.0.1:7878/setup`), enter server URL + enrollment token, accept the transparency notice, and enroll.
+3. In the auto-opened browser setup UI (`http://127.0.0.1:7878/setup`), confirm the read-only **Monitoring Server URL**, enter only your `ENROLL-XXXX-XXXX-XXXX` token, accept the transparency notice, and enroll.
 4. **Verify**: Device becomes **Enrolled** and **Online** within `10s`; hardware metrics (battery, RAM, storage, OS) populate.
 
 ### Activity & Applications
@@ -125,8 +129,9 @@ Output APK: `android-agent/app/build/outputs/apk/debug/app-debug.apk`.
 4. Test **Admin Stop** / **Employee Stop** / **Admin Lock Interrupt**: Trigger each and verify session closes and `storage/app/private/screen-frames/{id}.jpg` is deleted.
 
 ### Windows Packaging & Installer Check
-- Portable ZIP: run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\agent-node\make-package.ps1` -> verify output in `dist/device-agent-<timestamp>.zip` excludes `config.json`, `node_modules/`, runtime state JSONs, and logs.
-- Installer (`Setup.exe`): run `.\agent-node\installer\build-installer.ps1` (requires Inno Setup 6) -> test silent or interactive install to `%LOCALAPPDATA%\DeviceAgent` and scheduled task `DeviceMonitoringAgent`.
+- Portable ZIP: run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\agent-node\make-package.ps1` (defaults to `https://15.252.184.240`; pass `-ServerUrl "http://127.0.0.1:8000"` for local dev) -> verify output in `dist/device-agent-<timestamp>.zip` bakes `build_config.json` and excludes `config.json`, `device_secret.dpapi`, `node_modules/`, runtime state JSONs, and logs.
+- Installer (`Setup.exe`): run `.\agent-node\installer\build-installer.ps1` (defaults to `https://15.252.184.240`; requires Inno Setup 6) -> test silent or interactive install to `%LOCALAPPDATA%\DeviceAgent` with fixed `build_config.json` and autostart (`HKCU\...\Run` + optional `DeviceMonitoringAgent` task).
+- **TLS validation:** Neither Windows nor Android disables certificate validation. If `https://15.252.184.240` uses a self-signed certificate without SAN IP / trusted CA, configure a domain + trusted CA cert, an IP-capable CA / internal root cert, or certificate/SPKI pinning.
 
 ---
 
@@ -152,7 +157,7 @@ Open **Device Agent** on the tablet and ensure all 5 checklist items are `[OK]`.
 ### Test Steps & Expected Results
 1. **QR Toggle & Provisioning**:
    - Keep `ANDROID_SHOW_PROVISIONING_QR=false` -> provision an Android device -> confirm token banner shows `ENROLL-*` **without** QR SVG.
-   - Enroll manually in the app -> confirm status switches to **Enrolled** and **Online**.
+   - Enroll manually in the app (Server URL is pre-configured from `BuildConfig.SERVER_URL`; enter only `ENROLL-*` — or tap **Dev: override server URL** in debug builds when testing over LAN without rebuilding) -> confirm status switches to **Enrolled** and **Online**.
 2. **Foreground Heartbeat & Logs**:
    ```powershell
    & $adb shell dumpsys activity services com.company.deviceagent | Select-String "isForeground"

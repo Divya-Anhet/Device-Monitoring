@@ -18,8 +18,8 @@ OPTION A: WINDOWS INSTALLER (DeviceAgent-Setup-<version>.exe)
          user; exit code and any permission output are logged to agent.log)
    - Starts wscript.exe run-agent.vbs immediately after installation
      (runasoriginaluser). When not yet enrolled, the agent automatically opens
-     http://127.0.0.1:7878/setup in your browser. Enter the Server URL and
-     the ENROLL token provided by your IT administrator.
+     http://127.0.0.1:7878/setup in your browser. The Server URL is pre-configured
+     (read-only); enter only the ENROLL token provided by your IT administrator.
 
 2. SILENT INSTALL (IT Deployment / Scripting)
    - Run: DeviceAgent-Setup-<version>.exe /VERYSILENT /SUPPRESSMSGBOXES

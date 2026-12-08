@@ -3,6 +3,21 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+fun escapeBuildConfigString(value: String): String =
+    value.trim().trimEnd('/').replace("\\", "\\\\").replace("\"", "\\\"")
+
+val debugServerUrl: String = (project.findProperty("SERVER_URL_DEBUG") as String?)
+    ?.takeIf { it.isNotBlank() }
+    ?: System.getenv("ANDROID_SERVER_URL_DEBUG")?.takeIf { it.isNotBlank() }
+    ?: System.getenv("SERVER_URL")?.takeIf { it.isNotBlank() }
+    ?: "http://10.0.2.2:8000"
+
+val releaseServerUrl: String = (project.findProperty("SERVER_URL_RELEASE") as String?)
+    ?.takeIf { it.isNotBlank() }
+    ?: System.getenv("ANDROID_SERVER_URL_RELEASE")?.takeIf { it.isNotBlank() }
+    ?: System.getenv("SERVER_URL")?.takeIf { it.isNotBlank() }
+    ?: "https://15.252.184.240"
+
 android {
     namespace = "com.company.deviceagent"
     compileSdk = 34
@@ -14,10 +29,17 @@ android {
         versionCode = 1
         versionName = "1.0.0"
     }
+    buildFeatures {
+        buildConfig = true
+    }
     buildTypes {
-        debug { manifestPlaceholders["cleartext"] = "true" }   // local http dev server only
+        debug {
+            manifestPlaceholders["cleartext"] = "true"   // local http dev server only
+            buildConfigField("String", "SERVER_URL", "\"${escapeBuildConfigString(debugServerUrl)}\"")
+        }
         release {
             manifestPlaceholders["cleartext"] = "false"        // HTTPS mandatory in production
+            buildConfigField("String", "SERVER_URL", "\"${escapeBuildConfigString(releaseServerUrl)}\"")
             isMinifyEnabled = false
         }
     }

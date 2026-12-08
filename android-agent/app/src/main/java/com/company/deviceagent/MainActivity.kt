@@ -158,12 +158,40 @@ class MainActivity : Activity() {
             box.addView(Ui.text(this, Consent.TEXT, 13f))
             return
         }
-        // Manual enrollment (Level 1 / sideload / testing). QR path uses PolicyComplianceActivity.
-        val server = Ui.input(this, "Server URL (https://...)", Store.pendingServer)
+        // Manual enrollment (Level 1 / sideload / testing). Server URL is fixed at build time via BuildConfig.SERVER_URL.
         val token = Ui.input(this, "ENROLL-XXXX-XXXX-XXXX", Store.pendingToken)
         val consent = CheckBox(this).apply { text = "I have read the notice below" }
         val err = Ui.text(this, "", 14f)
-        box.addView(server)
+
+        box.addView(
+            Ui.text(this, "Server: ${BuildConfig.SERVER_URL}", 13f).apply {
+                setTextColor(Color.parseColor("#475569"))
+            }
+        )
+
+        // Developer override input exists ONLY in debug builds for local LAN testing without rebuilding
+        var devOverrideInput: android.widget.EditText? = null
+        if (BuildConfig.DEBUG) {
+            val overrideBox = Ui.input(
+                this,
+                "Debug Server URL override (optional)",
+                Store.pendingServer.ifBlank { BuildConfig.SERVER_URL }
+            ).apply {
+                visibility = android.view.View.GONE
+            }
+            devOverrideInput = overrideBox
+            val toggleBtn = Ui.text(this, "Dev: override server URL", 12f).apply {
+                setTextColor(Color.parseColor("#2563EB"))
+                setOnClickListener {
+                    overrideBox.visibility =
+                        if (overrideBox.visibility == android.view.View.GONE) android.view.View.VISIBLE
+                        else android.view.View.GONE
+                }
+            }
+            box.addView(toggleBtn)
+            box.addView(overrideBox)
+        }
+
         box.addView(token)
         box.addView(Ui.text(this, Consent.TEXT, 13f))
         box.addView(consent)
@@ -172,9 +200,16 @@ class MainActivity : Activity() {
                 err.text = "Please accept the notice."
                 return@button
             }
+            val selectedServer = if (BuildConfig.DEBUG) {
+                devOverrideInput?.takeIf { it.visibility == android.view.View.VISIBLE }
+                    ?.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: BuildConfig.SERVER_URL
+            } else {
+                BuildConfig.SERVER_URL
+            }
             err.text = "Enrolling..."
             Thread {
-                val e = Enroller.enroll(this, server.text.toString(), token.text.toString())
+                val e = Enroller.enroll(this, token.text.toString(), selectedServer)
                 runOnUiThread { if (e == null) render() else err.text = e }
             }.start()
         })

@@ -1,4 +1,22 @@
+param(
+    [string]$ServerUrl = ''
+)
+
 $ErrorActionPreference = 'Stop'
+
+if ([string]::IsNullOrWhiteSpace($ServerUrl)) {
+    if (-not [string]::IsNullOrWhiteSpace($env:DEVICE_MONITORING_SERVER_URL)) {
+        $ServerUrl = $env:DEVICE_MONITORING_SERVER_URL
+    } elseif (-not [string]::IsNullOrWhiteSpace($env:SERVER_URL)) {
+        $ServerUrl = $env:SERVER_URL
+    } else {
+        $ServerUrl = 'https://15.252.184.240'
+    }
+}
+$ServerUrl = $ServerUrl.Trim().TrimEnd('/')
+if ($ServerUrl -notmatch '^https?://.+') {
+    throw "Invalid ServerUrl '$ServerUrl'. Must start with http:// or https://"
+}
 
 $agentDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoRoot = Split-Path -Parent $agentDir
@@ -14,7 +32,10 @@ $zipPath = Join-Path $distDir $zipName
 
 $excludedExactFiles = @(
     'config.json',
+    'build_config.json',
+    'device_secret.dpapi',
     'offline_queue.json',
+    'offline_unlock_queue.json',
     'rejected_activities.json',
     'lock_state.json',
     'executed_commands.json',
@@ -96,14 +117,16 @@ try {
         }
     }
 
+    # Write build-time server URL config (fixed default for /setup and console enrollment)
+    $stagedBuildConfig = Join-Path $stageDir 'build_config.json'
+    $buildConfigContent = (@{ server_url = $ServerUrl } | ConvertTo-Json -Compress)
+    [System.IO.File]::WriteAllText($stagedBuildConfig, $buildConfigContent + [Environment]::NewLine, (New-Object System.Text.UTF8Encoding($false)))
+    $includedFiles.Add('build_config.json')
+
     # Include clean config.sample.json if not already present
     $stagedSampleConfig = Join-Path $stageDir 'config.sample.json'
     if (-not (Test-Path -LiteralPath $stagedSampleConfig)) {
-        $sampleContent = @'
-{
-  "server_url": "http://YOUR_ADMIN_SERVER_IP:8000"
-}
-'@
+        $sampleContent = (@{ server_url = $ServerUrl } | ConvertTo-Json)
         [System.IO.File]::WriteAllText($stagedSampleConfig, $sampleContent + [Environment]::NewLine, (New-Object System.Text.UTF8Encoding($false)))
         $includedFiles.Add('config.sample.json')
     }
@@ -141,6 +164,7 @@ try {
     Write-Output "Windows Agent Package Built Successfully"
     Write-Output "========================================================"
     Write-Output "ZIP Path   : $($zipInfo.FullName)"
+    Write-Output "Server URL : $ServerUrl"
     Write-Output "File Count : $($includedFiles.Count)"
     Write-Output "ZIP Size   : $($zipInfo.Length) bytes ($sizeKb KB)"
     Write-Output ""

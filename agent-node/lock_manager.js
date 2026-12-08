@@ -67,6 +67,7 @@ class LockManager {
 
     this.adminLocked = false;
     this.graceLocked = false;
+    this.serverReachable = options.serverReachable !== undefined ? Boolean(options.serverReachable) : true;
     this.lockMessage = DEFAULT_LOCK_MESSAGE;
     this.graceLockMessage = '';
     this.offlineChallenge = '';
@@ -74,6 +75,8 @@ class LockManager {
     this.offlineLockoutUntilMs = 0;
     this.lastSuccessfulHeartbeatAt = 0;
     this.lastStatusMessage = '';
+    this.reachabilityProbeInFlight = false;
+    this.lastProbeAt = 0;
 
     this.overlayPid = null;
     this.mockOverlayRunning = false;
@@ -264,11 +267,21 @@ class LockManager {
     );
 
     const hasSecret = this.hasSecret();
+    const showOfflineUnlock = OfflineUnlockCrypto.shouldShowOfflineUnlockCard({
+      adminLocked: this.adminLocked,
+      graceLocked: this.graceLocked,
+      serverReachable: this.serverReachable,
+    });
     const challenge = hasSecret && this.effectiveLocked ? this.getOrCreateChallenge() : '';
     return {
       locked: this.effectiveLocked,
       admin_locked: this.adminLocked,
       grace_locked: this.graceLocked,
+      server_reachable: this.serverReachable,
+      show_offline_unlock: showOfflineUnlock,
+      online_notice: showOfflineUnlock
+        ? ''
+        : 'Device is online. Ask your administrator to unlock from the dashboard.',
       lock_title: this.adminLocked ? 'Device Locked by Administrator' : 'Offline Grace Lock Active',
       lock_message: this.getActiveMessage(),
       has_secret: hasSecret,
@@ -280,6 +293,16 @@ class LockManager {
       lockout_remaining_seconds: lockoutRemainingSeconds,
       status_message: this.lastStatusMessage,
     };
+  }
+
+  setServerReachable(isReachable) {
+    const next = Boolean(isReachable);
+    if (this.serverReachable !== next) {
+      this.serverReachable = next;
+      if (!next && this.lastStatusMessage.startsWith('Device is online')) {
+        this.lastStatusMessage = '';
+      }
+    }
   }
 
   ensureIpcServer() {
@@ -484,6 +507,11 @@ class LockManager {
         this.startOverlay(this.getActiveMessage());
       }
       this.emitLockTransition(this.adminLocked);
+      if (this.adminLocked && !this.graceLocked && !this.isMockMode) {
+        Promise.resolve(this.checkReachableFn())
+          .then((reachable) => this.setServerReachable(reachable))
+          .catch(() => {});
+      }
     }
   }
 
@@ -607,6 +635,7 @@ class LockManager {
 
     // Do not allow an offline code to override an admin lock when server is reachable
     if (this.adminLocked && (await this.checkReachableFn())) {
+      this.setServerReachable(true);
       this.lastStatusMessage = 'Device is online — ask your administrator to unlock from the dashboard.';
       logger.info('Rejected offline unlock attempt because server is reachable');
       return { ok: false, reason: 'online_admin_lock', message: this.lastStatusMessage };
@@ -673,6 +702,29 @@ class LockManager {
         if (this.effectiveLocked && !this.shuttingDownFlag && !this.isOverlayRunning()) {
           logger.warn('Watchdog detected lock overlay closed unexpectedly. Restarting...');
           this.startOverlay(this.getActiveMessage());
+        }
+
+        const now = this.nowFn();
+        if (
+          this.adminLocked &&
+          !this.graceLocked &&
+          !this.isMockMode &&
+          !this.shuttingDownFlag &&
+          !this.reachabilityProbeInFlight &&
+          now - this.lastProbeAt >= 3000
+        ) {
+          this.reachabilityProbeInFlight = true;
+          this.lastProbeAt = now;
+          Promise.resolve(this.checkReachableFn())
+            .then((reachable) => {
+              this.setServerReachable(reachable);
+            })
+            .catch(() => {
+              this.setServerReachable(false);
+            })
+            .finally(() => {
+              this.reachabilityProbeInFlight = false;
+            });
         }
       } catch (err) {
         logger.error('Lock watchdog error', err.message);

@@ -94,4 +94,36 @@ class OfflineUnlockUnitTest {
         assertFalse(url.endsWith("/"))
         assertEquals("https://15.252.184.240", Enroller.normalizeServerUrl(" https://15.252.184.240/// "))
     }
+
+    @Test
+    fun offlineCardHiddenWhenOnlineAndShownWhenOfflineOrGraceLocked() {
+        assertFalse(
+            OfflineUnlockPolicy.shouldShowOfflineUnlockCard(
+                adminLocked = true,
+                graceLocked = false,
+                serverReachable = true
+            )
+        )
+        assertTrue(
+            OfflineUnlockPolicy.shouldShowOfflineUnlockCard(
+                adminLocked = true,
+                graceLocked = false,
+                serverReachable = false
+            )
+        )
+        assertTrue(
+            OfflineUnlockPolicy.shouldShowOfflineUnlockCard(
+                adminLocked = false,
+                graceLocked = true,
+                serverReachable = true
+            )
+        )
+        assertFalse(
+            OfflineUnlockPolicy.shouldShowOfflineUnlockCard(
+                adminLocked = false,
+                graceLocked = false,
+                serverReachable = false
+            )
+        )
+    }
 }

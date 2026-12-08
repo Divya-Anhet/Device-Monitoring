@@ -126,16 +126,29 @@ async function runTests() {
     assert.strictEqual(lmRestarted.adminLocked, true);
     assert.strictEqual(lmRestarted.getOrCreateChallenge(), ch1, 'Challenge must persist across restarts');
 
-    // 5. Reject offline code when server IS reachable
+    // 5. Offline unlock UI hidden when online and shown when offline or grace-locked;
+    //    online admin lock rejects offline unlock codes.
     reachable = true;
+    lmRestarted.setServerReachable(true);
+    assert.strictEqual(
+      lmRestarted.getOverlayUiState().show_offline_unlock,
+      false,
+      'Offline unlock card must stay hidden while online'
+    );
     const validCodeOnline = OfflineUnlockCrypto.generateCode(ch1, testSecret);
     const onlineReject = await lmRestarted.submitOfflineCode(validCodeOnline);
     assert.strictEqual(onlineReject.ok, false);
     assert.strictEqual(onlineReject.reason, 'online_admin_lock');
     assert.strictEqual(lmRestarted.adminLocked, true);
 
-    // 6. Go offline -> 5 wrong attempts triggers persistent 60s lockout
+    // 6. Go offline -> offline unlock card becomes visible; 5 wrong attempts triggers persistent 60s lockout
     reachable = false;
+    lmRestarted.setServerReachable(false);
+    assert.strictEqual(
+      lmRestarted.getOverlayUiState().show_offline_unlock,
+      true,
+      'Offline unlock card must be shown once device goes offline'
+    );
     for (let i = 1; i <= 4; i++) {
       nowMs += 1000;
       const r = await lmRestarted.submitOfflineCode('00000000');
@@ -209,6 +222,11 @@ async function runTests() {
     assert.strictEqual(await lmAfterLockoutRestart.evaluateGraceTimeout(nowMs + 120000), true);
     assert.strictEqual(lmAfterLockoutRestart.graceLocked, true);
     assert.strictEqual(lmAfterLockoutRestart.adminLocked, false, 'Grace lock must never set adminLocked');
+    assert.strictEqual(
+      lmAfterLockoutRestart.getOverlayUiState().show_offline_unlock,
+      true,
+      'Offline unlock card must be shown during grace lock'
+    );
 
     // Heartbeat success clears grace lock only
     await lmAfterLockoutRestart.clearGraceLock();

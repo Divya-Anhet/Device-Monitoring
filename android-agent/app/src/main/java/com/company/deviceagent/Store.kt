@@ -48,6 +48,11 @@ object Store {
         get() = sp.getBoolean("grace_locked", false)
         set(v) { sp.edit().putBoolean("grace_locked", v).commit() }
 
+    /** Tracks whether the last server heartbeat / reachability check succeeded (controls offline card visibility). */
+    var serverReachable: Boolean
+        get() = sp.getBoolean("server_reachable", true)
+        set(v) { sp.edit().putBoolean("server_reachable", v).commit() }
+
     val effectiveLocked: Boolean get() = adminLocked || graceLocked
 
     /**
@@ -101,6 +106,7 @@ object Store {
         deviceSecret = ""
         adminLocked = false
         graceLocked = false
+        serverReachable = true
         graceLockMessage = ""
         offlineChallenge = ""
         offlineFailedAttempts = 0

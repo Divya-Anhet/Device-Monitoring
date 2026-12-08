@@ -23,6 +23,26 @@ object OfflineUnlockManager {
 
     fun hasSecret(): Boolean = Store.deviceSecret.isNotBlank()
 
+    fun isOfflineOrGraceLocked(context: Context): Boolean {
+        if (Store.graceLocked) return true
+        val app = context.applicationContext
+        if (!Api.hasNetworkTransport(app)) {
+            if (Store.serverReachable) {
+                Store.serverReachable = false
+            }
+            return OfflineUnlockPolicy.shouldShowOfflineUnlockCard(
+                adminLocked = Store.adminLocked,
+                graceLocked = Store.graceLocked,
+                serverReachable = false
+            )
+        }
+        return OfflineUnlockPolicy.shouldShowOfflineUnlockCard(
+            adminLocked = Store.adminLocked,
+            graceLocked = Store.graceLocked,
+            serverReachable = Store.serverReachable
+        )
+    }
+
     fun isChallengeValidFormat(value: String): Boolean =
         value.length == 6 && value.all { it.isDigit() }
 
@@ -79,6 +99,8 @@ object OfflineUnlockManager {
         // Offline unlock is allowed only while truly offline or grace-locked;
         // if an admin lock is active and the server is reachable, let the server decide.
         if (Store.adminLocked && Api.canReachServer(app)) {
+            Store.serverReachable = true
+            LockController.refreshUi()
             Log.i(TAG, "OfflineUnlockManager: rejected offline code because server is reachable")
             return UnlockOutcome.OnlineAdminLock(
                 "Device is online — ask your administrator to unlock from the dashboard."

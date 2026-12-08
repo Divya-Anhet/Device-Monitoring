@@ -169,7 +169,7 @@ object LockController {
         mainHandler.post { LockActivity.instance?.release() }
     }
 
-    private fun refreshUi() {
+    fun refreshUi() {
         OverlayLockManager.refresh()
         LockActivity.instance?.refreshUi()
     }

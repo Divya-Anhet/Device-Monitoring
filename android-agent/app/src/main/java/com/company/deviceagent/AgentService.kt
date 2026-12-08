@@ -138,9 +138,19 @@ class AgentService : Service() {
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
-            if (Store.enrolled && (!OfflineUnlockQueue.isEmpty() || Store.graceLocked)) {
-                Log.i(TAG, "Network restored with pending offline unlock / grace lock -> waking sync loop")
+            if (Store.enrolled && (!OfflineUnlockQueue.isEmpty() || Store.graceLocked || (Store.adminLocked && !Store.serverReachable))) {
+                Log.i(TAG, "Network restored while locked / queued -> waking sync loop")
                 wakeupChannel.trySend(Unit)
+            }
+        }
+
+        override fun onLost(network: Network) {
+            if (Store.enrolled && !Api.hasNetworkTransport(this@AgentService)) {
+                Store.serverReachable = false
+                if (Store.effectiveLocked) {
+                    Log.i(TAG, "Network lost while locked -> refreshing lock screen offline UI")
+                    LockController.refreshUi()
+                }
             }
         }
     }
@@ -192,6 +202,7 @@ class AgentService : Service() {
                 if (r.ok && r.json != null) {
                     val json = r.json
                     Store.lastSuccessfulHeartbeatAt = System.currentTimeMillis()
+                    Store.serverReachable = true
                     // Heartbeat success clears ONLY the local offline-grace lock, never adminLocked.
                     LockController.clearGraceLock(this)
 
@@ -203,9 +214,12 @@ class AgentService : Service() {
                         interval = maxOf(30, json.optInt("heartbeat_interval", 30))
                         updateOfflineGraceFromHeartbeat(json)
                     }
+                    LockController.refreshUi()
                 } else {
                     Log.e(TAG, "heartbeat non-OK status=${r.code} msg=${r.message}")
                     if (r.code != 401) {
+                        Store.serverReachable = false
+                        LockController.refreshUi()
                         evaluateOfflineGraceLock()
                     }
                 }
@@ -218,6 +232,8 @@ class AgentService : Service() {
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "heartbeat cycle failed: ${e.message}", e)
+                Store.serverReachable = false
+                LockController.refreshUi()
                 evaluateOfflineGraceLock()
             }
             withTimeoutOrNull(interval * 1000L) {

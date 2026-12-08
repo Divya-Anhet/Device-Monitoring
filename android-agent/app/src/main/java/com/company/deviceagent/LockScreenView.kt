@@ -73,7 +73,17 @@ object LockScreenView {
             setPadding(0, 0, 0, gap * 2)
         }
 
+        val onlineNoticeView = TextView(context).apply {
+            tag = "online_notice"
+            text = "Device is online.\nAsk your administrator to unlock from the dashboard."
+            setTextColor(Color.parseColor("#94A3B8"))
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, gap)
+        }
+
         val card = LinearLayout(context).apply {
+            tag = "offline_unlock_card"
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding((20 * density).toInt(), (20 * density).toInt(), (20 * density).toInt(), (20 * density).toInt())
@@ -193,6 +203,7 @@ object LockScreenView {
         container.addView(orgLabel)
         container.addView(titleView)
         container.addView(messageView)
+        container.addView(onlineNoticeView)
         container.addView(card, cardParams)
         container.addView(uidView)
         rootScroll.addView(container)
@@ -242,6 +253,15 @@ object LockScreenView {
             override fun onViewAttachedToWindow(v: View) {
                 refresh(rootScroll)
                 updateLockoutUi()
+                if (Store.adminLocked && !Store.graceLocked) {
+                    Thread {
+                        val reachable = Api.canReachServer(context.applicationContext)
+                        if (Store.serverReachable != reachable) {
+                            Store.serverReachable = reachable
+                            mainHandler.post { refresh(rootScroll) }
+                        }
+                    }.start()
+                }
             }
 
             override fun onViewDetachedFromWindow(v: View) {
@@ -303,6 +323,8 @@ object LockScreenView {
     fun refresh(root: View) {
         val titleView = root.findViewWithTag<TextView>("lock_title") ?: return
         val messageView = root.findViewWithTag<TextView>("lock_msg")
+        val onlineNoticeView = root.findViewWithTag<TextView>("online_notice")
+        val offlineCard = root.findViewWithTag<LinearLayout>("offline_unlock_card")
         val reenrollNotice = root.findViewWithTag<TextView>("reenroll_notice")
         val challengeCaption = root.findViewWithTag<TextView>("challenge_caption")
         val challengeView = root.findViewWithTag<TextView>("challenge_value")
@@ -327,6 +349,16 @@ object LockScreenView {
 
         val uid = Store.deviceUid.ifBlank { "Managed Device" }
         uidView?.text = "Device ID: $uid • Managed by your organization"
+
+        val showOfflineCard = OfflineUnlockManager.isOfflineOrGraceLocked(root.context)
+        if (!showOfflineCard) {
+            offlineCard?.visibility = View.GONE
+            onlineNoticeView?.visibility = View.VISIBLE
+            return
+        }
+
+        offlineCard?.visibility = View.VISIBLE
+        onlineNoticeView?.visibility = View.GONE
 
         val hasSecret = OfflineUnlockManager.hasSecret()
         if (!hasSecret) {

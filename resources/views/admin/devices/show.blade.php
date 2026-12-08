@@ -800,7 +800,7 @@
                     x-transition:leave="ease-in duration-200"
                     x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
                     x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
-                    class="inline-block transform overflow-hidden rounded-2xl bg-white text-left align-bottom shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-md sm:align-middle"
+                    class="relative z-10 inline-block transform overflow-hidden rounded-2xl bg-white text-left align-bottom shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-md sm:align-middle"
                 >
                     <div class="border-b border-slate-100 px-6 py-4 flex items-center justify-between">
                         <h3 class="text-base font-bold text-slate-900" id="restart-modal-title">Confirm Device Restart</h3>
@@ -960,7 +960,7 @@
                     x-transition:leave="ease-in duration-200"
                     x-transition:leave-start="opacity-100"
                     x-transition:leave-end="opacity-0"
-                    class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"
+                    class="fixed inset-0 z-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"
                     @click="offlineUnlockModal = false"
                 ></div>
 
@@ -974,7 +974,7 @@
                     x-transition:leave="ease-in duration-200"
                     x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
                     x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
-                    class="inline-block transform overflow-hidden rounded-2xl bg-white text-left align-bottom shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-md sm:align-middle"
+                    class="relative z-10 inline-block transform overflow-hidden rounded-2xl bg-white text-left align-bottom shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-md sm:align-middle"
                 >
                     <div class="border-b border-slate-100 px-6 py-4 flex items-center justify-between">
                         <h3 class="text-base font-bold text-slate-900" id="offline-unlock-modal-title">Generate Offline Unlock Code</h3>

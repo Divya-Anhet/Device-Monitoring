@@ -85,4 +85,13 @@ class OfflineUnlockUnitTest {
         assertTrue(OfflineUnlockPolicy.isGraceExpired(lastOk, lastOk + 120_000L, 120))
         assertTrue(OfflineUnlockPolicy.isGraceExpired(lastOk, lastOk + 45_000L, 45))
     }
+
+    @Test
+    fun buildConfigServerUrlIsValidAndNormalized() {
+        val url = BuildConfig.SERVER_URL
+        assertTrue(url.isNotBlank())
+        assertTrue(url.startsWith("http://") || url.startsWith("https://"))
+        assertFalse(url.endsWith("/"))
+        assertEquals("https://15.252.184.240", Enroller.normalizeServerUrl(" https://15.252.184.240/// "))
+    }
 }

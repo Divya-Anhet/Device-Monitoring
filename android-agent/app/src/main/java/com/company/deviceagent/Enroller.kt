@@ -8,8 +8,11 @@ import androidx.core.content.ContextCompat
 import org.json.JSONObject
 
 object Enroller {
-    /** Blocking (call off the main thread). Returns null on success, else an error message. */
-    fun enroll(ctx: Context, server: String, token: String): String? {
+    fun normalizeServerUrl(url: String): String = url.trim().trimEnd('/')
+
+    /** Blocking (call off the main thread). Uses BuildConfig.SERVER_URL by default; returns null on success. */
+    fun enroll(ctx: Context, token: String, server: String = BuildConfig.SERVER_URL): String? {
+        val normalizedServer = normalizeServerUrl(server).ifEmpty { normalizeServerUrl(BuildConfig.SERVER_URL) }
         return try {
             val id = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ANDROID_ID)
             val name = Settings.Global.getString(ctx.contentResolver, "device_name") ?: Build.MODEL
@@ -20,9 +23,9 @@ object Enroller {
                 .put("os_name", "Android")
                 .put("os_version", Build.VERSION.RELEASE)
                 .put("device_name", name)
-            val res = Api.enroll(server.trim(), body)
+            val res = Api.enroll(normalizedServer, body)
             if (!res.ok || res.json == null) return res.message
-            Store.serverUrl = server.trim().trimEnd('/')
+            Store.serverUrl = normalizedServer
             Store.deviceToken = res.json.getString("device_token")
             Store.deviceUid = res.json.optString("device_uid")
             // Never log device_secret; empty on pre-Phase-1 servers/devices (offline unlock stays disabled safely)

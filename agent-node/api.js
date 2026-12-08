@@ -2,7 +2,7 @@ const logger = require('./logger');
 
 class ApiClient {
   constructor(config) {
-    this.serverUrl = (config.server_url || '').replace(/\/+$/, '');
+    this.serverUrl = (config.server_url || '').trim().replace(/\/+$/, '');
     this.apiToken = config.api_token || null;
     this.deviceUid = config.device_uid || null;
   }
@@ -72,6 +72,34 @@ class ApiClient {
       method: 'POST',
       body: JSON.stringify({ status, message }),
     });
+  }
+
+  async offlineUnlockEvent(payload) {
+    return this.request('/offline-unlock-event', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  /**
+   * Lightweight reachability probe using authenticated GET /api/v1/devices/status.
+   * Used to enforce that offline unlock codes cannot override an admin lock when online.
+   */
+  async checkServerReachable(timeoutMs = 3000) {
+    if (!this.serverUrl || !this.apiToken) return false;
+    try {
+      const response = await fetch(`${this.serverUrl}/api/v1/devices/status`, {
+        method: 'GET',
+        headers: {
+          'Accept': 'application/json',
+          'Authorization': `Bearer ${this.apiToken}`,
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      return response.status >= 200 && response.status < 500;
+    } catch {
+      return false;
+    }
   }
 
   async syncApplications(applications) {

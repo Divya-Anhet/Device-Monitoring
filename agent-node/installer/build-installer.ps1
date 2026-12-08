@@ -1,8 +1,23 @@
 param(
-    [string]$IsccPath = $env:ISCC_PATH
+    [string]$IsccPath = $env:ISCC_PATH,
+    [string]$ServerUrl = ''
 )
 
 $ErrorActionPreference = 'Stop'
+
+if ([string]::IsNullOrWhiteSpace($ServerUrl)) {
+    if (-not [string]::IsNullOrWhiteSpace($env:DEVICE_MONITORING_SERVER_URL)) {
+        $ServerUrl = $env:DEVICE_MONITORING_SERVER_URL
+    } elseif (-not [string]::IsNullOrWhiteSpace($env:SERVER_URL)) {
+        $ServerUrl = $env:SERVER_URL
+    } else {
+        $ServerUrl = 'https://15.252.184.240'
+    }
+}
+$ServerUrl = $ServerUrl.Trim().TrimEnd('/')
+if ($ServerUrl -notmatch '^https?://.+') {
+    throw "Invalid ServerUrl '$ServerUrl'. Must start with http:// or https://"
+}
 
 $installerDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $agentDir = Split-Path -Parent $installerDir
@@ -37,7 +52,10 @@ if (-not $npmCmd) {
 # Stage agent source/runtime files using same rules as make-package.ps1
 $excludedExactFiles = @(
     'config.json',
+    'build_config.json',
+    'device_secret.dpapi',
     'offline_queue.json',
+    'offline_unlock_queue.json',
     'rejected_activities.json',
     'lock_state.json',
     'executed_commands.json',
@@ -84,14 +102,14 @@ foreach ($entry in (Get-ChildItem -LiteralPath $agentDir -Force | Sort-Object Na
     }
 }
 
-# Ensure clean config.sample.json exists in stage
+# Bake build-time server URL into build_config.json and config.sample.json
+$stagedBuildConfig = Join-Path $stageDir 'build_config.json'
+$buildConfigContent = (@{ server_url = $ServerUrl } | ConvertTo-Json -Compress)
+[System.IO.File]::WriteAllText($stagedBuildConfig, $buildConfigContent + [Environment]::NewLine, (New-Object System.Text.UTF8Encoding($false)))
+
 $stagedSampleConfig = Join-Path $stageDir 'config.sample.json'
 if (-not (Test-Path -LiteralPath $stagedSampleConfig)) {
-    $sampleContent = @'
-{
-  "server_url": "http://YOUR_ADMIN_SERVER_IP:8000"
-}
-'@
+    $sampleContent = (@{ server_url = $ServerUrl } | ConvertTo-Json)
     [System.IO.File]::WriteAllText($stagedSampleConfig, $sampleContent + [Environment]::NewLine, (New-Object System.Text.UTF8Encoding($false)))
 }
 
@@ -146,7 +164,7 @@ if ([string]::IsNullOrWhiteSpace($appVersion)) {
 }
 
 $stagedFileCount = (Get-ChildItem -LiteralPath $stageDir -Recurse -File -Force).Count
-Write-Output "Staged $($stagedFileCount) files in $stageDir (node.exe bundled, agent version $appVersion)."
+Write-Output "Staged $($stagedFileCount) files in $stageDir (node.exe bundled, agent version $appVersion, server URL $ServerUrl)."
 
 # Locate ISCC.exe in standard paths or PATH
 $resolvedIscc = $null
@@ -194,6 +212,7 @@ $outExePath = Join-Path $distDir "$outBaseName.exe"
     "/DStageDir=$stageDir" `
     "/DOutputDir=$distDir" `
     "/DOutputBaseFilename=$outBaseName" `
+    "/DDefaultServerUrl=$ServerUrl" `
     $issFile
 
 if ($LASTEXITCODE -ne 0) {

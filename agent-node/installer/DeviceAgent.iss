@@ -10,6 +10,9 @@
 #ifndef OutputBaseFilename
   #define OutputBaseFilename "DeviceAgent-Setup-" + MyAppVersion
 #endif
+#ifndef DefaultServerUrl
+  #define DefaultServerUrl "https://15.252.184.240"
+#endif
 
 [Setup]
 AppId={{8D6E4A2C-9F3B-4E1C-B7D5-3A82F190E4D1}}
@@ -204,7 +207,7 @@ begin
   EnrollNoteLabel.Top := WizardForm.FinishedLabel.Top + WizardForm.FinishedLabel.Height + ScaleY(18);
   EnrollNoteLabel.Width := WizardForm.FinishedLabel.Width;
   EnrollNoteLabel.WordWrap := True;
-  EnrollNoteLabel.Caption := 'Enrollment token is provided by your IT administrator. If this is a fresh install, setup will open http://127.0.0.1:7878/setup in your browser.';
+  EnrollNoteLabel.Caption := 'Enter only the ENROLL token provided by your IT administrator in http://127.0.0.1:7878/setup (Server URL is pre-configured: {#DefaultServerUrl}).';
   EnrollNoteLabel.Visible := False;
 end;
 
@@ -230,11 +233,16 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   AppDir: string;
+  BuildCfgFile: string;
+  BuildCfgJson: AnsiString;
 begin
   if CurStep = ssPostInstall then
   begin
     AppDir := ExpandConstant('{app}');
-    AppendAgentLog(AppDir, 'INFO', 'Device Monitoring Agent v{#MyAppVersion} files installed to ' + AppDir + '.');
+    BuildCfgFile := AddBackslash(AppDir) + 'build_config.json';
+    BuildCfgJson := '{"server_url":"{#DefaultServerUrl}"}' + #13#10;
+    SaveStringToFile(BuildCfgFile, BuildCfgJson, False);
+    AppendAgentLog(AppDir, 'INFO', 'Device Monitoring Agent v{#MyAppVersion} files installed to ' + AppDir + ' (server URL: {#DefaultServerUrl}).');
     CreateScheduledTask(AppDir);
 
     if not FileExists(AddBackslash(AppDir) + 'config.json') then
@@ -270,9 +278,12 @@ begin
     if ShouldDeleteState then
     begin
       DeleteFile(AddBackslash(AppDir) + 'config.json');
+      DeleteFile(AddBackslash(AppDir) + 'build_config.json');
+      DeleteFile(AddBackslash(AppDir) + 'device_secret.dpapi');
       DeleteFile(AddBackslash(AppDir) + 'lock_state.json');
       DeleteFile(AddBackslash(AppDir) + 'executed_commands.json');
       DeleteFile(AddBackslash(AppDir) + 'offline_queue.json');
+      DeleteFile(AddBackslash(AppDir) + 'offline_unlock_queue.json');
       DeleteFile(AddBackslash(AppDir) + 'rejected_activities.json');
       DeleteFile(AddBackslash(AppDir) + 'agent.log');
       DeleteFile(AddBackslash(AppDir) + 'agent.log.1');

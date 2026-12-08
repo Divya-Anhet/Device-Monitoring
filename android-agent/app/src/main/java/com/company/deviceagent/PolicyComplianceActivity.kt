@@ -15,7 +15,7 @@ class PolicyComplianceActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val extras = intent.getParcelableExtra<PersistableBundle>(DevicePolicyManager.EXTRA_PROVISIONING_ADMIN_EXTRAS_BUNDLE)
-        val server = extras?.getString("server_url")?.takeIf { it.isNotEmpty() } ?: Store.pendingServer
+        val server = extras?.getString("server_url")?.takeIf { it.isNotEmpty() } ?: BuildConfig.SERVER_URL
         val token = extras?.getString("enrollment_token")?.takeIf { it.isNotEmpty() } ?: Store.pendingToken
 
         val box = Ui.root(this)
@@ -23,10 +23,10 @@ class PolicyComplianceActivity : Activity() {
         box.addView(Ui.text(this, Consent.TEXT, 15f))
         err = Ui.text(this, "", 14f); box.addView(err)
         box.addView(Ui.button(this, "I understand - Accept & Enroll") {
-            if (server.isEmpty() || token.isEmpty()) { err.text = "Missing enrollment data in QR."; return@button }
+            if (token.isEmpty()) { err.text = "Missing enrollment token in QR."; return@button }
             err.text = "Enrolling..."
             Thread {
-                val e = Enroller.enroll(this, server, token)
+                val e = Enroller.enroll(this, token, server)
                 runOnUiThread {
                     if (e == null) { setResult(RESULT_OK); finish() } else err.text = e
                 }

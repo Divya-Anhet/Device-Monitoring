@@ -26,7 +26,7 @@ object Api {
         val message get() = json?.optString("message").takeUnless { it.isNullOrEmpty() } ?: "HTTP $code"
     }
 
-    private fun base(server: String = Store.serverUrl) = server.trimEnd('/') + "/api/v1/devices"
+    private fun base(server: String = Store.serverUrl) = server.trim().trimEnd('/') + "/api/v1/devices"
 
     private fun post(url: String, pathLabel: String, body: JSONObject, auth: Boolean): Res {
         val b = Request.Builder().url(url).header("Accept", "application/json")

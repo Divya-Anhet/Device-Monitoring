@@ -12,6 +12,8 @@ const { getEnrollmentData, getHeartbeatTelemetry } = require('./sysinfo');
 const CommandExecutor = require('./commands');
 const { LockManager } = require('./lock_manager');
 const { ScreenManager } = require('./screen_manager');
+const { DpapiSecretStore } = require('./secret_store');
+const { OfflineUnlockQueue } = require('./offline_unlock_queue');
 const WindowTracker = require('./window_tracker');
 const SessionMonitor = require('./session_monitor');
 const AppScanner = require('./app_scanner');
@@ -19,6 +21,7 @@ const { formatDateTime } = require('./date_helper');
 const { flushActivityQueue } = require('./activity_uploader');
 const { startSetupServer, openBrowser, SETUP_PORT, SETUP_HOST } = require('./setup_server');
 const { acquireSingleInstanceLock } = require('./single_instance');
+const { resolveServerUrl } = require('./server_config');
 const pkg = require('./package.json');
 
 const CONFIG_FILE = path.join(__dirname, 'config.json');
@@ -101,7 +104,7 @@ function showTransparencyNotice() {
  * Perform actual device enrollment handshake against the Laravel API.
  * Shared between Browser Setup flow and Terminal Fallback flow.
  */
-async function performEnrollment(apiClient, enrollmentToken, config) {
+async function performEnrollment(apiClient, enrollmentToken, config, secretStore = null) {
   logger.info('Gathering system information for enrollment handshake...');
   const enrollmentPayload = isMockMode
     ? {
@@ -122,6 +125,18 @@ async function performEnrollment(apiClient, enrollmentToken, config) {
   config.device_uid = enrollResult.device_uid;
   saveConfig(config);
 
+  if (secretStore) {
+    // Store device_secret and offline_grace_seconds using Windows DPAPI (never in config.json or logs)
+    try {
+      secretStore.save({
+        deviceSecret: enrollResult.device_secret || '',
+        offlineGraceSeconds: enrollResult.offline_grace_seconds || 120,
+      });
+    } catch (err) {
+      logger.warn('Could not persist DPAPI secret store; offline unlock disabled', err.message);
+    }
+  }
+
   apiClient.setCredentials(config.api_token, config.device_uid);
   logger.info(`Device successfully enrolled! Assigned UID: [${config.device_uid}]`);
 
@@ -131,24 +146,24 @@ async function performEnrollment(apiClient, enrollmentToken, config) {
 /**
  * Handle initial enrollment either via local setup web page or console fallback.
  */
-async function ensureEnrolled(config, apiClient) {
+async function ensureEnrolled(config, apiClient, secretStore) {
   if (config.api_token) {
     logger.info(`Using existing device credentials. UID: [${config.device_uid || 'Unknown'}]`);
     return;
   }
 
-  const prefillUrl = config.server_url || 'http://127.0.0.1:8000';
+  const fixedServerUrl = config.server_url;
   const setupUrl = `http://${SETUP_HOST}:${SETUP_PORT}/setup`;
   let setupHandle = null;
 
   try {
     // Start local setup server
     setupHandle = await startSetupServer({
-      prefillUrl,
+      serverUrl: fixedServerUrl,
       onEnroll: async ({ serverUrl, enrollmentToken }) => {
-        config.server_url = serverUrl;
-        apiClient.serverUrl = serverUrl;
-        const result = await performEnrollment(apiClient, enrollmentToken, config);
+        config.server_url = serverUrl || fixedServerUrl;
+        apiClient.serverUrl = config.server_url;
+        const result = await performEnrollment(apiClient, enrollmentToken, config, secretStore);
 
         // Allow response to send back to browser before shutting down setup server
         setTimeout(async () => {
@@ -195,7 +210,7 @@ async function ensureEnrolled(config, apiClient) {
           const terminalToken = await askQuestion('Enter Enrollment Token (or leave blank to keep using browser): ');
           if (terminalToken && !config.api_token) {
             try {
-              await performEnrollment(apiClient, terminalToken.trim().toUpperCase(), config);
+              await performEnrollment(apiClient, terminalToken.trim().toUpperCase(), config, secretStore);
               if (setupHandle) {
                 await setupHandle.close().catch(() => {});
                 setupHandle = null;
@@ -215,20 +230,17 @@ async function ensureEnrolled(config, apiClient) {
       setupHandle = null;
     }
 
-    // Console fallback
-    if (!config.server_url) {
-      config.server_url = await askQuestion('Enter Device Monitoring Server URL (e.g. http://127.0.0.1:8000): ');
-      if (!config.server_url) config.server_url = 'http://127.0.0.1:8000';
-      saveConfig(config);
-      apiClient.serverUrl = config.server_url;
-    }
+    // Console fallback (fixed server URL from build/env/config; user enters token only)
+    config.server_url = fixedServerUrl;
+    apiClient.serverUrl = fixedServerUrl;
+    console.log(`\nMonitoring Server URL (fixed): ${fixedServerUrl}`);
 
     const token = await askQuestion('Enter Enrollment Token (e.g. ENROLL-XXXX-XXXX-XXXX): ');
     if (!token) {
       logger.error('Enrollment token required. Exiting.');
       process.exit(1);
     }
-    await performEnrollment(apiClient, token.trim().toUpperCase(), config);
+    await performEnrollment(apiClient, token.trim().toUpperCase(), config, secretStore);
   }
 }
 
@@ -258,16 +270,15 @@ async function main() {
   }
 
   let config = loadConfig();
-  if (!config.emergency_unlock_file) {
-    config.emergency_unlock_file = 'emergency_unlock.txt';
-    if (config.api_token) {
-      saveConfig(config);
-    }
-  }
+  const resolvedServer = resolveServerUrl({ config, baseDir: __dirname });
+  config.server_url = resolvedServer.url;
+  logger.info(`Configured monitoring server URL [${resolvedServer.url}] (source=${resolvedServer.source})`);
+  const secretStore = new DpapiSecretStore({ baseDir: __dirname });
+  const offlineUnlockQueue = new OfflineUnlockQueue({ baseDir: __dirname });
   const apiClient = new ApiClient(config);
 
   // Run initial enrollment if unauthenticated
-  await ensureEnrolled(config, apiClient);
+  await ensureEnrolled(config, apiClient, secretStore);
 
   // Runtime State
   let currentUsername = os.userInfo()?.username || process.env.USERNAME || 'demo.user';
@@ -280,6 +291,9 @@ async function main() {
     baseDir: __dirname,
     config,
     isMockMode,
+    secretStore,
+    offlineUnlockQueue,
+    checkReachableFn: () => apiClient.checkServerReachable(),
     onLockChange: (activityType) => {
       currentLockedState = activityType === 'lock';
       queue.push({
@@ -291,13 +305,20 @@ async function main() {
     },
   });
 
+  if (!lockManager.hasSecret()) {
+    logger.warn('Offline unlock disabled: no DPAPI device_secret stored (re-enroll required).');
+  }
+
   const commandExecutor = new CommandExecutor(apiClient, {
     lockManager,
     isMockMode,
   });
 
-  // Restore saved admin lock immediately before first heartbeat (even if offline)
+  // Restore saved lock state immediately before first heartbeat (even if offline)
   await lockManager.initFromSavedState();
+  if (!lockManager.lastSuccessfulHeartbeatAt) {
+    lockManager.recordHeartbeatSuccess();
+  }
   lockManager.startWatchdog();
 
   const screenManager = new ScreenManager({
@@ -392,6 +413,10 @@ async function main() {
     scheduleNextHeartbeat();
 
     try {
+      // Upload queued offline unlock events BEFORE processing heartbeat admin_locked state
+      // so server conflict resolution (should_relock=true) decides lock posture cleanly.
+      const queueClean = await offlineUnlockQueue.flush(apiClient, lockManager);
+
       const overlayRunning = lockManager.isOverlayRunning();
       const telemetry = isMockMode
         ? {
@@ -409,8 +434,17 @@ async function main() {
           }
         : await getHeartbeatTelemetry(currentLockedState, currentUsername, overlayRunning);
 
+      // Production upgrade note: pair polling heartbeat with WebSockets push channel for sub-second sync.
       const res = await apiClient.heartbeat(telemetry);
       const hbDurationMs = Date.now() - hbStartedAt;
+
+      lockManager.recordHeartbeatSuccess();
+      // Server heartbeat success clears ONLY local offline-grace lock, never admin_locked.
+      await lockManager.clearGraceLock();
+
+      if (res.offline_grace_seconds) {
+        lockManager.setOfflineGraceSeconds(res.offline_grace_seconds);
+      }
 
       if (res.screen_session || screenManager.activeSessionId) {
         logger.info('Heartbeat sent during screen session', {
@@ -428,16 +462,24 @@ async function main() {
         scheduleNextHeartbeat();
       }
 
-      // Check and execute pending commands
-      if (res.pending_commands && res.pending_commands.length > 0) {
-        await commandExecutor.processCommands(res.pending_commands, res.lock_message, () => {
-          currentLockedState = true;
-        });
-      }
+      const readyForAdminReconcile = queueClean
+        ? true
+        : await offlineUnlockQueue.flush(apiClient, lockManager);
 
-      // Reconcile desired admin lock state on every heartbeat
-      if (typeof res.admin_locked === 'boolean') {
-        await lockManager.reconcile(res.admin_locked, res.lock_message);
+      if (readyForAdminReconcile) {
+        // Check and execute pending commands
+        if (res.pending_commands && res.pending_commands.length > 0) {
+          await commandExecutor.processCommands(res.pending_commands, res.lock_message, () => {
+            currentLockedState = true;
+          });
+        }
+
+        // Reconcile desired admin lock state on every heartbeat
+        if (typeof res.admin_locked === 'boolean') {
+          await lockManager.reconcile(res.admin_locked, res.lock_message);
+        }
+      } else {
+        logger.warn('Deferring heartbeat admin_locked sync until pending offline unlock events are acknowledged');
       }
 
       // Run screen viewing consent/streaming asynchronously without blocking heartbeat loop
@@ -446,6 +488,11 @@ async function main() {
       });
     } catch (err) {
       logger.warn(`Heartbeat warning (${err.message}). Will retry next cycle.`);
+      if (err?.status !== 401) {
+        await lockManager.evaluateGraceTimeout().catch((graceErr) => {
+          logger.error('Offline grace evaluation error', graceErr.message);
+        });
+      }
     } finally {
       heartbeatInFlight = false;
     }

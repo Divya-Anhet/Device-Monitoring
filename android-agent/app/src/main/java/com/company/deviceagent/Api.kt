@@ -72,19 +72,22 @@ object Api {
     fun offlineUnlockEvent(body: JSONObject) =
         post(base() + "/offline-unlock-event", "/offline-unlock-event", body, true)
 
+    fun hasNetworkTransport(context: Context): Boolean {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        val caps = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) } ?: return false
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+    }
+
     /**
      * Quick reachability probe used to enforce the rule that offline unlock codes
      * cannot override an admin lock while the device can still talk to the server.
      */
     fun canReachServer(context: Context): Boolean {
         if (Store.serverUrl.isBlank() || Store.deviceToken.isBlank()) return false
-        val cm = context.getSystemService(ConnectivityManager::class.java)
-        val caps = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) } ?: return false
-        val hasTransport = caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-        if (!hasTransport) return false
+        if (!hasNetworkTransport(context)) return false
 
         val req = Request.Builder()
             .url(base() + "/status")

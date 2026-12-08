@@ -30,6 +30,16 @@ object OfflineUnlockPolicy {
         return elapsedMs >= graceSeconds * 1000L
     }
 
+    fun shouldShowOfflineUnlockCard(
+        adminLocked: Boolean,
+        graceLocked: Boolean,
+        serverReachable: Boolean
+    ): Boolean {
+        if (graceLocked) return true
+        if (!adminLocked) return false
+        return !serverReachable
+    }
+
     fun lockoutRemainingSeconds(lockoutUntilMs: Long, nowMs: Long): Int {
         if (lockoutUntilMs <= nowMs) return 0
         val diff = lockoutUntilMs - nowMs

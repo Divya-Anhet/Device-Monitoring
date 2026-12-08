@@ -438,6 +438,7 @@ async function main() {
       const res = await apiClient.heartbeat(telemetry);
       const hbDurationMs = Date.now() - hbStartedAt;
 
+      lockManager.setServerReachable(true);
       lockManager.recordHeartbeatSuccess();
       // Server heartbeat success clears ONLY local offline-grace lock, never admin_locked.
       await lockManager.clearGraceLock();
@@ -489,6 +490,7 @@ async function main() {
     } catch (err) {
       logger.warn(`Heartbeat warning (${err.message}). Will retry next cycle.`);
       if (err?.status !== 401) {
+        lockManager.setServerReachable(false);
         await lockManager.evaluateGraceTimeout().catch((graceErr) => {
           logger.error('Offline grace evaluation error', graceErr.message);
         });

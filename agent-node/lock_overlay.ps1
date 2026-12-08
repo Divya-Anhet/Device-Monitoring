@@ -24,6 +24,8 @@ $script:verifyInFlight = $false
 # Primary UI controls
 $script:titleLabel = $null
 $script:msgLabel = $null
+$script:onlineNoticeLabel = $null
+$script:cardPanel = $null
 $script:reenrollLabel = $null
 $script:challengeCaption = $null
 $script:challengeLabel = $null
@@ -83,6 +85,21 @@ function Apply-OverlayState {
             $script:msgLabel.Text = $State.lock_message
         }
     }
+
+    $showOfflineUnlock = [bool]$State.show_offline_unlock
+    if (-not $showOfflineUnlock) {
+        if ($script:cardPanel) { $script:cardPanel.Visible = $false }
+        if ($script:onlineNoticeLabel) {
+            if ($State.online_notice) {
+                $script:onlineNoticeLabel.Text = $State.online_notice
+            }
+            $script:onlineNoticeLabel.Visible = $true
+        }
+        return
+    }
+
+    if ($script:onlineNoticeLabel) { $script:onlineNoticeLabel.Visible = $false }
+    if ($script:cardPanel) { $script:cardPanel.Visible = $true }
 
     $hasSecret = [bool]$State.has_secret
     if (-not $hasSecret) {
@@ -222,9 +239,10 @@ function New-PrimaryOverlayForm {
     $layout = New-Object System.Windows.Forms.TableLayoutPanel
     $layout.Dock = [System.Windows.Forms.DockStyle]::Fill
     $layout.ColumnCount = 1
-    $layout.RowCount = 7
+    $layout.RowCount = 8
     $layout.BackColor = [System.Drawing.Color]::Transparent
     $null = $layout.RowStyles.Add((New-Object System.Windows.Forms.RowStyle([System.Windows.Forms.SizeType]::Percent, 20)))
+    $null = $layout.RowStyles.Add((New-Object System.Windows.Forms.RowStyle([System.Windows.Forms.SizeType]::AutoSize)))
     $null = $layout.RowStyles.Add((New-Object System.Windows.Forms.RowStyle([System.Windows.Forms.SizeType]::AutoSize)))
     $null = $layout.RowStyles.Add((New-Object System.Windows.Forms.RowStyle([System.Windows.Forms.SizeType]::AutoSize)))
     $null = $layout.RowStyles.Add((New-Object System.Windows.Forms.RowStyle([System.Windows.Forms.SizeType]::AutoSize)))
@@ -262,6 +280,18 @@ function New-PrimaryOverlayForm {
     $msgLabel.Padding = New-Object System.Windows.Forms.Padding(16, 0, 16, 20)
     $script:msgLabel = $msgLabel
 
+    $onlineNoticeLabel = New-Object System.Windows.Forms.Label
+    $onlineNoticeLabel.Text = "Device is online. Ask your administrator to unlock from the dashboard."
+    $onlineNoticeLabel.Font = New-Object System.Drawing.Font("Segoe UI", 12, [System.Drawing.FontStyle]::Regular)
+    $onlineNoticeLabel.ForeColor = [System.Drawing.Color]::FromArgb(148, 163, 184)
+    $onlineNoticeLabel.TextAlign = [System.Drawing.ContentAlignment]::MiddleCenter
+    $onlineNoticeLabel.MaximumSize = New-Object System.Drawing.Size([Math]::Max(440, [int]($Screen.Bounds.Width * 0.7)), 0)
+    $onlineNoticeLabel.AutoSize = $true
+    $onlineNoticeLabel.Anchor = [System.Windows.Forms.AnchorStyles]::None
+    $onlineNoticeLabel.Padding = New-Object System.Windows.Forms.Padding(16, 0, 16, 12)
+    $onlineNoticeLabel.Visible = $false
+    $script:onlineNoticeLabel = $onlineNoticeLabel
+
     # Offline Unlock Card
     $card = New-Object System.Windows.Forms.TableLayoutPanel
     $card.ColumnCount = 1
@@ -270,6 +300,8 @@ function New-PrimaryOverlayForm {
     $card.Padding = New-Object System.Windows.Forms.Padding(28, 22, 28, 22)
     $card.Anchor = [System.Windows.Forms.AnchorStyles]::None
     $card.MinimumSize = New-Object System.Drawing.Size(440, 10)
+    $card.Visible = $false
+    $script:cardPanel = $card
 
     $cardTitle = New-Object System.Windows.Forms.Label
     $cardTitle.Text = "Offline Administrator Unlock"
@@ -363,8 +395,9 @@ function New-PrimaryOverlayForm {
     $layout.Controls.Add($orgLabel, 0, 1)
     $layout.Controls.Add($titleLabel, 0, 2)
     $layout.Controls.Add($msgLabel, 0, 3)
-    $layout.Controls.Add($card, 0, 4)
-    $layout.Controls.Add($timeLabel, 0, 5)
+    $layout.Controls.Add($onlineNoticeLabel, 0, 4)
+    $layout.Controls.Add($card, 0, 5)
+    $layout.Controls.Add($timeLabel, 0, 6)
     $form.Controls.Add($layout)
 
     $form.Add_FormClosing({

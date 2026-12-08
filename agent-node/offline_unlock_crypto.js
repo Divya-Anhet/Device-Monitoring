@@ -59,6 +59,12 @@ function isGraceExpired(lastSuccessfulHeartbeatAtMs, nowMs, offlineGraceSeconds)
   return nowMs - lastSuccessfulHeartbeatAtMs >= graceSeconds * 1000;
 }
 
+function shouldShowOfflineUnlockCard({ adminLocked, graceLocked, serverReachable }) {
+  if (graceLocked) return true;
+  if (!adminLocked) return false;
+  return !serverReachable;
+}
+
 function lockoutRemainingSeconds(lockoutUntilMs, nowMs) {
   if (!lockoutUntilMs || lockoutUntilMs <= nowMs) return 0;
   return Math.max(1, Math.ceil((lockoutUntilMs - nowMs) / 1000));
@@ -120,6 +126,7 @@ module.exports = {
   generateCode,
   verifyCode,
   isGraceExpired,
+  shouldShowOfflineUnlockCard,
   lockoutRemainingSeconds,
   normalizeAttemptState,
   evaluateAttempt,

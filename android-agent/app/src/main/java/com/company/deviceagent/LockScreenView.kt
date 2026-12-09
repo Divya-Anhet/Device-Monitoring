@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.InputFilter
@@ -11,6 +12,8 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowInsets
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -34,6 +37,16 @@ object LockScreenView {
             setBackgroundColor(Color.parseColor("#0F172A"))
             isFocusable = true
             isFocusableInTouchMode = true
+            setOnApplyWindowInsetsListener { v, insets ->
+                @Suppress("DEPRECATION")
+                val imeBottom = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    insets.getInsets(WindowInsets.Type.ime()).bottom
+                } else {
+                    insets.systemWindowInsetBottom
+                }
+                v.setPadding(0, 0, 0, imeBottom)
+                insets
+            }
             setOnKeyListener { _, keyCode, _ ->
                 keyCode == KeyEvent.KEYCODE_BACK ||
                     keyCode == KeyEvent.KEYCODE_HOME ||
@@ -139,6 +152,7 @@ object LockScreenView {
             typeface = Typeface.MONOSPACE
             gravity = Gravity.CENTER
             inputType = InputType.TYPE_CLASS_NUMBER
+            imeOptions = EditorInfo.IME_ACTION_DONE
             filters = arrayOf(InputFilter.LengthFilter(8))
             isSingleLine = true
             setPadding((14 * density).toInt(), (12 * density).toInt(), (14 * density).toInt(), (12 * density).toInt())
@@ -253,10 +267,16 @@ object LockScreenView {
             override fun onViewAttachedToWindow(v: View) {
                 refresh(rootScroll)
                 updateLockoutUi()
-                if (Store.adminLocked && !Store.graceLocked) {
+                if (Store.adminLocked && (!Store.graceLocked || !Store.offlineGraceLockEnabled)) {
                     Thread {
-                        val reachable = Api.canReachServer(context.applicationContext)
-                        if (Store.serverReachable != reachable) {
+                        val appCtx = context.applicationContext
+                        val reachable = Api.canReachServer(appCtx)
+                        val shouldFlip = if (reachable) {
+                            true
+                        } else {
+                            !Api.hasNetworkTransport(appCtx)
+                        }
+                        if (shouldFlip && Store.serverReachable != reachable) {
                             Store.serverReachable = reachable
                             mainHandler.post { refresh(rootScroll) }
                         }
@@ -268,6 +288,17 @@ object LockScreenView {
                 stopTicker()
             }
         })
+
+        codeInput.setOnEditorActionListener { _, actionId, event ->
+            val isDone = actionId == EditorInfo.IME_ACTION_DONE ||
+                (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_UP)
+            if (isDone) {
+                submitBtn.performClick()
+                true
+            } else {
+                false
+            }
+        }
 
         submitBtn.setOnClickListener {
             if (!OfflineUnlockManager.hasSecret()) {

@@ -5,6 +5,11 @@ class ApiClient {
     this.serverUrl = (config.server_url || '').trim().replace(/\/+$/, '');
     this.apiToken = config.api_token || null;
     this.deviceUid = config.device_uid || null;
+    this.onUnauthorized = typeof config.onUnauthorized === 'function' ? config.onUnauthorized : null;
+  }
+
+  setOnUnauthorized(handler) {
+    this.onUnauthorized = typeof handler === 'function' ? handler : null;
   }
 
   setCredentials(token, uid) {
@@ -34,6 +39,9 @@ class ApiClient {
     const data = await response.json().catch(() => null);
 
     if (!response.ok) {
+      if (response.status === 401 && this.apiToken && this.onUnauthorized) {
+        Promise.resolve(this.onUnauthorized(endpoint)).catch(() => {});
+      }
       const err = new Error(data?.message || `HTTP ${response.status} ${response.statusText}`);
       err.status = response.status;
       err.data = data;

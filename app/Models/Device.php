@@ -210,6 +210,20 @@ class Device extends Model
     }
 
     /**
+     * Determine if an enrolled device has been offline longer than the configured long-offline threshold.
+     */
+    public function isLongOffline(): bool
+    {
+        if (! $this->isEnrolled() || ! $this->last_seen_at || $this->isOnline()) {
+            return false;
+        }
+
+        $hours = max(1, (int) config('monitoring.long_offline_hours', 24));
+
+        return $this->last_seen_at->lte(now()->subHours($hours));
+    }
+
+    /**
      * Generate a unique device UID.
      */
     public static function generateUid(): string

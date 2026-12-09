@@ -7,6 +7,7 @@ object OfflineUnlockPolicy {
     const val MAX_FAILED_ATTEMPTS = 5
     const val LOCKOUT_DURATION_MS = 60_000L
     const val DEFAULT_OFFLINE_GRACE_SECONDS = 120
+    const val REACHABILITY_FAILURE_THRESHOLD = 3
 
     data class AttemptState(
         val failedAttempts: Int,
@@ -22,8 +23,10 @@ object OfflineUnlockPolicy {
     fun isGraceExpired(
         lastSuccessfulHeartbeatAtMs: Long,
         nowMs: Long,
-        offlineGraceSeconds: Int
+        offlineGraceSeconds: Int,
+        graceLockEnabled: Boolean = false
     ): Boolean {
+        if (!graceLockEnabled) return false
         if (lastSuccessfulHeartbeatAtMs <= 0L) return false
         val graceSeconds = if (offlineGraceSeconds > 0) offlineGraceSeconds else DEFAULT_OFFLINE_GRACE_SECONDS
         val elapsedMs = nowMs - lastSuccessfulHeartbeatAtMs
@@ -33,11 +36,25 @@ object OfflineUnlockPolicy {
     fun shouldShowOfflineUnlockCard(
         adminLocked: Boolean,
         graceLocked: Boolean,
-        serverReachable: Boolean
+        serverReachable: Boolean,
+        graceLockEnabled: Boolean = false
     ): Boolean {
-        if (graceLocked) return true
+        if (graceLockEnabled && graceLocked) return true
         if (!adminLocked) return false
         return !serverReachable
+    }
+
+    fun nextReachabilityState(
+        currentReachable: Boolean,
+        consecutiveFailures: Int,
+        probeSucceeded: Boolean,
+        hasNetworkTransport: Boolean = true
+    ): Pair<Boolean, Int> {
+        if (probeSucceeded) return true to 0
+        if (!hasNetworkTransport) return false to REACHABILITY_FAILURE_THRESHOLD
+        val nextFailures = consecutiveFailures + 1
+        val nextReachable = if (nextFailures >= REACHABILITY_FAILURE_THRESHOLD) false else currentReachable
+        return nextReachable to nextFailures
     }
 
     fun lockoutRemainingSeconds(lockoutUntilMs: Long, nowMs: Long): Int {

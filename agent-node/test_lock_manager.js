@@ -3,6 +3,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { LockManager } = require('./lock_manager');
+const { clearEnrollmentStateFiles } = require('./agent');
 const OfflineUnlockCrypto = require('./offline_unlock_crypto');
 const { DpapiSecretStore } = require('./secret_store');
 const { OfflineUnlockQueue } = require('./offline_unlock_queue');
@@ -143,7 +144,7 @@ async function runTests() {
 
     // 6. Go offline -> offline unlock card becomes visible; 5 wrong attempts triggers persistent 60s lockout
     reachable = false;
-    lmRestarted.setServerReachable(false);
+    lmRestarted.setServerReachable(false, { immediate: true });
     assert.strictEqual(
       lmRestarted.getOverlayUiState().show_offline_unlock,
       true,
@@ -215,31 +216,87 @@ async function runTests() {
     await lmAfterLockoutRestart.reconcile(false);
     assert.strictEqual(lmAfterLockoutRestart.adminLocked, false);
 
-    // 8. Offline-grace lock is separate from adminLocked; clearGraceLock preserves adminLocked
+    // 8. Default disabled grace lock: unlocked + offline 10 minutes => no lock, no card
     lmAfterLockoutRestart.recordHeartbeatSuccess(nowMs);
-    assert.strictEqual(await lmAfterLockoutRestart.evaluateGraceTimeout(nowMs + 119000), false);
+    assert.strictEqual(await lmAfterLockoutRestart.evaluateGraceTimeout(nowMs + 600000), false);
     assert.strictEqual(lmAfterLockoutRestart.graceLocked, false);
-    assert.strictEqual(await lmAfterLockoutRestart.evaluateGraceTimeout(nowMs + 120000), true);
-    assert.strictEqual(lmAfterLockoutRestart.graceLocked, true);
-    assert.strictEqual(lmAfterLockoutRestart.adminLocked, false, 'Grace lock must never set adminLocked');
-    assert.strictEqual(
-      lmAfterLockoutRestart.getOverlayUiState().show_offline_unlock,
-      true,
-      'Offline unlock card must be shown during grace lock'
+    assert.strictEqual(lmAfterLockoutRestart.getOverlayUiState().show_offline_unlock, false);
+
+    // Persisted grace_locked from an older version is cleared on startup when disabled
+    const legacyGraceStateFile = path.join(tmpDir, 'legacy_grace_state.json');
+    fs.writeFileSync(
+      legacyGraceStateFile,
+      JSON.stringify({ admin_locked: false, grace_locked: true, grace_lock_message: 'Old grace lock' }),
+      'utf8'
     );
+    const startupGraceCleanLm = new LockManager({
+      baseDir: tmpDir,
+      stateFile: legacyGraceStateFile,
+      deviceSecret: testSecret,
+      offlineUnlockQueue: queue,
+      spawnFn: mockSpawn,
+      killFn: mockKill,
+      isProcessAliveFn: mockIsAlive,
+    });
+    await startupGraceCleanLm.initFromSavedState();
+    assert.strictEqual(startupGraceCleanLm.graceLocked, false);
+    assert.strictEqual(startupGraceCleanLm.isOverlayRunning(), false);
 
-    // Heartbeat success clears grace lock only
-    await lmAfterLockoutRestart.clearGraceLock();
-    assert.strictEqual(lmAfterLockoutRestart.graceLocked, false);
-    assert.strictEqual(lmAfterLockoutRestart.isOverlayRunning(), false);
-
-    // If adminLocked is also true, clearGraceLock leaves adminLocked active
+    // 8b. Reachability debounce & card visibility: (b) online => no card, (c) 1 fail => no card, (d) 3 fails => card, (e) reconnect => card hidden & unlock event synced
     await lmAfterLockoutRestart.reconcile(true, 'Admin lock active');
-    await lmAfterLockoutRestart.applyGraceLock();
-    await lmAfterLockoutRestart.clearGraceLock();
-    assert.strictEqual(lmAfterLockoutRestart.graceLocked, false);
-    assert.strictEqual(lmAfterLockoutRestart.adminLocked, true);
+    lmAfterLockoutRestart.setServerReachable(true);
+    assert.strictEqual(lmAfterLockoutRestart.isOverlayRunning(), true);
+    assert.strictEqual(lmAfterLockoutRestart.getOverlayUiState().show_offline_unlock, false);
+
+    lmAfterLockoutRestart.setServerReachable(false); // failure 1
+    assert.strictEqual(lmAfterLockoutRestart.serverReachable, true);
+    assert.strictEqual(lmAfterLockoutRestart.getOverlayUiState().show_offline_unlock, false);
+
+    lmAfterLockoutRestart.setServerReachable(false); // failure 2
+    assert.strictEqual(lmAfterLockoutRestart.serverReachable, true);
+    assert.strictEqual(lmAfterLockoutRestart.getOverlayUiState().show_offline_unlock, false);
+
+    lmAfterLockoutRestart.setServerReachable(false); // failure 3 -> offline
+    assert.strictEqual(lmAfterLockoutRestart.serverReachable, false);
+    assert.strictEqual(lmAfterLockoutRestart.getOverlayUiState().show_offline_unlock, true);
+
+    // Reconnect before unlock hides card again
+    lmAfterLockoutRestart.setServerReachable(true);
+    assert.strictEqual(lmAfterLockoutRestart.getOverlayUiState().show_offline_unlock, false);
+
+    // Offline again (3 failures) -> unlock locally -> reconnect flushes unlock event
+    lmAfterLockoutRestart.setServerReachable(false);
+    lmAfterLockoutRestart.setServerReachable(false);
+    lmAfterLockoutRestart.setServerReachable(false);
+    const offlineChallenge = lmAfterLockoutRestart.getOrCreateChallenge();
+    const validOfflineCode = OfflineUnlockCrypto.generateCode(offlineChallenge, testSecret);
+    lmAfterLockoutRestart.checkReachableFn = async () => false;
+    const unlockedOutcome = await lmAfterLockoutRestart.submitOfflineCode(validOfflineCode);
+    assert.strictEqual(unlockedOutcome.ok, true);
+    assert.strictEqual(queue.size(), 1);
+    const syncedApi = { offlineUnlockEvent: async () => ({ status: 'unlocked', should_relock: false }) };
+    assert.strictEqual(await queue.flush(syncedApi, lmAfterLockoutRestart), true);
+    assert.strictEqual(queue.size(), 0);
     await lmAfterLockoutRestart.reconcile(false);
+
+    // 8c. HTTP 401 credential/state clear preserves build_config.json & agent.log
+    const resetDir = fs.mkdtempSync(path.join(tmpDir, 'reset-401-'));
+    fs.writeFileSync(path.join(resetDir, 'build_config.json'), '{"server_url":"https://15.252.184.240"}', 'utf8');
+    fs.writeFileSync(path.join(resetDir, 'agent.log'), 'log line\n', 'utf8');
+    fs.writeFileSync(path.join(resetDir, 'device_secret.dpapi'), 'blob', 'utf8');
+    fs.writeFileSync(path.join(resetDir, 'lock_state.json'), '{}', 'utf8');
+    fs.writeFileSync(path.join(resetDir, 'offline_unlock_queue.json'), '[]', 'utf8');
+    fs.writeFileSync(path.join(resetDir, 'executed_commands.json'), '[]', 'utf8');
+    const cfgObj = { server_url: 'https://15.252.184.240', api_token: 'dvt_123', device_uid: 'DEV-1' };
+    clearEnrollmentStateFiles({ baseDir: resetDir, config: cfgObj, saveConfigFn: () => {} });
+    assert.strictEqual(cfgObj.api_token, undefined);
+    assert.strictEqual(cfgObj.device_uid, undefined);
+    assert.strictEqual(fs.existsSync(path.join(resetDir, 'build_config.json')), true);
+    assert.strictEqual(fs.existsSync(path.join(resetDir, 'agent.log')), true);
+    assert.strictEqual(fs.existsSync(path.join(resetDir, 'device_secret.dpapi')), false);
+    assert.strictEqual(fs.existsSync(path.join(resetDir, 'lock_state.json')), false);
+    assert.strictEqual(fs.existsSync(path.join(resetDir, 'offline_unlock_queue.json')), false);
+    assert.strictEqual(fs.existsSync(path.join(resetDir, 'executed_commands.json')), false);
 
     // 9. Device without DPAPI secret (pre-Phase-1) degrades cleanly without crashing
     const legacyLm = new LockManager({

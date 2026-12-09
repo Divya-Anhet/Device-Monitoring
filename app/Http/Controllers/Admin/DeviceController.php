@@ -234,6 +234,7 @@ class DeviceController extends Controller
         return [
             'status' => $status,
             'is_online' => $isOnline,
+            'is_long_offline' => $device->isLongOffline(),
             'locked_state' => (bool) $device->locked_state,
             'admin_locked' => (bool) $device->admin_locked,
             'admin_locked_at' => $device->admin_locked_at?->copy()->timezone($timezone)->toIso8601String(),
@@ -365,5 +366,39 @@ class DeviceController extends Controller
         ]);
 
         return back()->with('status', "Device [{$device->device_uid}] has been revoked. All agent authentication credentials have been invalidated.");
+    }
+
+    /**
+     * Reset enrollment credentials for a pending/enrolled device while preserving history and hardware_uuid.
+     */
+    public function resetEnrollment(Device $device): RedirectResponse
+    {
+        if ($device->isRevoked()) {
+            return back()->with('error', 'Revoked devices cannot be reset for enrollment. Provision a new device instead.');
+        }
+
+        $previousStatus = $device->status;
+        $plainEnrollmentToken = 'ENROLL-' . strtoupper(Str::random(4)) . '-' . strtoupper(Str::random(4)) . '-' . strtoupper(Str::random(4));
+
+        $device->update([
+            'status' => 'pending',
+            'api_token_hash' => null,
+            'device_secret' => null,
+            'enrollment_token_hash' => hash('sha256', $plainEnrollmentToken),
+            'enrollment_token_expires_at' => now()->addHours(48),
+        ]);
+
+        AuditLogger::log('device_enrollment_reset', $device, [
+            'device_uid' => $device->device_uid,
+            'name' => $device->name,
+            'previous_status' => $previousStatus,
+        ]);
+
+        return redirect()
+            ->route('admin.devices.show', $device)
+            ->with([
+                'status' => "Enrollment reset for [{$device->device_uid}]. Existing agent access has been invalidated; share the new 48h enrollment token.",
+                'plain_enrollment_token' => $plainEnrollmentToken,
+            ]);
     }
 }

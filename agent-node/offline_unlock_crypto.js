@@ -50,7 +50,13 @@ function verifyCode(challenge, deviceSecret, candidate) {
   );
 }
 
-function isGraceExpired(lastSuccessfulHeartbeatAtMs, nowMs, offlineGraceSeconds) {
+function isGraceExpired(
+  lastSuccessfulHeartbeatAtMs,
+  nowMs,
+  offlineGraceSeconds,
+  graceLockEnabled = false
+) {
+  if (!graceLockEnabled) return false;
   if (!lastSuccessfulHeartbeatAtMs || lastSuccessfulHeartbeatAtMs <= 0) return false;
   const graceSeconds =
     Number.isFinite(offlineGraceSeconds) && offlineGraceSeconds > 0
@@ -59,8 +65,13 @@ function isGraceExpired(lastSuccessfulHeartbeatAtMs, nowMs, offlineGraceSeconds)
   return nowMs - lastSuccessfulHeartbeatAtMs >= graceSeconds * 1000;
 }
 
-function shouldShowOfflineUnlockCard({ adminLocked, graceLocked, serverReachable }) {
-  if (graceLocked) return true;
+function shouldShowOfflineUnlockCard({
+  adminLocked,
+  graceLocked,
+  serverReachable,
+  graceLockEnabled = false,
+}) {
+  if (graceLockEnabled && graceLocked) return true;
   if (!adminLocked) return false;
   return !serverReachable;
 }

@@ -78,12 +78,13 @@ class OfflineUnlockUnitTest {
     }
 
     @Test
-    fun offlineGraceExpiresOnlyPastConfiguredThreshold() {
+    fun offlineGraceDisabledByDefaultAndExpiresOnlyWhenEnabled() {
         val lastOk = 1_700_000_000_000L
-        assertFalse(OfflineUnlockPolicy.isGraceExpired(0L, lastOk + 200_000L, 120))
-        assertFalse(OfflineUnlockPolicy.isGraceExpired(lastOk, lastOk + 119_999L, 120))
-        assertTrue(OfflineUnlockPolicy.isGraceExpired(lastOk, lastOk + 120_000L, 120))
-        assertTrue(OfflineUnlockPolicy.isGraceExpired(lastOk, lastOk + 45_000L, 45))
+        assertFalse(OfflineUnlockPolicy.isGraceExpired(lastOk, lastOk + 600_000L, 120))
+        assertFalse(OfflineUnlockPolicy.isGraceExpired(0L, lastOk + 200_000L, 120, graceLockEnabled = true))
+        assertFalse(OfflineUnlockPolicy.isGraceExpired(lastOk, lastOk + 119_999L, 120, graceLockEnabled = true))
+        assertTrue(OfflineUnlockPolicy.isGraceExpired(lastOk, lastOk + 120_000L, 120, graceLockEnabled = true))
+        assertTrue(OfflineUnlockPolicy.isGraceExpired(lastOk, lastOk + 45_000L, 45, graceLockEnabled = true))
     }
 
     @Test
@@ -111,11 +112,19 @@ class OfflineUnlockUnitTest {
                 serverReachable = false
             )
         )
-        assertTrue(
+        assertFalse(
             OfflineUnlockPolicy.shouldShowOfflineUnlockCard(
                 adminLocked = false,
                 graceLocked = true,
                 serverReachable = true
+            )
+        )
+        assertTrue(
+            OfflineUnlockPolicy.shouldShowOfflineUnlockCard(
+                adminLocked = false,
+                graceLocked = true,
+                serverReachable = true,
+                graceLockEnabled = true
             )
         )
         assertFalse(
@@ -125,5 +134,23 @@ class OfflineUnlockUnitTest {
                 serverReachable = false
             )
         )
+    }
+
+    @Test
+    fun reachabilityDebouncesThreeFailuresUnlessNoNetworkTransport() {
+        val f1 = OfflineUnlockPolicy.nextReachabilityState(true, 0, probeSucceeded = false, hasNetworkTransport = true)
+        assertEquals(true to 1, f1)
+
+        val f2 = OfflineUnlockPolicy.nextReachabilityState(f1.first, f1.second, probeSucceeded = false, hasNetworkTransport = true)
+        assertEquals(true to 2, f2)
+
+        val f3 = OfflineUnlockPolicy.nextReachabilityState(f2.first, f2.second, probeSucceeded = false, hasNetworkTransport = true)
+        assertEquals(false to 3, f3)
+
+        val recovered = OfflineUnlockPolicy.nextReachabilityState(f3.first, f3.second, probeSucceeded = true, hasNetworkTransport = true)
+        assertEquals(true to 0, recovered)
+
+        val noTransport = OfflineUnlockPolicy.nextReachabilityState(true, 0, probeSucceeded = false, hasNetworkTransport = false)
+        assertEquals(false to 3, noTransport)
     }
 }

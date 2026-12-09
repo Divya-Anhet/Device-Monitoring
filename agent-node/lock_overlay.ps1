@@ -20,6 +20,9 @@ $script:timeLabels = New-Object System.Collections.ArrayList
 $script:screensDirty = $false
 $script:lastScreenSignature = ""
 $script:verifyInFlight = $false
+$script:lastShowOfflineUnlock = $false
+$script:ipcFailureCount = 0
+$script:ipcReconnectingShown = $false
 
 # Primary UI controls
 $script:titleLabel = $null
@@ -88,6 +91,7 @@ function Apply-OverlayState {
 
     $showOfflineUnlock = [bool]$State.show_offline_unlock
     if (-not $showOfflineUnlock) {
+        $script:lastShowOfflineUnlock = $false
         if ($script:cardPanel) { $script:cardPanel.Visible = $false }
         if ($script:onlineNoticeLabel) {
             if ($State.online_notice) {
@@ -103,6 +107,7 @@ function Apply-OverlayState {
 
     $hasSecret = [bool]$State.has_secret
     if (-not $hasSecret) {
+        $script:lastShowOfflineUnlock = $false
         if ($script:reenrollLabel) { $script:reenrollLabel.Visible = $true }
         if ($script:challengeCaption) { $script:challengeCaption.Visible = $false }
         if ($script:challengeLabel) { $script:challengeLabel.Visible = $false }
@@ -134,6 +139,13 @@ function Apply-OverlayState {
             if ($script:statusLabel -and $State.status_message) {
                 $script:statusLabel.ForeColor = [System.Drawing.Color]::FromArgb(252, 165, 165)
                 $script:statusLabel.Text = $State.status_message
+            }
+        }
+
+        if (-not $script:lastShowOfflineUnlock) {
+            $script:lastShowOfflineUnlock = $true
+            if ($script:codeBox -and -not $script:codeBox.IsDisposed -and $script:codeBox.Visible -and $script:codeBox.Enabled) {
+                $null = $script:codeBox.Focus()
             }
         }
     }
@@ -409,14 +421,33 @@ function New-PrimaryOverlayForm {
 
     $form.Add_KeyDown({
         param($sender, $e)
-        $activeIsBox = ($form.ActiveControl -eq $script:codeBox)
-        if ($activeIsBox) {
-            if ($e.KeyCode -eq [System.Windows.Forms.Keys]::Return) {
+        $activeCtrl = if ($sender -and $sender.ActiveControl) { $sender.ActiveControl } else { $null }
+        $cardVisible = ($script:cardPanel -and $script:cardPanel.Visible)
+        $boxReady = ($cardVisible -and $script:codeBox -and $script:codeBox.Visible -and $script:codeBox.Enabled)
+        $activeIsBox = ($boxReady -and $activeCtrl -eq $script:codeBox)
+        $activeIsVerifyBtn = ($cardVisible -and $script:verifyBtn -and $script:verifyBtn.Visible -and $script:verifyBtn.Enabled -and $activeCtrl -eq $script:verifyBtn)
+
+        if ($boxReady -and $e.KeyCode -eq [System.Windows.Forms.Keys]::Tab -and -not $e.Alt -and -not $e.Control) {
+            if ($activeIsBox -and $script:verifyBtn -and $script:verifyBtn.Visible -and $script:verifyBtn.Enabled) {
+                $null = $script:verifyBtn.Focus()
+            } else {
+                $null = $script:codeBox.Focus()
+            }
+            $e.Handled = $true
+            $e.SuppressKeyPress = $true
+            return
+        }
+
+        if ($activeIsBox -or $activeIsVerifyBtn) {
+            if ($e.KeyCode -eq [System.Windows.Forms.Keys]::Return -and -not $e.Alt -and -not $e.Control) {
                 $e.Handled = $true
                 $e.SuppressKeyPress = $true
                 Submit-OfflineUnlock
                 return
             }
+        }
+
+        if ($activeIsBox) {
             $isDigit = (($e.KeyCode -ge [System.Windows.Forms.Keys]::D0 -and $e.KeyCode -le [System.Windows.Forms.Keys]::D9) -and -not $e.Shift -and -not $e.Alt -and -not $e.Control) -or
                        (($e.KeyCode -ge [System.Windows.Forms.Keys]::NumPad0 -and $e.KeyCode -le [System.Windows.Forms.Keys]::NumPad9) -and -not $e.Alt -and -not $e.Control)
             $isEdit = ($e.KeyCode -in @(
@@ -426,7 +457,7 @@ function New-PrimaryOverlayForm {
                 [System.Windows.Forms.Keys]::Right,
                 [System.Windows.Forms.Keys]::Home,
                 [System.Windows.Forms.Keys]::End
-            ))
+            )) -and -not $e.Alt -and -not $e.Control
             if ($isDigit -or $isEdit) {
                 return
             }
@@ -505,8 +536,24 @@ $timer.Add_Tick({
         Sync-OverlayScreens
     }
 
-    $state = Invoke-IpcRequest -Method "GET" -Path "/state" -TimeoutMs 800
-    Apply-OverlayState -State $state
+    $state = Invoke-IpcRequest -Method "GET" -Path "/state" -TimeoutMs 350
+    if ($null -eq $state) {
+        $script:ipcFailureCount++
+        if ($script:ipcFailureCount -ge 6 -and -not $script:verifyInFlight -and $script:statusLabel -and -not $script:statusLabel.IsDisposed) {
+            if ([string]::IsNullOrWhiteSpace($script:statusLabel.Text) -or $script:ipcReconnectingShown) {
+                $script:statusLabel.ForeColor = [System.Drawing.Color]::FromArgb(251, 191, 36)
+                $script:statusLabel.Text = "Reconnecting to agent..."
+                $script:ipcReconnectingShown = $true
+            }
+        }
+    } else {
+        $script:ipcFailureCount = 0
+        if ($script:ipcReconnectingShown -and $script:statusLabel -and -not $script:statusLabel.IsDisposed -and -not $state.status_message) {
+            $script:statusLabel.Text = ""
+        }
+        $script:ipcReconnectingShown = $false
+        Apply-OverlayState -State $state
+    }
 
     $nowText = "$(Get-Date -Format 'dddd, MMMM dd, yyyy HH:mm:ss')  |  Managed by your organization"
     foreach ($lbl in @($script:timeLabels)) {

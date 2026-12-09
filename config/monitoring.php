@@ -3,6 +3,8 @@
 return [
     'heartbeat_interval' => env('MONITORING_HEARTBEAT_INTERVAL', 10),
     'offline_after_seconds' => env('MONITORING_OFFLINE_AFTER_SECONDS', 60),
+    'offline_grace_lock_enabled' => (bool) env('MONITORING_OFFLINE_GRACE_LOCK_ENABLED', false),
+    'long_offline_hours' => (int) env('MONITORING_LONG_OFFLINE_HOURS', 24),
     'command_timeout_seconds' => env('MONITORING_COMMAND_TIMEOUT_SECONDS', 120),
     'allowed_command_types' => [
         'lock',

@@ -29,6 +29,7 @@ class AuditLog extends Model
         'employee.delete' => 'Employee deleted',
         'device_provisioned' => 'Device provisioned',
         'device_enrolled' => 'Device enrolled',
+        'device_enrollment_reset' => 'Device enrollment reset',
         'device_reassigned' => 'Device reassigned',
         'device_revoked' => 'Device access revoked',
         'command_issued' => 'Remote command issued',

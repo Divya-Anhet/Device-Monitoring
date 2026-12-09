@@ -43,11 +43,16 @@ class AgentService : Service() {
     private var lockReceiverRegistered = false
     private var networkCallbackRegistered = false
     private var pendingLockNow: Runnable? = null
+    private var consecutiveReachabilityFailures = 0
 
     override fun onBind(i: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startAsForeground()
+        if (!Store.offlineGraceLockEnabled && Store.graceLocked) {
+            Store.graceLocked = false
+            Store.graceLockMessage = ""
+        }
         if (Store.enrolled && Store.lastSuccessfulHeartbeatAt == 0L) {
             Store.lastSuccessfulHeartbeatAt = System.currentTimeMillis()
         }
@@ -202,7 +207,7 @@ class AgentService : Service() {
                 if (r.ok && r.json != null) {
                     val json = r.json
                     Store.lastSuccessfulHeartbeatAt = System.currentTimeMillis()
-                    Store.serverReachable = true
+                    recordReachability(succeeded = true)
                     // Heartbeat success clears ONLY the local offline-grace lock, never adminLocked.
                     LockController.clearGraceLock(this)
 
@@ -218,7 +223,7 @@ class AgentService : Service() {
                 } else {
                     Log.e(TAG, "heartbeat non-OK status=${r.code} msg=${r.message}")
                     if (r.code != 401) {
-                        Store.serverReachable = false
+                        recordReachability(succeeded = false)
                         LockController.refreshUi()
                         evaluateOfflineGraceLock()
                     }
@@ -232,7 +237,7 @@ class AgentService : Service() {
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "heartbeat cycle failed: ${e.message}", e)
-                Store.serverReachable = false
+                recordReachability(succeeded = false)
                 LockController.refreshUi()
                 evaluateOfflineGraceLock()
             }
@@ -242,15 +247,42 @@ class AgentService : Service() {
         }
     }
 
+    private fun recordReachability(succeeded: Boolean) {
+        val (nextReachable, nextFailures) = OfflineUnlockPolicy.nextReachabilityState(
+            currentReachable = Store.serverReachable,
+            consecutiveFailures = consecutiveReachabilityFailures,
+            probeSucceeded = succeeded,
+            hasNetworkTransport = Api.hasNetworkTransport(this)
+        )
+        consecutiveReachabilityFailures = nextFailures
+        if (Store.serverReachable != nextReachable) {
+            Store.serverReachable = nextReachable
+        }
+    }
+
     private fun evaluateOfflineGraceLock() {
         val now = System.currentTimeMillis()
-        if (OfflineUnlockPolicy.isGraceExpired(Store.lastSuccessfulHeartbeatAt, now, Store.offlineGraceSeconds)) {
+        if (OfflineUnlockPolicy.isGraceExpired(
+                Store.lastSuccessfulHeartbeatAt,
+                now,
+                Store.offlineGraceSeconds,
+                Store.offlineGraceLockEnabled
+            )
+        ) {
             LockController.applyGraceLock(this)
             syncLockReceiver(Store.effectiveLocked)
         }
     }
 
     private fun updateOfflineGraceFromHeartbeat(j: JSONObject) {
+        if (j.has("offline_grace_lock_enabled")) {
+            val enabled = j.optBoolean("offline_grace_lock_enabled", false)
+            Store.offlineGraceLockEnabled = enabled
+            if (!enabled && Store.graceLocked) {
+                LockController.clearGraceLock(this)
+                syncLockReceiver(Store.effectiveLocked)
+            }
+        }
         if (j.has("offline_grace_seconds")) {
             val grace = j.optInt("offline_grace_seconds", Store.offlineGraceSeconds)
             if (grace > 0) {

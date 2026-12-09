@@ -38,8 +38,10 @@ object Api {
                 val j = try { JSONObject(txt) } catch (e: Exception) { null }
                 Log.i(TAG, "HTTP POST $pathLabel -> ${r.code}")
                 if (auth && r.code == 401) {
-                    Log.e(TAG, "HTTP 401 on $pathLabel -> clearing enrollment")
+                    Log.e(TAG, "HTTP 401 on $pathLabel -> clearing enrollment and releasing lock UI")
                     Store.clearEnrollment()
+                    OverlayLockManager.hideIfShowing()
+                    LockActivity.instance?.let { act -> act.runOnUiThread { act.release() } }
                 }
                 Res(r.code, j)
             }

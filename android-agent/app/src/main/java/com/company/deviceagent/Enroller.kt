@@ -32,6 +32,7 @@ object Enroller {
             Store.deviceSecret = res.json.optString("device_secret", "")
             val grace = res.json.optInt("offline_grace_seconds", OfflineUnlockPolicy.DEFAULT_OFFLINE_GRACE_SECONDS)
             Store.offlineGraceSeconds = if (grace > 0) grace else OfflineUnlockPolicy.DEFAULT_OFFLINE_GRACE_SECONDS
+            Store.offlineGraceLockEnabled = res.json.optBoolean("offline_grace_lock_enabled", false)
             Store.lastSuccessfulHeartbeatAt = System.currentTimeMillis()
             Store.adminLocked = false
             Store.graceLocked = false

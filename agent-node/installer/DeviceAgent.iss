@@ -1,5 +1,5 @@
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.1"
+  #define MyAppVersion "1.0.2"
 #endif
 #ifndef StageDir
   #define StageDir "..\..\dist\stage"
@@ -101,17 +101,28 @@ var
   ResultCode: Integer;
   PsCmd: string;
 begin
+  Exec('schtasks.exe', '/Change /TN "DeviceMonitoringAgent" /Disable', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Exec('schtasks.exe', '/End /TN "DeviceMonitoringAgent"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 
   if DirExists(AppDir) then
   begin
+    SaveStringToFile(AddBackslash(AppDir) + 'unlock.signal', 'installer-stop', False);
+
     PsCmd := '-NoProfile -ExecutionPolicy Bypass -Command "' +
       'Get-CimInstance Win32_Process | Where-Object { ' +
-      '($_.Name -match ''powershell|pwsh'') -and ($_.CommandLine -like ''*lock_overlay.ps1*'' -or $_.CommandLine -like ''*screen_consent.ps1*'' -or $_.CommandLine -like ''*screen_indicator.ps1*'' -or $_.CommandLine -like ''*screen_capture.ps1*'') ' +
+      '(($_.Name -match ''powershell|pwsh'') -and ($_.CommandLine -like ''*lock_overlay.ps1*'' -or $_.CommandLine -like ''*screen_consent.ps1*'' -or $_.CommandLine -like ''*screen_indicator.ps1*'' -or $_.CommandLine -like ''*screen_capture.ps1*'')) -or ' +
+      '($_.Name -eq ''wscript.exe'' -and $_.CommandLine -like ''*run-agent.vbs*'') -or ' +
+      '($_.Name -eq ''node.exe'' -and ($_.CommandLine -like ''*agent.js*'' -or $_.CommandLine -like ''*DeviceAgent*'' -or $_.ExecutablePath -like ''*DeviceAgent*'')) ' +
       '} | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; ' +
-      'Get-CimInstance Win32_Process | Where-Object { ' +
-      '$_.Name -eq ''node.exe'' -and ($_.CommandLine -like ''*agent.js*'' -or $_.CommandLine -like ''*DeviceAgent*'' -or $_.ExecutablePath -like ''*DeviceAgent*'') ' +
-      '} | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep -Milliseconds 400"';
+      'for ($i = 0; $i -lt 40; $i++) { ' +
+      '  $remaining = @(Get-CimInstance Win32_Process | Where-Object { ' +
+      '    (($_.Name -match ''powershell|pwsh'') -and $_.CommandLine -like ''*lock_overlay.ps1*'') -or ' +
+      '    ($_.Name -eq ''wscript.exe'' -and $_.CommandLine -like ''*run-agent.vbs*'') -or ' +
+      '    ($_.Name -eq ''node.exe'' -and ($_.CommandLine -like ''*agent.js*'' -or $_.CommandLine -like ''*DeviceAgent*'' -or $_.ExecutablePath -like ''*DeviceAgent*'')) ' +
+      '  }); ' +
+      '  if ($remaining.Count -eq 0) { break }; ' +
+      '  Start-Sleep -Milliseconds 200 ' +
+      '}"';
     Exec('powershell.exe', PsCmd, AppDir, SW_HIDE, ewWaitUntilTerminated, ResultCode);
     DeleteFile(AddBackslash(AppDir) + 'unlock.signal');
     DeleteFile(AddBackslash(AppDir) + 'agent.lock');
@@ -158,6 +169,7 @@ begin
       AppendAgentLog(AppDir, 'WARN', 'Task Scheduler registration was blocked or failed for current user; HKCU\Software\Microsoft\Windows\CurrentVersion\Run will provide per-user autostart.');
     end;
   end;
+  Exec('schtasks.exe', '/Change /TN "DeviceMonitoringAgent" /Enable', '', SW_HIDE, ewWaitUntilTerminated, SchtasksExit);
 end;
 
 procedure InitializeWizard;

@@ -89,7 +89,8 @@ class KeepaliveReceiver : BroadcastReceiver() {
             if (OfflineUnlockPolicy.isGraceExpired(
                     Store.lastSuccessfulHeartbeatAt,
                     System.currentTimeMillis(),
-                    Store.offlineGraceSeconds
+                    Store.offlineGraceSeconds,
+                    Store.offlineGraceLockEnabled
                 )
             ) {
                 LockController.applyGraceLock(context)
@@ -107,7 +108,8 @@ class KeepaliveWorker(appContext: Context, params: WorkerParameters) : Coroutine
             if (OfflineUnlockPolicy.isGraceExpired(
                     Store.lastSuccessfulHeartbeatAt,
                     System.currentTimeMillis(),
-                    Store.offlineGraceSeconds
+                    Store.offlineGraceSeconds,
+                    Store.offlineGraceLockEnabled
                 )
             ) {
                 LockController.applyGraceLock(applicationContext)

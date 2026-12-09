@@ -181,6 +181,19 @@
                         Reassign Employee
                     </button>
 
+                    <form method="POST" action="{{ route('admin.devices.reset-enrollment', $device) }}" onsubmit="return confirm('Reset enrollment for this device? Current agent tokens and offline unlock secrets will be invalidated immediately.');" class="inline">
+                        @csrf
+                        <button
+                            type="submit"
+                            class="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2 text-sm font-medium text-amber-800 hover:bg-amber-100 shadow-xs transition"
+                        >
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+                            </svg>
+                            Reset Enrollment
+                        </button>
+                    </form>
+
                     <form method="POST" action="{{ route('admin.devices.revoke', $device) }}" onsubmit="return confirm('Revoke this device enrollment? Client agent access and all future telemetry will be immediately terminated.');" class="inline">
                         @csrf
                         <button
@@ -355,6 +368,13 @@
                             <p class="mt-1 text-xs text-slate-500" x-text="'Last seen ' + live.last_seen_human">
                                 Last seen {{ $device->last_seen_at?->diffForHumans() }}
                             </p>
+                            <span
+                                x-show="live.is_long_offline"
+                                @if (! $device->isLongOffline()) style="display: none;" @endif
+                                class="mt-1.5 inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 ring-1 ring-inset ring-amber-600/20"
+                            >
+                                Offline over {{ max(1, (int) config('monitoring.long_offline_hours', 24)) }}h (check device)
+                            </span>
                         </div>
                         <div x-show="!live.is_online && !live.last_seen_human" @if ($device->isOnline() || $device->last_seen_at) style="display: none;" @endif>
                             <span class="text-sm font-semibold text-slate-400">Never Connected</span>

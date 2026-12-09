@@ -73,6 +73,11 @@ object OverlayLockManager {
         }
     }
 
+    fun hideIfShowing() {
+        val ctx = overlayView?.context?.applicationContext ?: return
+        hide(ctx)
+    }
+
     fun hide(context: Context) {
         val app = context.applicationContext
         runOnMainSync {
@@ -93,7 +98,6 @@ object OverlayLockManager {
     @Suppress("DEPRECATION")
     private fun buildLayoutParams(): WindowManager.LayoutParams {
         val flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
             WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
             WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
             WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD

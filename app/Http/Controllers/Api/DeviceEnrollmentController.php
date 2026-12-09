@@ -61,6 +61,14 @@ class DeviceEnrollmentController extends Controller
                     return ['status' => 'unauthorized'];
                 }
 
+                // If this record was reset for re-enrollment, bind it strictly to its existing hardware_uuid
+                if ($lockedDevice->hardware_uuid && $lockedDevice->hardware_uuid !== $request->hardware_uuid) {
+                    return [
+                        'status' => 'hardware_mismatch',
+                        'device' => $lockedDevice,
+                    ];
+                }
+
                 // Check inside the transaction if another record holds the same hardware_uuid
                 $existingDevice = Device::where('hardware_uuid', $request->hardware_uuid)
                     ->where('id', '!=', $lockedDevice->id)
@@ -133,6 +141,17 @@ class DeviceEnrollmentController extends Controller
             ], Response::HTTP_UNAUTHORIZED);
         }
 
+        if ($outcome['status'] === 'hardware_mismatch') {
+            AuditLogger::log('device_enrollment_conflict', $outcome['device'], [
+                'hardware_uuid' => $request->hardware_uuid,
+                'reason' => 'reset_hardware_mismatch',
+            ]);
+
+            return response()->json([
+                'message' => 'Hardware UUID mismatch. This reset enrollment token is bound to a different device.',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
         if ($outcome['status'] === 'conflict') {
             return $this->duplicateHardwareResponse(
                 $device,
@@ -153,6 +172,7 @@ class DeviceEnrollmentController extends Controller
             'device_token' => $outcome['plain_api_token'], // Returned ONLY ONCE in enrollment handshake
             'device_secret' => $outcome['device_secret'], // Returned ONLY ONCE for offline HMAC unlock
             'offline_grace_seconds' => (int) ($enrolledDevice->offline_grace_seconds ?? 120),
+            'offline_grace_lock_enabled' => (bool) config('monitoring.offline_grace_lock_enabled', false),
             'enrolled_at' => $enrolledDevice->enrolled_at->toIso8601String(),
         ], Response::HTTP_OK);
     }
@@ -299,6 +319,7 @@ class DeviceEnrollmentController extends Controller
                 config('monitoring.heartbeat_interval', 10)
             ),
             'offline_grace_seconds' => (int) ($device->offline_grace_seconds ?? 120),
+            'offline_grace_lock_enabled' => (bool) config('monitoring.offline_grace_lock_enabled', false),
             'admin_locked' => (bool) $device->admin_locked,
             'lock_message' => 'This device has been locked by your administrator',
             'screen_session' => $screenSessionPayload,

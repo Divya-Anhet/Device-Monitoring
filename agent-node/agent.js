@@ -46,6 +46,31 @@ function saveConfig(config) {
   }
 }
 
+function clearEnrollmentStateFiles({ baseDir = __dirname, config = {}, saveConfigFn = saveConfig } = {}) {
+  if (config && typeof config === 'object') {
+    delete config.api_token;
+    delete config.device_uid;
+    saveConfigFn(config);
+  }
+
+  const filesToRemove = [
+    'device_secret.dpapi',
+    'lock_state.json',
+    'offline_unlock_queue.json',
+    'executed_commands.json',
+  ];
+  for (const filename of filesToRemove) {
+    const target = path.join(baseDir, filename);
+    try {
+      if (fs.existsSync(target)) {
+        fs.unlinkSync(target);
+      }
+    } catch (err) {
+      logger.warn(`Failed to remove ${filename} during 401 reset`, err.message);
+    }
+  }
+}
+
 function askQuestion(query) {
   const rl = readline.createInterface({
     input: process.stdin,
@@ -392,6 +417,52 @@ async function main() {
   // Independent Periodic Heartbeat Routine (never blocked by consent dialogs or screen capture)
   let heartbeatInFlight = false;
   let shuttingDown = false;
+  let reauthInProgress = false;
+
+  async function handleUnauthorizedReset(sourceEndpoint = 'api') {
+    if (shuttingDown || reauthInProgress) return;
+    reauthInProgress = true;
+    logger.warn(`Received HTTP 401 from ${sourceEndpoint}; clearing local enrollment and returning to setup.`);
+
+    try {
+      if (heartbeatTimer) {
+        clearTimeout(heartbeatTimer);
+        heartbeatTimer = null;
+      }
+      if (!isMockMode) {
+        windowTracker.stop();
+        sessionMonitor.stop();
+        appScanner.stop();
+      }
+      await screenManager.shutdown();
+
+      lockManager.stopWatchdog();
+      lockManager.closeIpcServer();
+      lockManager.adminLocked = false;
+      lockManager.graceLocked = false;
+      lockManager.stopOverlay();
+      lockManager.writeSignalFile();
+
+      clearEnrollmentStateFiles({ baseDir: __dirname, config, saveConfigFn: saveConfig });
+      apiClient.setCredentials(null, null);
+
+      await ensureEnrolled(config, apiClient, secretStore);
+      lockManager.reloadSecretStore();
+      lockManager.startWatchdog();
+
+      if (!isMockMode) {
+        await windowTracker.init();
+        windowTracker.start(() => currentUsername);
+        sessionMonitor.start();
+        appScanner.start();
+      }
+      scheduleNextHeartbeat();
+    } finally {
+      reauthInProgress = false;
+    }
+  }
+
+  apiClient.setOnUnauthorized((endpoint) => handleUnauthorizedReset(endpoint));
 
   function scheduleNextHeartbeat() {
     if (shuttingDown) return;
@@ -443,6 +514,10 @@ async function main() {
       // Server heartbeat success clears ONLY local offline-grace lock, never admin_locked.
       await lockManager.clearGraceLock();
 
+  if (res.offline_grace_lock_enabled !== undefined) {
+        lockManager.setOfflineGraceLockEnabled(Boolean(res.offline_grace_lock_enabled));
+      }
+
       if (res.offline_grace_seconds) {
         lockManager.setOfflineGraceSeconds(res.offline_grace_seconds);
       }
@@ -489,7 +564,9 @@ async function main() {
       });
     } catch (err) {
       logger.warn(`Heartbeat warning (${err.message}). Will retry next cycle.`);
-      if (err?.status !== 401) {
+      if (err?.status === 401) {
+        await handleUnauthorizedReset('heartbeat');
+      } else {
         lockManager.setServerReachable(false);
         await lockManager.evaluateGraceTimeout().catch((graceErr) => {
           logger.error('Offline grace evaluation error', graceErr.message);
@@ -546,7 +623,13 @@ async function main() {
   process.on('SIGTERM', () => handleExit('SIGTERM'));
 }
 
-main().catch((err) => {
-  logger.error('Fatal agent error', err);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((err) => {
+    logger.error('Fatal agent error', err);
+    process.exit(1);
+  });
+}
+
+module.exports = {
+  clearEnrollmentStateFiles,
+};

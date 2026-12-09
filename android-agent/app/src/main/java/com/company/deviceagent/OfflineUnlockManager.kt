@@ -24,7 +24,8 @@ object OfflineUnlockManager {
     fun hasSecret(): Boolean = Store.deviceSecret.isNotBlank()
 
     fun isOfflineOrGraceLocked(context: Context): Boolean {
-        if (Store.graceLocked) return true
+        val graceEnabled = Store.offlineGraceLockEnabled
+        if (graceEnabled && Store.graceLocked) return true
         val app = context.applicationContext
         if (!Api.hasNetworkTransport(app)) {
             if (Store.serverReachable) {
@@ -33,13 +34,15 @@ object OfflineUnlockManager {
             return OfflineUnlockPolicy.shouldShowOfflineUnlockCard(
                 adminLocked = Store.adminLocked,
                 graceLocked = Store.graceLocked,
-                serverReachable = false
+                serverReachable = false,
+                graceLockEnabled = graceEnabled
             )
         }
         return OfflineUnlockPolicy.shouldShowOfflineUnlockCard(
             adminLocked = Store.adminLocked,
             graceLocked = Store.graceLocked,
-            serverReachable = Store.serverReachable
+            serverReachable = Store.serverReachable,
+            graceLockEnabled = graceEnabled
         )
     }
 

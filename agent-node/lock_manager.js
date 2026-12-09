@@ -51,6 +51,12 @@ class LockManager {
       options.enableIpcServer !== undefined
         ? Boolean(options.enableIpcServer)
         : !options.spawnFn && !this.isMockMode;
+    this.cleanupOrphanOverlaysFn =
+      typeof options.cleanupOrphanOverlaysFn === 'function'
+        ? options.cleanupOrphanOverlaysFn
+        : !options.spawnFn && !this.isMockMode
+        ? (excludePid) => this.defaultCleanupOrphanOverlays(excludePid)
+        : () => 0;
 
     const storedSecret =
       typeof options.deviceSecret === 'string'
@@ -67,7 +73,13 @@ class LockManager {
 
     this.adminLocked = false;
     this.graceLocked = false;
+    this.offlineGraceLockEnabled = Boolean(options.offlineGraceLockEnabled ?? false);
     this.serverReachable = options.serverReachable !== undefined ? Boolean(options.serverReachable) : true;
+    this.reachabilityFailureThreshold =
+      Number.isInteger(options.reachabilityFailureThreshold) && options.reachabilityFailureThreshold > 0
+        ? options.reachabilityFailureThreshold
+        : 3;
+    this.consecutiveReachabilityFailures = 0;
     this.lockMessage = DEFAULT_LOCK_MESSAGE;
     this.graceLockMessage = '';
     this.offlineChallenge = '';
@@ -105,6 +117,18 @@ class LockManager {
       loaded.offlineGraceSeconds || OfflineUnlockCrypto.DEFAULT_OFFLINE_GRACE_SECONDS;
   }
 
+  setOfflineGraceLockEnabled(enabled) {
+    this.offlineGraceLockEnabled = Boolean(enabled);
+    if (!this.offlineGraceLockEnabled && this.graceLocked) {
+      this.graceLocked = false;
+      this.graceLockMessage = '';
+      if (!this.adminLocked && this.isOverlayRunning()) {
+        this.stopOverlay();
+      }
+      this.persistCurrentState();
+    }
+  }
+
   setOfflineGraceSeconds(seconds) {
     const safe = parseInt(seconds, 10);
     if (!Number.isFinite(safe) || safe <= 0) return;
@@ -132,6 +156,33 @@ class LockManager {
       }
     } catch {
       // Process may have already exited
+    }
+  }
+
+  defaultCleanupOrphanOverlays(excludePid = this.overlayPid) {
+    if (process.platform !== 'win32') return 0;
+    const excludeClause =
+      Number.isInteger(excludePid) && excludePid > 0 ? ` -and $_.ProcessId -ne ${excludePid}` : '';
+    const psCmd =
+      `$killed = 0; ` +
+      `Get-CimInstance Win32_Process | Where-Object { ` +
+      `($_.Name -match 'powershell|pwsh') -and $_.CommandLine -like '*lock_overlay.ps1*'${excludeClause} ` +
+      `} | ForEach-Object { ` +
+      `Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue; $killed++ ` +
+      `}; Write-Output $killed`;
+    try {
+      const out = execSync(
+        `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "${psCmd}"`,
+        { encoding: 'utf8', timeout: 5000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }
+      );
+      const killed = parseInt(String(out || '').trim(), 10) || 0;
+      if (killed > 0) {
+        logger.warn(`Terminated ${killed} orphan lock overlay process(es) before starting new overlay`);
+      }
+      return killed;
+    } catch (err) {
+      logger.warn('Failed to clean up orphan lock overlay processes', err.message);
+      return 0;
     }
   }
 
@@ -271,6 +322,7 @@ class LockManager {
       adminLocked: this.adminLocked,
       graceLocked: this.graceLocked,
       serverReachable: this.serverReachable,
+      graceLockEnabled: this.offlineGraceLockEnabled,
     });
     const challenge = hasSecret && this.effectiveLocked ? this.getOrCreateChallenge() : '';
     return {
@@ -295,11 +347,26 @@ class LockManager {
     };
   }
 
-  setServerReachable(isReachable) {
-    const next = Boolean(isReachable);
-    if (this.serverReachable !== next) {
-      this.serverReachable = next;
-      if (!next && this.lastStatusMessage.startsWith('Device is online')) {
+  setServerReachable(isReachable, { immediate = false } = {}) {
+    const reachable = Boolean(isReachable);
+    if (reachable) {
+      this.consecutiveReachabilityFailures = 0;
+      this.serverReachable = true;
+      return;
+    }
+
+    if (immediate) {
+      this.consecutiveReachabilityFailures = this.reachabilityFailureThreshold;
+    } else {
+      this.consecutiveReachabilityFailures += 1;
+      if (this.consecutiveReachabilityFailures < this.reachabilityFailureThreshold) {
+        return;
+      }
+    }
+
+    if (this.serverReachable !== false) {
+      this.serverReachable = false;
+      if (this.lastStatusMessage.startsWith('Device is online')) {
         this.lastStatusMessage = '';
       }
     }
@@ -413,6 +480,8 @@ class LockManager {
       return;
     }
 
+    this.cleanupOrphanOverlaysFn(this.overlayPid);
+
     const args = [
       '-NoProfile',
       '-ExecutionPolicy',
@@ -497,6 +566,15 @@ class LockManager {
     this.offlineFailedAttempts = saved.offline_failed_attempts || 0;
     this.offlineLockoutUntilMs = saved.offline_lockout_until_ms || 0;
     this.lastSuccessfulHeartbeatAt = saved.last_successful_heartbeat_at || 0;
+
+    // Terminate any lingering lock_overlay.ps1 from a prior agent instance/reinstall
+    this.cleanupOrphanOverlaysFn(this.overlayPid);
+
+    if (!this.offlineGraceLockEnabled && this.graceLocked) {
+      this.graceLocked = false;
+      this.graceLockMessage = '';
+      this.persistCurrentState();
+    }
 
     if (this.effectiveLocked) {
       if (this.hasSecret()) {
@@ -594,11 +672,15 @@ class LockManager {
   }
 
   async evaluateGraceTimeout(nowMs = this.nowFn()) {
+    if (!this.offlineGraceLockEnabled) {
+      return false;
+    }
     if (
       OfflineUnlockCrypto.isGraceExpired(
         this.lastSuccessfulHeartbeatAt,
         nowMs,
-        this.offlineGraceSeconds
+        this.offlineGraceSeconds,
+        this.offlineGraceLockEnabled
       )
     ) {
       if (!this.graceLocked) {

@@ -63,6 +63,10 @@ object Store {
         get() = sp.getString("device_secret", "") ?: ""
         set(v) { sp.edit().putString("device_secret", v).commit() }
 
+    var offlineGraceLockEnabled: Boolean
+        get() = sp.getBoolean("offline_grace_lock_enabled", false)
+        set(v) { sp.edit().putBoolean("offline_grace_lock_enabled", v).commit() }
+
     var offlineGraceSeconds: Int
         get() = sp.getInt("offline_grace_seconds", OfflineUnlockPolicy.DEFAULT_OFFLINE_GRACE_SECONDS)
             .let { if (it > 0) it else OfflineUnlockPolicy.DEFAULT_OFFLINE_GRACE_SECONDS }
@@ -106,6 +110,7 @@ object Store {
         deviceSecret = ""
         adminLocked = false
         graceLocked = false
+        offlineGraceLockEnabled = false
         serverReachable = true
         graceLockMessage = ""
         offlineChallenge = ""

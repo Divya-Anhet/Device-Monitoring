@@ -115,8 +115,8 @@
                 class="p-10 text-center text-slate-200 space-y-3"
             >
                 <div class="h-10 w-10 mx-auto rounded-full border-2 border-amber-400 border-t-transparent animate-spin"></div>
-                <h2 class="text-base font-semibold">Waiting for employee approval</h2>
-                <p class="text-xs text-slate-400">A consent prompt has been sent to the employee's screen.</p>
+                <h2 class="text-base font-semibold">Waiting for the Windows agent to authorize viewing</h2>
+                <p class="text-xs text-slate-400">Viewing begins when the Windows agent confirms employee approval.</p>
             </div>
 
             <div
@@ -134,7 +134,7 @@
                 class="p-10 text-center text-amber-200 space-y-2"
             >
                 <h2 class="text-base font-semibold">Request Expired</h2>
-                <p class="text-xs text-amber-300/80">The consent prompt timed out before the employee responded.</p>
+                <p class="text-xs text-amber-300/80">The Windows agent did not confirm approval before the request expired.</p>
             </div>
 
             <div

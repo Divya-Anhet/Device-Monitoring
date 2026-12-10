@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\BrowserActivityController;
 use App\Http\Controllers\Api\DeviceEnrollmentController;
 use App\Http\Controllers\Api\DeviceScreenSessionController;
 use App\Http\Middleware\AuthenticateDeviceToken;
@@ -18,6 +19,11 @@ Route::prefix('v1/devices')->group(function () {
     Route::post('/enroll', [DeviceEnrollmentController::class, 'enroll'])
         ->middleware('throttle:30,1')
         ->name('api.v1.devices.enroll');
+
+    Route::post('/{uid}/browser-activity', [BrowserActivityController::class, 'store'])
+        ->where('uid', 'DEV-[A-Z0-9]{8}')
+        ->middleware('throttle:120,1')
+        ->name('api.v1.devices.browser-activity');
 
     // Authenticated Device Agent Telemetry & Activity Routes (120 req / min throttle)
     Route::middleware([AuthenticateDeviceToken::class, 'throttle:120,1'])->group(function () {

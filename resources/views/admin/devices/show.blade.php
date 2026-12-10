@@ -568,8 +568,23 @@
                                 </dd>
                             </div>
                         </dl>
+                        <form method="POST" action="{{ route('admin.devices.placement', $device) }}" class="mt-5 grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2">
+                            @csrf
+                            @method('PATCH')
+                            <label class="text-sm font-medium text-slate-700">Zone
+                                <input name="zone" maxlength="120" value="{{ old('zone', $device->zone) }}" placeholder="Unassigned" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2">
+                            </label>
+                            <label class="text-sm font-medium text-slate-700">Location
+                                <input name="location" maxlength="120" value="{{ old('location', $device->location) }}" placeholder="Unassigned" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2">
+                            </label>
+                            @foreach ($errors->placement->all() as $error)
+                                <p class="text-sm text-rose-700 sm:col-span-2">{{ $error }}</p>
+                            @endforeach
+                            <button class="justify-self-start rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white sm:col-span-2">Save zone and location</button>
+                        </form>
                     </div>
                 </div>
+                <a href="{{ route('admin.devices.browser', $device) }}" class="inline-flex rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-indigo-700">Chrome Activity</a>
             </div>
 
             <!-- Assigned Employee Card & Quick Reassign Trigger -->

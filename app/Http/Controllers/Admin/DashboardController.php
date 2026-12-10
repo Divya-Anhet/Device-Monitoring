@@ -23,8 +23,14 @@ class DashboardController extends Controller
             'offline_devices' => Device::where('status', 'enrolled')->where(function ($q) use ($offlineSeconds) {
                 $q->whereNull('last_seen_at')->orWhere('last_seen_at', '<', now()->subSeconds($offlineSeconds));
             })->count(),
-            'locked_devices' => Device::where('status', 'enrolled')->where('locked_state', true)->count(),
-            'unlocked_devices' => Device::where('status', 'enrolled')->where('locked_state', false)->count(),
+            'locked_devices' => Device::where('status', 'enrolled')->where(function ($q) {
+                $q->where('admin_locked', true)->orWhere('locked_state', true);
+            })->count(),
+            'unlocked_devices' => Device::where('status', 'enrolled')
+                ->where('admin_locked', false)
+                ->where('locked_state', false)
+                ->count(),
+            'admin_locked_devices' => Device::where('status', 'enrolled')->where('admin_locked', true)->count(),
             'total_employees' => Employee::count(),
         ];
 

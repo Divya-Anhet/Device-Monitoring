@@ -1,6 +1,7 @@
 param(
     [string]$AdminName = "Administrator",
-    [int]$TimeoutSeconds = 30
+    [int]$TimeoutSeconds = 30,
+    [switch]$CanRemember
 )
 
 Add-Type -AssemblyName System.Windows.Forms
@@ -67,7 +68,7 @@ $script:remaining = [Math]::Max(1, $TimeoutSeconds)
 
 $form = New-Object System.Windows.Forms.Form
 $form.Text = "DeviceMonitoringScreenConsent"
-$form.Size = New-Object System.Drawing.Size(440, 210)
+$form.ClientSize = New-Object System.Drawing.Size(440, 215)
 $form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedDialog
 $form.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen
 $form.MaximizeBox = $false
@@ -98,16 +99,23 @@ $countdownLabel.Location = New-Object System.Drawing.Point(22, 102)
 $countdownLabel.Size = New-Object System.Drawing.Size(220, 22)
 $countdownLabel.ForeColor = [System.Drawing.Color]::FromArgb(251, 191, 36)
 
+$rememberBox = New-Object System.Windows.Forms.CheckBox
+$rememberBox.Text = "Allow this admin's future requests without prompting. Stop on the sharing bar resets this choice."
+$rememberBox.Location = New-Object System.Drawing.Point(22, 127)
+$rememberBox.Size = New-Object System.Drawing.Size(392, 36)
+$rememberBox.ForeColor = [System.Drawing.Color]::White
+$rememberBox.Visible = $CanRemember.IsPresent
+
 $allowBtn = New-Object System.Windows.Forms.Button
 $allowBtn.Text = "Allow"
 $allowBtn.Size = New-Object System.Drawing.Size(95, 34)
-$allowBtn.Location = New-Object System.Drawing.Point(210, 130)
+$allowBtn.Location = New-Object System.Drawing.Point(210, 171)
 $allowBtn.BackColor = [System.Drawing.Color]::FromArgb(16, 185, 129)
 $allowBtn.ForeColor = [System.Drawing.Color]::White
 $allowBtn.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
 $allowBtn.FlatAppearance.BorderSize = 0
 $allowBtn.Add_Click({
-    $script:decision = "ALLOW"
+    $script:decision = if ($CanRemember -and $rememberBox.Checked) { "ALLOW_FUTURE" } else { "ALLOW" }
     $script:decided = $true
     $form.Close()
 })
@@ -115,7 +123,7 @@ $allowBtn.Add_Click({
 $denyBtn = New-Object System.Windows.Forms.Button
 $denyBtn.Text = "Deny"
 $denyBtn.Size = New-Object System.Drawing.Size(95, 34)
-$denyBtn.Location = New-Object System.Drawing.Point(317, 130)
+$denyBtn.Location = New-Object System.Drawing.Point(317, 171)
 $denyBtn.BackColor = [System.Drawing.Color]::FromArgb(225, 29, 72)
 $denyBtn.ForeColor = [System.Drawing.Color]::White
 $denyBtn.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
@@ -128,7 +136,7 @@ $denyBtn.Add_Click({
 
 $form.AcceptButton = $null
 $form.CancelButton = $denyBtn
-$form.Controls.AddRange(@($msgLabel, $subLabel, $countdownLabel, $allowBtn, $denyBtn))
+$form.Controls.AddRange(@($msgLabel, $subLabel, $countdownLabel, $rememberBox, $allowBtn, $denyBtn))
 
 $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = 1000

@@ -82,7 +82,7 @@
                 <div class="relative overflow-hidden rounded-xl bg-white p-5 shadow-xs border border-slate-200">
                     <div class="flex items-center justify-between">
                         <div>
-                            <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">Lock Status</p>
+                            <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">Locked Devices</p>
                             <div class="mt-2 flex items-baseline gap-2">
                                 <span class="text-2xl font-bold tracking-tight text-amber-600">{{ number_format($stats['locked_devices'] ?? 0) }}</span>
                                 <span class="text-xs font-medium text-slate-500">locked</span>
@@ -98,8 +98,7 @@
                         </div>
                     </div>
                     <div class="mt-4 flex items-center gap-1.5 text-xs text-slate-500">
-                        <span class="h-2 w-2 rounded-full {{ ($stats['locked_devices'] ?? 0) > 0 ? 'bg-amber-500' : 'bg-emerald-500' }}"></span>
-                        <span>Enrolled device lock state</span>
+                        <span class="inline-flex items-center rounded-md bg-rose-50 px-1.5 py-0.5 font-medium text-rose-700">{{ number_format($stats['admin_locked_devices'] ?? 0) }} admin-locked</span>
                     </div>
                 </div>
 

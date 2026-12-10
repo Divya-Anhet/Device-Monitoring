@@ -141,6 +141,21 @@ class DeviceController extends Controller
         return view('admin.devices.show', compact('device', 'activeEmployees', 'liveSnapshot'));
     }
 
+    public function updatePlacement(Request $request, Device $device): RedirectResponse
+    {
+        $placement = $request->validateWithBag('placement', [
+            'zone' => ['present', 'nullable', 'string', 'max:120'],
+            'location' => ['present', 'nullable', 'string', 'max:120'],
+        ]);
+
+        DB::transaction(function () use ($device, $placement) {
+            $device->update($placement);
+            AuditLogger::log('device_placement_updated', $device, $placement);
+        });
+
+        return back()->with('status', 'Device zone and location saved.');
+    }
+
     /**
      * Return live telemetry and current activity snapshot as JSON for polling.
      */
@@ -285,6 +300,7 @@ class DeviceController extends Controller
         }
 
         DB::transaction(function () use ($device, $newEmployee, $request) {
+            $device = Device::whereKey($device->id)->lockForUpdate()->firstOrFail();
             $previousEmployeeId = $device->employee_id;
 
             // End any currently active assignment record
@@ -293,7 +309,7 @@ class DeviceController extends Controller
                 ->update(['ended_at' => now()]);
 
             // Update the device record to point to the new employee
-            $device->update(['employee_id' => $newEmployee->id]);
+            $device->update(['employee_id' => $newEmployee->id, 'browser_token_hash' => null]);
 
             // Create new assignment record in history
             $device->assignments()->create([
@@ -355,6 +371,7 @@ class DeviceController extends Controller
             'status' => 'revoked',
             'hardware_uuid' => null,
             'api_token_hash' => null,
+            'browser_token_hash' => null,
             'device_secret' => null,
             'enrollment_token_hash' => null,
             'enrollment_token_expires_at' => null,
@@ -383,6 +400,7 @@ class DeviceController extends Controller
         $device->update([
             'status' => 'pending',
             'api_token_hash' => null,
+            'browser_token_hash' => null,
             'device_secret' => null,
             'enrollment_token_hash' => hash('sha256', $plainEnrollmentToken),
             'enrollment_token_expires_at' => now()->addHours(48),

@@ -29,6 +29,8 @@ class ScreenSession extends Model
         'device_offline' => 'Device went offline',
         'lock_active' => 'Device locked by administrator',
         'agent_stopped' => 'Agent stopped',
+        'indicator_unavailable' => 'Sharing indicator unavailable',
+        'approval_scope_changed' => 'Device assignment or authorization changed',
     ];
 
     protected $fillable = [

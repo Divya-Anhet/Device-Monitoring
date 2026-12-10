@@ -117,10 +117,10 @@ class ApiClient {
     });
   }
 
-  async respondScreenSession(sessionId, allow) {
+  async respondScreenSession(sessionId, allow, consentMode = 'interactive') {
     return this.request(`/screen-sessions/${sessionId}/respond`, {
       method: 'POST',
-      body: JSON.stringify({ allow: Boolean(allow) }),
+      body: JSON.stringify({ allow: Boolean(allow), consent_mode: consentMode }),
     });
   }
 

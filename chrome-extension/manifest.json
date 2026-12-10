@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "minimum_chrome_version": "120",
+  "name": "Device Monitoring Chrome Activity",
+  "description": "Shares work-profile site visits and completed download names with your organization's Device Monitoring dashboard when you enable reporting.",
+  "version": "1.0.2",
+  "incognito": "not_allowed",
+  "permissions": ["storage", "alarms"],
+  "optional_permissions": ["history", "downloads"],
+  "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+  "action": { "default_popup": "popup.html", "default_title": "Chrome activity reporting" },
+  "background": { "service_worker": "worker.js" }
+}

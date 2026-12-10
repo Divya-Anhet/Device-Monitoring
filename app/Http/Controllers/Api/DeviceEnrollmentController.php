@@ -297,10 +297,19 @@ class DeviceEnrollmentController extends Controller
             ->latest('id')
             ->first();
 
+        $approvalScope = null;
+        if ($openScreenSession?->requester?->isSuperAdmin() && $device->employee_id && $device->api_token_hash) {
+            $assignmentId = $device->assignments()->whereNull('ended_at')->value('id') ?? 0;
+            $approvalScope = hash_hmac('sha256', implode(':', [
+                $device->id, $device->employee_id, $assignmentId, $openScreenSession->requested_by,
+            ]), $device->api_token_hash);
+        }
+
         $screenSessionPayload = $openScreenSession ? [
             'id' => $openScreenSession->id,
             'status' => $openScreenSession->status,
             'requested_by_name' => $openScreenSession->requester?->name ?? 'Administrator',
+            'approval_scope' => $approvalScope,
             'consent_timeout' => (int) config('monitoring.screen_view.consent_timeout', 30),
             'frame_interval' => (int) config('monitoring.screen_view.frame_interval', 2),
             'max_duration' => (int) config('monitoring.screen_view.max_duration', 900),

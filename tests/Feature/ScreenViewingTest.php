@@ -159,6 +159,9 @@ class ScreenViewingTest extends TestCase
                 ],
             ]);
 
+        $approvalScope = $hb1->json('screen_session.approval_scope');
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $approvalScope);
+
         // 3. Cannot upload frame before employee ALLOWs
         $this->postRawFrame($this->plainToken, $session, $this->sampleJpeg('BEFORE'))
             ->assertStatus(422)
@@ -177,9 +180,13 @@ class ScreenViewingTest extends TestCase
 
         // 5. Owning device responds ALLOW
         $this->withToken($this->plainToken)
-            ->postJson(route('api.v1.devices.screen-sessions.respond', $session), ['allow' => true])
+            ->postJson(route('api.v1.devices.screen-sessions.respond', $session), ['allow' => true, 'consent_mode' => 'standing'])
             ->assertOk()
             ->assertJson(['id' => $session->id, 'status' => 'active']);
+
+        $this->withToken($this->plainToken)->postJson(route('api.v1.devices.heartbeat'))
+            ->assertJsonPath('screen_session.approval_scope', $approvalScope);
+        $this->assertSame('standing', AuditLog::where('action', 'screen.allow')->latest('id')->firstOrFail()->meta['consent_mode']);
 
         $session->refresh();
         $this->assertEquals('active', $session->status);

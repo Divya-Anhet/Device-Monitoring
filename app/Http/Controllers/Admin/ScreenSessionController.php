@@ -80,7 +80,7 @@ class ScreenSessionController extends Controller
 
         return redirect()
             ->route('admin.screen-sessions.show', $result)
-            ->with('status', "Screen viewing request sent to {$device->name}. Waiting for employee consent.");
+            ->with('status', "Screen viewing request sent to {$device->name}.");
     }
 
     /**

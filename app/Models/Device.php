@@ -23,6 +23,9 @@ class Device extends Model
         'device_uid',
         'employee_id',
         'name',
+        'zone',
+        'location',
+        'browser_token_hash',
         'platform',
         'model',
         'hardware_uuid',
@@ -61,8 +64,14 @@ class Device extends Model
     protected $hidden = [
         'enrollment_token_hash',
         'api_token_hash',
+        'browser_token_hash',
         'device_secret',
     ];
+
+    public function hashBrowserToken(string $token): string
+    {
+        return hash_hmac('sha256', $token, $this->api_token_hash . ':' . $this->employee_id);
+    }
 
     /**
      * Get the attributes that should be cast.

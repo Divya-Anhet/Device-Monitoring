@@ -11,4 +11,5 @@ agent.lock
 agent.log
 device_secret.dpapi
 offline_unlock_queue.json
+screen_view_approval
 *.log

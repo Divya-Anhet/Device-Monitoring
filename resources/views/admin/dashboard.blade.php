@@ -14,7 +14,7 @@
         <!-- Metric Summary Cards -->
         <div>
             <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-500 mb-4">Device & Workforce Metrics</h2>
-            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
                 <!-- Total Registered Devices -->
                 <div class="relative overflow-hidden rounded-xl bg-white p-5 shadow-xs border border-slate-200">
                     <div class="flex items-center justify-between">
@@ -75,6 +75,31 @@
                     <div class="mt-4 flex items-center gap-1.5 text-xs text-slate-500">
                         <span class="h-2 w-2 rounded-full {{ ($stats['offline_devices'] ?? 0) > 0 ? 'bg-amber-400' : 'bg-slate-400' }}"></span>
                         <span>{{ ($stats['offline_devices'] ?? 0) > 0 ? 'Currently disconnected' : 'No disconnected devices' }}</span>
+                    </div>
+                </div>
+
+                <!-- Locked / Unlocked Devices -->
+                <div class="relative overflow-hidden rounded-xl bg-white p-5 shadow-xs border border-slate-200">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">Lock Status</p>
+                            <div class="mt-2 flex items-baseline gap-2">
+                                <span class="text-2xl font-bold tracking-tight text-amber-600">{{ number_format($stats['locked_devices'] ?? 0) }}</span>
+                                <span class="text-xs font-medium text-slate-500">locked</span>
+                                <span class="text-slate-300">/</span>
+                                <span class="text-2xl font-bold tracking-tight text-slate-900">{{ number_format($stats['unlocked_devices'] ?? 0) }}</span>
+                                <span class="text-xs font-medium text-slate-500">unlocked</span>
+                            </div>
+                        </div>
+                        <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+                            <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
+                            </svg>
+                        </div>
+                    </div>
+                    <div class="mt-4 flex items-center gap-1.5 text-xs text-slate-500">
+                        <span class="h-2 w-2 rounded-full {{ ($stats['locked_devices'] ?? 0) > 0 ? 'bg-amber-500' : 'bg-emerald-500' }}"></span>
+                        <span>Enrolled device lock state</span>
                     </div>
                 </div>
 

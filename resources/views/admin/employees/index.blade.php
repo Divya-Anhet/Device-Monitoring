@@ -143,29 +143,53 @@
                                         @endif
                                     </td>
                                     <td class="whitespace-nowrap px-6 py-4 text-right text-xs">
-                                        <div class="flex items-center justify-end gap-2">
-                                            <a
-                                                href="{{ route('admin.employees.show', $employee) }}"
-                                                class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-medium text-slate-700 hover:bg-slate-50 transition"
+                                        <div
+                                            class="relative inline-block text-left"
+                                            x-data="{ open: false, top: 0, right: 0 }"
+                                            @click.outside="open = false"
+                                            @keydown.escape.window="open = false"
+                                        >
+                                            <button
+                                                type="button"
+                                                @click="const r = $el.getBoundingClientRect(); top = r.bottom + 6; right = window.innerWidth - r.right; open = !open"
+                                                class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition focus:outline-none"
+                                                aria-label="Actions"
                                             >
-                                                View
-                                            </a>
-                                            <a
-                                                href="{{ route('admin.employees.edit', $employee) }}"
-                                                class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-medium text-indigo-600 hover:bg-indigo-50 transition"
+                                                <svg class="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
+                                                    <path d="M10 3a1.5 1.5 0 110 3 1.5 1.5 0 010-3zm0 5.5a1.5 1.5 0 110 3 1.5 1.5 0 010-3zm0 5.5a1.5 1.5 0 110 3 1.5 1.5 0 010-3z" />
+                                                </svg>
+                                            </button>
+
+                                            <div
+                                                x-show="open"
+                                                x-transition.opacity.duration.100ms
+                                                x-cloak
+                                                :style="`position: fixed; top: ${top}px; right: ${right}px;`"
+                                                class="z-50 w-36 rounded-lg bg-white py-1 text-left shadow-lg ring-1 ring-slate-900/10"
                                             >
-                                                Edit
-                                            </a>
-                                            <form method="POST" action="{{ route('admin.employees.toggle-status', $employee) }}" class="inline">
-                                                @csrf
-                                                @method('PATCH')
-                                                <button
-                                                    type="submit"
-                                                    class="rounded-md border px-2.5 py-1.5 font-medium transition {{ $employee->isActive() ? 'border-amber-200 text-amber-700 hover:bg-amber-50' : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50' }}"
+                                                <a
+                                                    href="{{ route('admin.employees.show', $employee) }}"
+                                                    class="block px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
                                                 >
-                                                    {{ $employee->isActive() ? 'Deactivate' : 'Activate' }}
-                                                </button>
-                                            </form>
+                                                    View
+                                                </a>
+                                                <a
+                                                    href="{{ route('admin.employees.edit', $employee) }}"
+                                                    class="block px-3.5 py-2 text-xs font-medium text-indigo-600 hover:bg-indigo-50 transition"
+                                                >
+                                                    Edit
+                                                </a>
+                                                <form method="POST" action="{{ route('admin.employees.toggle-status', $employee) }}">
+                                                    @csrf
+                                                    @method('PATCH')
+                                                    <button
+                                                        type="submit"
+                                                        class="block w-full px-3.5 py-2 text-left text-xs font-medium transition {{ $employee->isActive() ? 'text-amber-700 hover:bg-amber-50' : 'text-emerald-700 hover:bg-emerald-50' }}"
+                                                    >
+                                                        {{ $employee->isActive() ? 'Deactivate' : 'Activate' }}
+                                                    </button>
+                                                </form>
+                                            </div>
                                         </div>
                                     </td>
                                 </tr>

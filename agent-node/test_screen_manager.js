@@ -1,0 +1,240 @@
+const assert = require('assert');
+const { ScreenManager } = require('./screen_manager');
+const {
+  isIgnoredOverlayWindow,
+  SCREEN_CONSENT_WINDOW_TITLE,
+  SCREEN_INDICATOR_WINDOW_TITLE,
+} = require('./activity_helper');
+
+async function runTests() {
+  // 1. No capture before ALLOW; DENY notifies server and stops; no re-prompt on duplicate requested
+  {
+    let consentCalls = 0;
+    let captureCalls = 0;
+    const respondCalls = [];
+
+    const mockApi = {
+      respondScreenSession: async (id, allow) => {
+        respondCalls.push({ id, allow });
+        return { id, status: allow ? 'active' : 'denied' };
+      },
+      uploadScreenFrame: async () => ({ continue: true }),
+      endScreenSession: async () => ({}),
+    };
+
+    const sm = new ScreenManager({
+      apiClient: mockApi,
+      spawnConsentFn: async () => {
+        consentCalls++;
+        return false; // Employee clicks DENY
+      },
+      spawnIndicatorFn: () => ({ pid: 50001 }),
+      captureFrameFn: async () => {
+        captureCalls++;
+        return Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+      },
+      killProcessFn: () => {},
+    });
+
+    await sm.handleHeartbeat({ id: 10, status: 'requested', requested_by_name: 'Admin' });
+    await sm.handleHeartbeat({ id: 10, status: 'requested', requested_by_name: 'Admin' });
+    assert.strictEqual(consentCalls, 1, 'Should prompt once per denied session');
+    assert.deepStrictEqual(respondCalls, [{ id: 10, allow: false }]);
+    assert.strictEqual(captureCalls, 0, 'Must never capture on DENY or requested');
+
+    // Even if server somehow sends active for denied session ID, must not capture
+    await sm.handleHeartbeat({ id: 10, status: 'active', requested_by_name: 'Admin' });
+    assert.strictEqual(captureCalls, 0);
+  }
+
+  // 2. ALLOW enables streaming & indicator, and stops immediately when upload returns continue=false
+  {
+    let consentCalls = 0;
+    let captureCalls = 0;
+    let indicatorSpawned = 0;
+    let killedProcs = [];
+    let intervalCb = null;
+
+    const mockApi = {
+      respondScreenSession: async (id, allow) => ({ id, status: allow ? 'active' : 'denied' }),
+      uploadScreenFrame: async () => {
+        // Second upload tells agent session ended
+        return { continue: captureCalls < 2 };
+      },
+      endScreenSession: async () => ({}),
+    };
+
+    const sm = new ScreenManager({
+      apiClient: mockApi,
+      spawnConsentFn: async () => {
+        consentCalls++;
+        return true; // ALLOW
+      },
+      spawnIndicatorFn: () => {
+        indicatorSpawned++;
+        return { pid: 60001 };
+      },
+      captureFrameFn: async () => {
+        captureCalls++;
+        return Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+      },
+      killProcessFn: (p) => killedProcs.push(p),
+      setIntervalFn: (fn) => {
+        intervalCb = fn;
+        return 123;
+      },
+      clearIntervalFn: () => {
+        intervalCb = null;
+      },
+      setTimeoutFn: () => 456,
+      clearTimeoutFn: () => {},
+    });
+
+    await sm.handleHeartbeat({
+      id: 20,
+      status: 'requested',
+      requested_by_name: 'Admin',
+      frame_interval: 2,
+      max_duration: 900,
+    });
+
+    // Wait a tick for initial captureAndUpload
+    await new Promise((r) => setTimeout(r, 20));
+    assert.strictEqual(consentCalls, 1);
+    assert.strictEqual(indicatorSpawned, 1);
+    assert.strictEqual(captureCalls, 1);
+    assert.strictEqual(sm.activeSessionId, 20);
+
+    // Duplicate active heartbeat must not restart indicator
+    await sm.handleHeartbeat({ id: 20, status: 'active', requested_by_name: 'Admin' });
+    assert.strictEqual(indicatorSpawned, 1);
+
+    // Trigger next frame -> continue=false -> must stop & kill indicator
+    await sm.captureAndUpload(20);
+    assert.strictEqual(captureCalls, 2);
+    assert.strictEqual(sm.activeSessionId, null);
+    assert.strictEqual(killedProcs.length, 1);
+    assert.strictEqual(intervalCb, null);
+  }
+
+  // 3. Shutdown cleanup and max_duration hard stop
+  {
+    const endedReasons = [];
+    let timeoutCb = null;
+    let killedProcs = [];
+
+    const mockApi = {
+      respondScreenSession: async (id, allow) => ({ id, status: allow ? 'active' : 'denied' }),
+      uploadScreenFrame: async () => ({ continue: true }),
+      endScreenSession: async (id, reason) => {
+        endedReasons.push({ id, reason });
+        return {};
+      },
+    };
+
+    const sm = new ScreenManager({
+      apiClient: mockApi,
+      spawnConsentFn: async () => true,
+      spawnIndicatorFn: () => ({ pid: 70001 }),
+      captureFrameFn: async () => Buffer.from([0xff, 0xd8, 0xff, 0xd9]),
+      killProcessFn: (p) => killedProcs.push(p),
+      setIntervalFn: () => 111,
+      clearIntervalFn: () => {},
+      setTimeoutFn: (fn) => {
+        timeoutCb = fn;
+        return 222;
+      },
+      clearTimeoutFn: () => {},
+    });
+
+    await sm.handleHeartbeat({ id: 30, status: 'requested', max_duration: 5 });
+    assert.strictEqual(sm.activeSessionId, 30);
+
+    // Trigger max_duration callback
+    timeoutCb();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.strictEqual(sm.activeSessionId, null);
+    assert.deepStrictEqual(endedReasons, [{ id: 30, reason: 'max_duration' }]);
+
+    // Now test shutdown while active
+    await sm.handleHeartbeat({ id: 31, status: 'requested', max_duration: 5 });
+    assert.strictEqual(sm.activeSessionId, 31);
+    await sm.shutdown();
+    assert.strictEqual(sm.activeSessionId, null);
+    assert.deepStrictEqual(endedReasons[1], { id: 31, reason: 'agent_stopped' });
+    assert.ok(killedProcs.length >= 2);
+  }
+
+  // 4. Overlapping capture guard & recovery after transient failure
+  {
+    let inFlight = 0;
+    let maxConcurrent = 0;
+    let uploads = 0;
+    let releaseFirst = null;
+
+    const mockApi = {
+      respondScreenSession: async () => ({ id: 40, status: 'active' }),
+      uploadScreenFrame: async () => {
+        uploads++;
+        if (uploads === 1) {
+          const err = new Error('HTTP 500 Internal Server Error');
+          err.status = 500;
+          throw err;
+        }
+        return { continue: true, httpStatus: 200, frame_count: uploads };
+      },
+      endScreenSession: async () => ({}),
+    };
+
+    const sm = new ScreenManager({
+      apiClient: mockApi,
+      spawnConsentFn: async () => true,
+      spawnIndicatorFn: () => ({ pid: 80001 }),
+      captureFrameFn: () =>
+        new Promise((resolve) => {
+          inFlight++;
+          maxConcurrent = Math.max(maxConcurrent, inFlight);
+          if (!releaseFirst) {
+            releaseFirst = () => {
+              inFlight--;
+              resolve(Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+            };
+          } else {
+            inFlight--;
+            resolve(Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+          }
+        }),
+      killProcessFn: () => {},
+      setIntervalFn: () => 333,
+      clearIntervalFn: () => {},
+      setTimeoutFn: () => 444,
+      clearTimeoutFn: () => {},
+    });
+
+    await sm.handleHeartbeat({ id: 40, status: 'requested' });
+    // Second call while first capture is still in flight must be skipped
+    const overlapped = sm.captureAndUpload(40);
+    assert.strictEqual(maxConcurrent, 1, 'Capture must never overlap');
+    releaseFirst();
+    await overlapped;
+    await new Promise((r) => setTimeout(r, 20));
+    assert.strictEqual(sm.activeSessionId, 40, 'Session must survive transient 500 error');
+    assert.strictEqual(sm.isCapturing, false, 'isCapturing must reset in finally');
+
+    await sm.captureAndUpload(40);
+    assert.strictEqual(uploads, 2, 'Subsequent upload succeeds after transient error');
+    await sm.shutdown();
+  }
+
+  // 5. Window tracker ignores consent & indicator titles
+  assert.strictEqual(isIgnoredOverlayWindow('powershell.exe', SCREEN_CONSENT_WINDOW_TITLE), true);
+  assert.strictEqual(isIgnoredOverlayWindow('powershell.exe', SCREEN_INDICATOR_WINDOW_TITLE), true);
+  assert.strictEqual(isIgnoredOverlayWindow('chrome.exe', 'Dashboard'), false);
+
+  console.log('ALL SCREEN MANAGER UNIT TESTS PASSED');
+}
+
+runTests().catch((err) => {
+  console.error('SCREEN MANAGER TEST FAILED:', err);
+  process.exit(1);
+});

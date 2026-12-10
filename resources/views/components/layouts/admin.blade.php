@@ -109,6 +109,10 @@
                                 <span class="h-2 w-2 rounded-full bg-rose-400"></span>
                                 Command History
                             </a>
+                            <a href="{{ route('admin.reports.screen-sessions') }}" class="flex items-center gap-3 rounded-lg {{ request()->routeIs('admin.reports.screen-sessions') ? 'bg-slate-800 text-white font-semibold' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white' }} px-3 py-2 text-sm transition">
+                                <span class="h-2 w-2 rounded-full bg-sky-400"></span>
+                                Screen Sessions
+                            </a>
                         </div>
 
                         <a href="{{ route('admin.audit-logs.index') }}" class="flex items-center justify-between rounded-lg {{ request()->routeIs('admin.audit-logs*') ? 'bg-slate-800 text-white font-semibold shadow-xs' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white' }} px-3 py-2 text-sm transition">
@@ -211,6 +215,9 @@
                                 </a>
                                 <a href="{{ route('admin.reports.command-history') }}" class="block rounded-md px-3 py-1.5 text-xs {{ request()->routeIs('admin.reports.command-history') ? 'text-white font-semibold bg-slate-800' : 'text-slate-400 hover:text-white hover:bg-slate-800/50' }} transition">
                                     Command History
+                                </a>
+                                <a href="{{ route('admin.reports.screen-sessions') }}" class="block rounded-md px-3 py-1.5 text-xs {{ request()->routeIs('admin.reports.screen-sessions') ? 'text-white font-semibold bg-slate-800' : 'text-slate-400 hover:text-white hover:bg-slate-800/50' }} transition">
+                                    Screen Sessions
                                 </a>
                             </div>
                         </div>

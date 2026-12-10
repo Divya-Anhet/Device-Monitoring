@@ -1,6 +1,14 @@
 node_modules/
 config.json
+build_config.json
 offline_queue.json
 rejected_activities.json
+lock_state.json
+executed_commands.json
+unlock.signal
+emergency_unlock.txt
+agent.lock
 agent.log
+device_secret.dpapi
+offline_unlock_queue.json
 *.log

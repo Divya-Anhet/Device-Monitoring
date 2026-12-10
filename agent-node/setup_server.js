@@ -5,10 +5,20 @@ const logger = require('./logger');
 const SETUP_PORT = 7878;
 const SETUP_HOST = '127.0.0.1';
 
+function escapeHtmlAttr(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 /**
- * HTML setup page with transparency declaration and enrollment form.
+ * HTML setup page with transparency declaration and token-only enrollment form.
  */
-function getSetupHtml(prefillUrl = 'http://127.0.0.1:8000') {
+function getSetupHtml(serverUrl = 'http://127.0.0.1:8000') {
+  const escapedServerUrl = escapeHtmlAttr(serverUrl);
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -141,6 +151,12 @@ function getSetupHtml(prefillUrl = 'http://127.0.0.1:8000') {
       outline: none;
       border-color: var(--primary);
     }
+    input[readonly] {
+      background: #0b1220;
+      color: var(--text-muted);
+      cursor: not-allowed;
+      border-style: dashed;
+    }
     .token-input {
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       letter-spacing: 0.08em;
@@ -257,7 +273,8 @@ function getSetupHtml(prefillUrl = 'http://127.0.0.1:8000') {
               <li>Device hardware & operating system telemetry (RAM, Disk, Battery, Model)</li>
               <li>Active foreground application name and window title</li>
               <li>App usage duration, logon/logoff/lock/unlock events, and idle time</li>
-              <li>Installed software application inventory & remote lock execution</li>
+              <li>Installed software application inventory &amp; Remote Lock, Unlock and Restart commands</li>
+              <li>Screen viewing ONLY when an administrator requests it AND you approve the on-screen prompt; a visible indicator is shown for the whole session and you can stop it at any time. Screen images are never recorded or saved.</li>
             </ul>
           </div>
 
@@ -268,7 +285,7 @@ function getSetupHtml(prefillUrl = 'http://127.0.0.1:8000') {
             </div>
             <ul>
               <li>NO keylogging, passwords, or keyboard inputs</li>
-              <li>NO screen captures, recordings, or video capture</li>
+              <li>NO screenshots without your explicit approval, NO screen recording or saved screen images</li>
               <li>NO webcam or microphone activation</li>
               <li>NO clipboard contents or private message interception</li>
             </ul>
@@ -277,9 +294,9 @@ function getSetupHtml(prefillUrl = 'http://127.0.0.1:8000') {
 
         <form id="enrollForm">
           <div class="form-group">
-            <label for="serverUrl">Monitoring Server URL</label>
-            <input type="url" id="serverUrl" name="server_url" required value="${prefillUrl}">
-            <div class="hint">Base URL where the Device Monitoring portal is hosted.</div>
+            <label for="serverUrl">Monitoring Server URL (Pre-configured)</label>
+            <input type="url" id="serverUrl" name="server_url" readonly tabindex="-1" value="${escapedServerUrl}">
+            <div class="hint">Pre-configured monitoring endpoint fixed at build time.</div>
           </div>
 
           <div class="form-group">
@@ -352,7 +369,6 @@ function getSetupHtml(prefillUrl = 'http://127.0.0.1:8000') {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            server_url: serverUrl,
             enrollment_token: enrollmentToken,
           }),
         });
@@ -403,11 +419,13 @@ function openBrowser(url) {
  * Start the local setup server on 127.0.0.1:7878.
  *
  * @param {Object} options
- * @param {string} options.prefillUrl
+ * @param {string} [options.serverUrl]
+ * @param {string} [options.prefillUrl]
  * @param {Function} options.onEnroll
  * @returns {Promise<{server: http.Server, close: Function}>}
  */
-function startSetupServer({ prefillUrl = 'http://127.0.0.1:8000', onEnroll }) {
+function startSetupServer({ serverUrl, prefillUrl, onEnroll }) {
+  const fixedServerUrl = String(serverUrl || prefillUrl || 'https://15.252.184.240').trim().replace(/\/+$/, '');
   return new Promise((resolve, reject) => {
     const server = http.createServer(async (req, res) => {
       const host = req.headers['host'] || '';
@@ -428,7 +446,7 @@ function startSetupServer({ prefillUrl = 'http://127.0.0.1:8000', onEnroll }) {
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-store, no-cache, must-revalidate',
         });
-        res.end(getSetupHtml(prefillUrl));
+        res.end(getSetupHtml(fixedServerUrl));
         return;
       }
 
@@ -457,23 +475,24 @@ function startSetupServer({ prefillUrl = 'http://127.0.0.1:8000', onEnroll }) {
         req.on('end', async () => {
           try {
             const data = JSON.parse(body || '{}');
-            const { server_url, enrollment_token } = data;
+            const { enrollment_token } = data;
 
-            if (!server_url || !enrollment_token) {
+            if (!enrollment_token) {
               res.writeHead(422, { 'Content-Type': 'application/json' });
-              res.end(JSON.stringify({ success: false, message: 'Server URL and Enrollment Token are required.' }));
+              res.end(JSON.stringify({ success: false, message: 'Enrollment Token is required.' }));
               return;
             }
 
-            if (!/^ENROLL-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/i.test(enrollmentTokenFormat = enrollment_token.trim())) {
+            const enrollmentTokenFormat = enrollment_token.trim();
+            if (!/^ENROLL-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/i.test(enrollmentTokenFormat)) {
               res.writeHead(422, { 'Content-Type': 'application/json' });
               res.end(JSON.stringify({ success: false, message: 'Invalid token format. Must be ENROLL-XXXX-XXXX-XXXX.' }));
               return;
             }
 
-            // Execute enrollment via callback (reuses agent's existing enrollment logic)
+            // Execute enrollment always using the fixed build/config Server URL (never client-supplied override)
             const result = await onEnroll({
-              serverUrl: server_url.trim().replace(/\/+$/, ''),
+              serverUrl: fixedServerUrl,
               enrollmentToken: enrollmentTokenFormat.toUpperCase(),
             });
 

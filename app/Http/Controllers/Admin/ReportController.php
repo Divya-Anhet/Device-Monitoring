@@ -8,6 +8,7 @@ use App\Models\DeviceActivity;
 use App\Models\DeviceCommand;
 use App\Models\DeviceStatusLog;
 use App\Models\Employee;
+use App\Models\ScreenSession;
 use App\Services\CsvExportService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -91,7 +92,7 @@ class ReportController extends Controller
         if ($request->input('export') === 'csv') {
             return CsvExportService::stream(
                 'login_logout_report_' . now()->format('Ymd_His') . '.csv',
-                ['ID', 'Device Name', 'Device UID', 'Employee', 'Event Type', 'Windows User', 'Started At', 'Ended At', 'Duration'],
+                ['ID', 'Device Name', 'Device UID', 'Employee', 'Event Type', 'Device User', 'Started At', 'Ended At', 'Duration'],
                 function ($writer) use ($query) {
                     $query->chunk(500, function ($records) use ($writer) {
                         $this->attachSessionDurations($records);
@@ -153,7 +154,7 @@ class ReportController extends Controller
                                 $item->device?->device_uid,
                                 $item->device?->employee?->name ?? 'Unassigned',
                                 $item->app_name,
-                                DeviceActivity::formatProcessName($item->process_name),
+                                DeviceActivity::formatProcessName($item->process_name, $item->device?->platform),
                                 $item->total_duration_seconds ?? 0,
                                 $item->focus_count ?? 0,
                             ]);
@@ -242,7 +243,7 @@ class ReportController extends Controller
                                 $item->device?->name,
                                 $item->device?->device_uid,
                                 $item->device?->employee?->name ?? 'Unassigned',
-                                strtoupper($item->type),
+                                $item->type_label,
                                 ucfirst($item->status),
                                 $item->issuer?->name ?? 'System',
                                 $item->sent_at?->toIso8601String(),
@@ -259,5 +260,55 @@ class ReportController extends Controller
         $records = $query->paginate(20)->withQueryString();
 
         return view('admin.reports.command-history', compact('records', 'devices', 'employees'));
+    }
+
+    /**
+     * Report 5: Authorized Screen Viewing Sessions.
+     */
+    public function screenSessions(Request $request): View|StreamedResponse
+    {
+        $devices = Device::orderBy('name')->get();
+        $employees = Employee::orderBy('name')->get();
+        $timezone = config('app.timezone', 'UTC');
+
+        $query = ScreenSession::with(['device.employee', 'requester'])
+            ->when($request->filled('device_id'), fn ($q) => $q->where('device_id', $request->device_id))
+            ->when($request->filled('employee_id'), function ($q) use ($request) {
+                $q->whereHas('device', fn ($dq) => $dq->where('employee_id', $request->employee_id));
+            })
+            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
+            ->when($request->filled('start_date'), fn ($q) => $q->where('requested_at', '>=', Carbon::parse($request->start_date, $timezone)->startOfDay()))
+            ->when($request->filled('end_date'), fn ($q) => $q->where('requested_at', '<=', Carbon::parse($request->end_date, $timezone)->endOfDay()))
+            ->latest('requested_at')
+            ->latest('id');
+
+        if ($request->input('export') === 'csv') {
+            return CsvExportService::stream(
+                'screen_sessions_report_' . now()->format('Ymd_His') . '.csv',
+                ['ID', 'Device Name', 'Device UID', 'Employee', 'Admin', 'Requested At', 'Duration', 'Frames', 'Status', 'End Reason'],
+                function ($writer) use ($query, $timezone) {
+                    $query->chunk(500, function ($records) use ($writer, $timezone) {
+                        foreach ($records as $item) {
+                            $writer([
+                                $item->id,
+                                $item->device?->name,
+                                $item->device?->device_uid,
+                                $item->device?->employee?->name ?? 'Unassigned',
+                                $item->requester?->name ?? 'System',
+                                $item->requested_at?->copy()->timezone($timezone)->toIso8601String(),
+                                DeviceActivity::formatDurationHms($item->durationSeconds()),
+                                $item->frame_count ?? 0,
+                                $item->status_label,
+                                $item->end_reason_label ?? '—',
+                            ]);
+                        }
+                    });
+                }
+            );
+        }
+
+        $records = $query->paginate(20)->withQueryString();
+
+        return view('admin.reports.screen-sessions', compact('records', 'devices', 'employees'));
     }
 }

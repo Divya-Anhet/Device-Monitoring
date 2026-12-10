@@ -10,12 +10,19 @@ const queue = require('./queue');
 const ApiClient = require('./api');
 const { getEnrollmentData, getHeartbeatTelemetry } = require('./sysinfo');
 const CommandExecutor = require('./commands');
+const { LockManager } = require('./lock_manager');
+const { ScreenManager } = require('./screen_manager');
+const { DpapiSecretStore } = require('./secret_store');
+const { OfflineUnlockQueue } = require('./offline_unlock_queue');
 const WindowTracker = require('./window_tracker');
 const SessionMonitor = require('./session_monitor');
 const AppScanner = require('./app_scanner');
 const { formatDateTime } = require('./date_helper');
 const { flushActivityQueue } = require('./activity_uploader');
 const { startSetupServer, openBrowser, SETUP_PORT, SETUP_HOST } = require('./setup_server');
+const { acquireSingleInstanceLock } = require('./single_instance');
+const { resolveServerUrl } = require('./server_config');
+const pkg = require('./package.json');
 
 const CONFIG_FILE = path.join(__dirname, 'config.json');
 const isMockMode = process.argv.includes('--mock');
@@ -36,6 +43,31 @@ function saveConfig(config) {
     fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2), 'utf8');
   } catch (err) {
     logger.error('Failed to save config.json', err.message);
+  }
+}
+
+function clearEnrollmentStateFiles({ baseDir = __dirname, config = {}, saveConfigFn = saveConfig } = {}) {
+  if (config && typeof config === 'object') {
+    delete config.api_token;
+    delete config.device_uid;
+    saveConfigFn(config);
+  }
+
+  const filesToRemove = [
+    'device_secret.dpapi',
+    'lock_state.json',
+    'offline_unlock_queue.json',
+    'executed_commands.json',
+  ];
+  for (const filename of filesToRemove) {
+    const target = path.join(baseDir, filename);
+    try {
+      if (fs.existsSync(target)) {
+        fs.unlinkSync(target);
+      }
+    } catch (err) {
+      logger.warn(`Failed to remove ${filename} during 401 reset`, err.message);
+    }
   }
 }
 
@@ -67,11 +99,12 @@ function showTransparencyNotice() {
    - Active foreground application name and window title
    - App usage duration, user login/logout/lock/unlock events, and idle time
    - Installed applications inventory
-   - Remote Lock command execution
+   - Remote Lock, Unlock and Restart commands
+   - Screen viewing ONLY when an administrator requests it AND you approve the on-screen prompt; a visible indicator is shown for the whole session and you can stop it at any time. Screen images are never recorded or saved.
 
  \x1b[31m✖ WHAT IS NEVER COLLECTED (STRICT PRIVACY POLICY):\x1b[0m
    - NO keystrokes or password logging
-   - NO screenshots or screen recording
+   - NO screenshots without your explicit approval, NO screen recording or saved screen images
    - NO webcam or microphone capture
    - NO clipboard contents or private message intercept
 \x1b[36m========================================================================================\x1b[0m
@@ -96,7 +129,7 @@ function showTransparencyNotice() {
  * Perform actual device enrollment handshake against the Laravel API.
  * Shared between Browser Setup flow and Terminal Fallback flow.
  */
-async function performEnrollment(apiClient, enrollmentToken, config) {
+async function performEnrollment(apiClient, enrollmentToken, config, secretStore = null) {
   logger.info('Gathering system information for enrollment handshake...');
   const enrollmentPayload = isMockMode
     ? {
@@ -117,6 +150,18 @@ async function performEnrollment(apiClient, enrollmentToken, config) {
   config.device_uid = enrollResult.device_uid;
   saveConfig(config);
 
+  if (secretStore) {
+    // Store device_secret and offline_grace_seconds using Windows DPAPI (never in config.json or logs)
+    try {
+      secretStore.save({
+        deviceSecret: enrollResult.device_secret || '',
+        offlineGraceSeconds: enrollResult.offline_grace_seconds || 120,
+      });
+    } catch (err) {
+      logger.warn('Could not persist DPAPI secret store; offline unlock disabled', err.message);
+    }
+  }
+
   apiClient.setCredentials(config.api_token, config.device_uid);
   logger.info(`Device successfully enrolled! Assigned UID: [${config.device_uid}]`);
 
@@ -126,24 +171,24 @@ async function performEnrollment(apiClient, enrollmentToken, config) {
 /**
  * Handle initial enrollment either via local setup web page or console fallback.
  */
-async function ensureEnrolled(config, apiClient) {
+async function ensureEnrolled(config, apiClient, secretStore) {
   if (config.api_token) {
     logger.info(`Using existing device credentials. UID: [${config.device_uid || 'Unknown'}]`);
     return;
   }
 
-  const prefillUrl = config.server_url || 'http://127.0.0.1:8000';
+  const fixedServerUrl = config.server_url;
   const setupUrl = `http://${SETUP_HOST}:${SETUP_PORT}/setup`;
   let setupHandle = null;
 
   try {
     // Start local setup server
     setupHandle = await startSetupServer({
-      prefillUrl,
+      serverUrl: fixedServerUrl,
       onEnroll: async ({ serverUrl, enrollmentToken }) => {
-        config.server_url = serverUrl;
-        apiClient.serverUrl = serverUrl;
-        const result = await performEnrollment(apiClient, enrollmentToken, config);
+        config.server_url = serverUrl || fixedServerUrl;
+        apiClient.serverUrl = config.server_url;
+        const result = await performEnrollment(apiClient, enrollmentToken, config, secretStore);
 
         // Allow response to send back to browser before shutting down setup server
         setTimeout(async () => {
@@ -190,7 +235,7 @@ async function ensureEnrolled(config, apiClient) {
           const terminalToken = await askQuestion('Enter Enrollment Token (or leave blank to keep using browser): ');
           if (terminalToken && !config.api_token) {
             try {
-              await performEnrollment(apiClient, terminalToken.trim().toUpperCase(), config);
+              await performEnrollment(apiClient, terminalToken.trim().toUpperCase(), config, secretStore);
               if (setupHandle) {
                 await setupHandle.close().catch(() => {});
                 setupHandle = null;
@@ -210,24 +255,39 @@ async function ensureEnrolled(config, apiClient) {
       setupHandle = null;
     }
 
-    // Console fallback
-    if (!config.server_url) {
-      config.server_url = await askQuestion('Enter Device Monitoring Server URL (e.g. http://127.0.0.1:8000): ');
-      if (!config.server_url) config.server_url = 'http://127.0.0.1:8000';
-      saveConfig(config);
-      apiClient.serverUrl = config.server_url;
-    }
+    // Console fallback (fixed server URL from build/env/config; user enters token only)
+    config.server_url = fixedServerUrl;
+    apiClient.serverUrl = fixedServerUrl;
+    console.log(`\nMonitoring Server URL (fixed): ${fixedServerUrl}`);
 
     const token = await askQuestion('Enter Enrollment Token (e.g. ENROLL-XXXX-XXXX-XXXX): ');
     if (!token) {
       logger.error('Enrollment token required. Exiting.');
       process.exit(1);
     }
-    await performEnrollment(apiClient, token.trim().toUpperCase(), config);
+    await performEnrollment(apiClient, token.trim().toUpperCase(), config, secretStore);
   }
 }
 
 async function main() {
+  if (process.argv.includes('--version') || process.argv.includes('-v')) {
+    console.log(pkg.version);
+    process.exit(0);
+  }
+
+  const instanceLock = acquireSingleInstanceLock({
+    lockFile: path.join(__dirname, 'agent.lock'),
+  });
+
+  if (!instanceLock.acquired) {
+    // Another agent instance is already active; exit silently
+    process.exit(0);
+  }
+
+  process.on('exit', () => {
+    instanceLock.release();
+  });
+
   showTransparencyNotice();
 
   if (isMockMode) {
@@ -235,10 +295,15 @@ async function main() {
   }
 
   let config = loadConfig();
+  const resolvedServer = resolveServerUrl({ config, baseDir: __dirname });
+  config.server_url = resolvedServer.url;
+  logger.info(`Configured monitoring server URL [${resolvedServer.url}] (source=${resolvedServer.source})`);
+  const secretStore = new DpapiSecretStore({ baseDir: __dirname });
+  const offlineUnlockQueue = new OfflineUnlockQueue({ baseDir: __dirname });
   const apiClient = new ApiClient(config);
 
   // Run initial enrollment if unauthenticated
-  await ensureEnrolled(config, apiClient);
+  await ensureEnrolled(config, apiClient, secretStore);
 
   // Runtime State
   let currentUsername = os.userInfo()?.username || process.env.USERNAME || 'demo.user';
@@ -247,7 +312,46 @@ async function main() {
   let heartbeatTimer = null;
 
   // Initialize Modules
-  const commandExecutor = new CommandExecutor(apiClient);
+  const lockManager = new LockManager({
+    baseDir: __dirname,
+    config,
+    isMockMode,
+    secretStore,
+    offlineUnlockQueue,
+    checkReachableFn: () => apiClient.checkServerReachable(),
+    onLockChange: (activityType) => {
+      currentLockedState = activityType === 'lock';
+      queue.push({
+        client_event_id: uuidv4(),
+        type: activityType,
+        windows_username: currentUsername,
+        started_at: formatDateTime(new Date()),
+      });
+    },
+  });
+
+  if (!lockManager.hasSecret()) {
+    logger.warn('Offline unlock disabled: no DPAPI device_secret stored (re-enroll required).');
+  }
+
+  const commandExecutor = new CommandExecutor(apiClient, {
+    lockManager,
+    isMockMode,
+  });
+
+  // Restore saved lock state immediately before first heartbeat (even if offline)
+  await lockManager.initFromSavedState();
+  if (!lockManager.lastSuccessfulHeartbeatAt) {
+    lockManager.recordHeartbeatSuccess();
+  }
+  lockManager.startWatchdog();
+
+  const screenManager = new ScreenManager({
+    baseDir: __dirname,
+    apiClient,
+    lockManager,
+    isMockMode,
+  });
   const windowTracker = new WindowTracker(apiClient);
   const sessionMonitor = new SessionMonitor((sessionType, user) => {
     if (user) currentUsername = user;
@@ -310,9 +414,81 @@ async function main() {
     }, 2000);
   }
 
-  // Periodic Heartbeat Routine
-  async function sendHeartbeat() {
+  // Independent Periodic Heartbeat Routine (never blocked by consent dialogs or screen capture)
+  let heartbeatInFlight = false;
+  let shuttingDown = false;
+  let reauthInProgress = false;
+
+  async function handleUnauthorizedReset(sourceEndpoint = 'api') {
+    if (shuttingDown || reauthInProgress) return;
+    reauthInProgress = true;
+    logger.warn(`Received HTTP 401 from ${sourceEndpoint}; clearing local enrollment and returning to setup.`);
+
     try {
+      if (heartbeatTimer) {
+        clearTimeout(heartbeatTimer);
+        heartbeatTimer = null;
+      }
+      if (!isMockMode) {
+        windowTracker.stop();
+        sessionMonitor.stop();
+        appScanner.stop();
+      }
+      await screenManager.shutdown();
+
+      lockManager.stopWatchdog();
+      lockManager.closeIpcServer();
+      lockManager.adminLocked = false;
+      lockManager.graceLocked = false;
+      lockManager.stopOverlay();
+      lockManager.writeSignalFile();
+
+      clearEnrollmentStateFiles({ baseDir: __dirname, config, saveConfigFn: saveConfig });
+      apiClient.setCredentials(null, null);
+
+      await ensureEnrolled(config, apiClient, secretStore);
+      lockManager.reloadSecretStore();
+      lockManager.startWatchdog();
+
+      if (!isMockMode) {
+        await windowTracker.init();
+        windowTracker.start(() => currentUsername);
+        sessionMonitor.start();
+        appScanner.start();
+      }
+      scheduleNextHeartbeat();
+    } finally {
+      reauthInProgress = false;
+    }
+  }
+
+  apiClient.setOnUnauthorized((endpoint) => handleUnauthorizedReset(endpoint));
+
+  function scheduleNextHeartbeat() {
+    if (shuttingDown) return;
+    if (heartbeatTimer) clearTimeout(heartbeatTimer);
+    heartbeatTimer = setTimeout(sendHeartbeat, heartbeatIntervalSeconds * 1000);
+  }
+
+  async function sendHeartbeat() {
+    if (shuttingDown) return;
+    if (heartbeatInFlight) {
+      logger.warn('Previous heartbeat still in flight; skipping overlapping tick');
+      scheduleNextHeartbeat();
+      return;
+    }
+
+    heartbeatInFlight = true;
+    const hbStartedAt = Date.now();
+    // Schedule next tick independently so screen consent/capture delays cannot starve heartbeats
+    scheduleNextHeartbeat();
+
+    try {
+      // Upload queued offline unlock events BEFORE processing heartbeat admin_locked state
+      // so server conflict resolution (should_relock=true) decides lock posture cleanly.
+      const queueClean = await offlineUnlockQueue.flush(apiClient, lockManager);
+
+      const overlayRunning = lockManager.isOverlayRunning();
       const telemetry = isMockMode
         ? {
             model: 'Acme Virtual Laptop 15',
@@ -324,29 +500,80 @@ async function main() {
             storage_used: '210.5 GB',
             os_name: 'Microsoft Windows 11 Pro',
             os_version: '10.0.22631',
-            locked_state: currentLockedState,
+            locked_state: Boolean(currentLockedState || overlayRunning),
             current_username: currentUsername,
           }
-        : await getHeartbeatTelemetry(currentLockedState, currentUsername);
+        : await getHeartbeatTelemetry(currentLockedState, currentUsername, overlayRunning);
 
+      // Production upgrade note: pair polling heartbeat with WebSockets push channel for sub-second sync.
       const res = await apiClient.heartbeat(telemetry);
+      const hbDurationMs = Date.now() - hbStartedAt;
+
+      lockManager.setServerReachable(true);
+      lockManager.recordHeartbeatSuccess();
+      // Server heartbeat success clears ONLY local offline-grace lock, never admin_locked.
+      await lockManager.clearGraceLock();
+
+  if (res.offline_grace_lock_enabled !== undefined) {
+        lockManager.setOfflineGraceLockEnabled(Boolean(res.offline_grace_lock_enabled));
+      }
+
+      if (res.offline_grace_seconds) {
+        lockManager.setOfflineGraceSeconds(res.offline_grace_seconds);
+      }
+
+      if (res.screen_session || screenManager.activeSessionId) {
+        logger.info('Heartbeat sent during screen session', {
+          active_session_id: screenManager.activeSessionId,
+          server_session_id: res.screen_session?.id || null,
+          server_status: res.screen_session?.status || 'none',
+          duration_ms: hbDurationMs,
+        });
+      }
 
       // Adjust heartbeat interval if specified by server
       if (res.heartbeat_interval && res.heartbeat_interval !== heartbeatIntervalSeconds) {
         logger.info(`Heartbeat interval updated by server to ${res.heartbeat_interval}s`);
         heartbeatIntervalSeconds = res.heartbeat_interval;
+        scheduleNextHeartbeat();
       }
 
-      // Check and execute pending commands
-      if (res.pending_commands && res.pending_commands.length > 0) {
-        await commandExecutor.processCommands(res.pending_commands, () => {
-          currentLockedState = true;
-        });
+      const readyForAdminReconcile = queueClean
+        ? true
+        : await offlineUnlockQueue.flush(apiClient, lockManager);
+
+      if (readyForAdminReconcile) {
+        // Check and execute pending commands
+        if (res.pending_commands && res.pending_commands.length > 0) {
+          await commandExecutor.processCommands(res.pending_commands, res.lock_message, () => {
+            currentLockedState = true;
+          });
+        }
+
+        // Reconcile desired admin lock state on every heartbeat
+        if (typeof res.admin_locked === 'boolean') {
+          await lockManager.reconcile(res.admin_locked, res.lock_message);
+        }
+      } else {
+        logger.warn('Deferring heartbeat admin_locked sync until pending offline unlock events are acknowledged');
       }
+
+      // Run screen viewing consent/streaming asynchronously without blocking heartbeat loop
+      screenManager.handleHeartbeat(res.screen_session || null).catch((err) => {
+        logger.warn(`Screen manager heartbeat handler error: ${err?.message || err}`);
+      });
     } catch (err) {
       logger.warn(`Heartbeat warning (${err.message}). Will retry next cycle.`);
+      if (err?.status === 401) {
+        await handleUnauthorizedReset('heartbeat');
+      } else {
+        lockManager.setServerReachable(false);
+        await lockManager.evaluateGraceTimeout().catch((graceErr) => {
+          logger.error('Offline grace evaluation error', graceErr.message);
+        });
+      }
     } finally {
-      heartbeatTimer = setTimeout(sendHeartbeat, heartbeatIntervalSeconds * 1000);
+      heartbeatInFlight = false;
     }
   }
 
@@ -364,8 +591,11 @@ async function main() {
 
   // Graceful Exit Handler
   async function handleExit(signal) {
+    shuttingDown = true;
     logger.info(`Received ${signal}. Shutting down agent gracefully...`);
     if (heartbeatTimer) clearTimeout(heartbeatTimer);
+    await screenManager.shutdown();
+    lockManager.shutdown();
     windowTracker.stop();
     sessionMonitor.stop();
     appScanner.stop();
@@ -385,6 +615,7 @@ async function main() {
     }
 
     logger.info('Agent stopped.');
+    instanceLock.release();
     process.exit(0);
   }
 
@@ -392,7 +623,13 @@ async function main() {
   process.on('SIGTERM', () => handleExit('SIGTERM'));
 }
 
-main().catch((err) => {
-  logger.error('Fatal agent error', err);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((err) => {
+    logger.error('Fatal agent error', err);
+    process.exit(1);
+  });
+}
+
+module.exports = {
+  clearEnrollmentStateFiles,
+};

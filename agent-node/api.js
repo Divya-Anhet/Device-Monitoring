@@ -2,9 +2,14 @@ const logger = require('./logger');
 
 class ApiClient {
   constructor(config) {
-    this.serverUrl = (config.server_url || '').replace(/\/+$/, '');
+    this.serverUrl = (config.server_url || '').trim().replace(/\/+$/, '');
     this.apiToken = config.api_token || null;
     this.deviceUid = config.device_uid || null;
+    this.onUnauthorized = typeof config.onUnauthorized === 'function' ? config.onUnauthorized : null;
+  }
+
+  setOnUnauthorized(handler) {
+    this.onUnauthorized = typeof handler === 'function' ? handler : null;
   }
 
   setCredentials(token, uid) {
@@ -24,20 +29,28 @@ class ApiClient {
       headers['Authorization'] = `Bearer ${this.apiToken}`;
     }
 
+    const { timeoutMs = 15000, signal, ...fetchOptions } = options;
     const response = await fetch(url, {
-      ...options,
+      ...fetchOptions,
       headers,
+      signal: signal || AbortSignal.timeout(timeoutMs),
     });
 
     const data = await response.json().catch(() => null);
 
     if (!response.ok) {
+      if (response.status === 401 && this.apiToken && this.onUnauthorized) {
+        Promise.resolve(this.onUnauthorized(endpoint)).catch(() => {});
+      }
       const err = new Error(data?.message || `HTTP ${response.status} ${response.statusText}`);
       err.status = response.status;
       err.data = data;
       throw err;
     }
 
+    if (data && typeof data === 'object' && !Array.isArray(data)) {
+      return { ...data, httpStatus: response.status };
+    }
     return data;
   }
 
@@ -69,10 +82,63 @@ class ApiClient {
     });
   }
 
+  async offlineUnlockEvent(payload) {
+    return this.request('/offline-unlock-event', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  /**
+   * Lightweight reachability probe using authenticated GET /api/v1/devices/status.
+   * Used to enforce that offline unlock codes cannot override an admin lock when online.
+   */
+  async checkServerReachable(timeoutMs = 3000) {
+    if (!this.serverUrl || !this.apiToken) return false;
+    try {
+      const response = await fetch(`${this.serverUrl}/api/v1/devices/status`, {
+        method: 'GET',
+        headers: {
+          'Accept': 'application/json',
+          'Authorization': `Bearer ${this.apiToken}`,
+        },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      return response.status >= 200 && response.status < 500;
+    } catch {
+      return false;
+    }
+  }
+
   async syncApplications(applications) {
     return this.request('/applications', {
       method: 'POST',
       body: JSON.stringify({ applications }),
+    });
+  }
+
+  async respondScreenSession(sessionId, allow) {
+    return this.request(`/screen-sessions/${sessionId}/respond`, {
+      method: 'POST',
+      body: JSON.stringify({ allow: Boolean(allow) }),
+    });
+  }
+
+  async uploadScreenFrame(sessionId, jpegBuffer) {
+    return this.request(`/screen-sessions/${sessionId}/frame`, {
+      method: 'POST',
+      timeoutMs: 10000,
+      headers: {
+        'Content-Type': 'image/jpeg',
+      },
+      body: jpegBuffer,
+    });
+  }
+
+  async endScreenSession(sessionId, reason = 'employee_stopped') {
+    return this.request(`/screen-sessions/${sessionId}/end`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
     });
   }
 }

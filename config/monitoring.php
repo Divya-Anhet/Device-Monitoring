@@ -3,9 +3,13 @@
 return [
     'heartbeat_interval' => env('MONITORING_HEARTBEAT_INTERVAL', 10),
     'offline_after_seconds' => env('MONITORING_OFFLINE_AFTER_SECONDS', 60),
+    'offline_grace_lock_enabled' => (bool) env('MONITORING_OFFLINE_GRACE_LOCK_ENABLED', false),
+    'long_offline_hours' => (int) env('MONITORING_LONG_OFFLINE_HOURS', 24),
     'command_timeout_seconds' => env('MONITORING_COMMAND_TIMEOUT_SECONDS', 120),
     'allowed_command_types' => [
         'lock',
+        'unlock',
+        'restart',
     ],
     'ignored_system_processes' => [
         'LockApp.exe',
@@ -14,5 +18,30 @@ return [
         'ShellExperienceHost.exe',
         'StartMenuExperienceHost.exe',
         'TextInputHost.exe',
+    ],
+    'screen_view' => [
+        'consent_timeout' => (int) env('SCREEN_VIEW_CONSENT_TIMEOUT', 30),
+        'frame_interval' => (int) env('SCREEN_VIEW_FRAME_INTERVAL', 2),
+        'max_duration' => (int) env('SCREEN_VIEW_MAX_DURATION', 900),
+        'frame_max_bytes' => (int) env('SCREEN_VIEW_FRAME_MAX_BYTES', 1500000),
+        'frame_stale_seconds' => (int) env('SCREEN_VIEW_FRAME_STALE_SECONDS', 15),
+    ],
+    'android' => [
+        'package' => 'com.company.deviceagent',
+        'apk_url' => env('ANDROID_AGENT_APK_URL'),
+        'signature_checksum' => env('ANDROID_AGENT_SIGNATURE_CHECKSUM'),
+        'show_provisioning_qr' => (bool) env('ANDROID_SHOW_PROVISIONING_QR', false),
+    ],
+    'platform' => [
+        'windows' => [
+            'heartbeat_interval' => (int) env('MONITORING_HEARTBEAT_INTERVAL', 10),
+            'offline_after_seconds' => (int) env('MONITORING_OFFLINE_AFTER_SECONDS', 60),
+            'command_timeout_seconds' => (int) env('MONITORING_COMMAND_TIMEOUT_SECONDS', 120),
+        ],
+        'android' => [
+            'heartbeat_interval' => (int) env('MONITORING_ANDROID_HEARTBEAT_INTERVAL', 30),
+            'offline_after_seconds' => (int) env('MONITORING_ANDROID_OFFLINE_AFTER_SECONDS', 120),
+            'command_timeout_seconds' => (int) env('MONITORING_ANDROID_COMMAND_TIMEOUT_SECONDS', 300),
+        ],
     ],
 ];

@@ -38,8 +38,14 @@ class Device extends Model
         'enrollment_token_hash',
         'enrollment_token_expires_at',
         'api_token_hash',
+        'device_secret',
+        'offline_grace_seconds',
+        'fcm_token',
         'status',
         'locked_state',
+        'admin_locked',
+        'admin_locked_at',
+        'admin_locked_by',
         'is_demo',
         'current_username',
         'ip_address',
@@ -55,6 +61,7 @@ class Device extends Model
     protected $hidden = [
         'enrollment_token_hash',
         'api_token_hash',
+        'device_secret',
     ];
 
     /**
@@ -66,7 +73,11 @@ class Device extends Model
     {
         return [
             'battery_level' => 'integer',
+            'offline_grace_seconds' => 'integer',
+            'device_secret' => 'encrypted',
             'locked_state' => 'boolean',
+            'admin_locked' => 'boolean',
+            'admin_locked_at' => 'datetime',
             'is_demo' => 'boolean',
             'enrollment_token_expires_at' => 'datetime',
             'enrolled_at' => 'datetime',
@@ -80,6 +91,14 @@ class Device extends Model
     public function employee(): BelongsTo
     {
         return $this->belongsTo(Employee::class);
+    }
+
+    /**
+     * Get the administrator who locked the device.
+     */
+    public function adminLocker(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'admin_locked_by');
     }
 
     /**
@@ -120,6 +139,14 @@ class Device extends Model
     public function statusLogs(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(DeviceStatusLog::class)->latest('changed_at');
+    }
+
+    /**
+     * Get authorized screen viewing sessions for this device.
+     */
+    public function screenSessions(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(ScreenSession::class)->latest('requested_at');
     }
 
     /**
@@ -173,9 +200,27 @@ class Device extends Model
      */
     public function isOnline(): bool
     {
-        $offlineSeconds = (int) config('monitoring.offline_after_seconds', 60);
+        $platform = $this->platform ?: 'windows';
+        $offlineSeconds = (int) config(
+            "monitoring.platform.{$platform}.offline_after_seconds",
+            config('monitoring.offline_after_seconds', 60)
+        );
 
         return $this->isEnrolled() && $this->last_seen_at && $this->last_seen_at->isAfter(now()->subSeconds($offlineSeconds));
+    }
+
+    /**
+     * Determine if an enrolled device has been offline longer than the configured long-offline threshold.
+     */
+    public function isLongOffline(): bool
+    {
+        if (! $this->isEnrolled() || ! $this->last_seen_at || $this->isOnline()) {
+            return false;
+        }
+
+        $hours = max(1, (int) config('monitoring.long_offline_hours', 24));
+
+        return $this->last_seen_at->lte(now()->subHours($hours));
     }
 
     /**

@@ -355,12 +355,14 @@ class DeviceManagementTest extends TestCase
 
         // Enrolled and pinged within threshold -> Online
         $onlineDevice = Device::factory()->enrolled()->create([
+            'platform' => 'windows',
             'last_seen_at' => now()->subSeconds($offlineSeconds / 2),
         ]);
         $this->assertTrue($onlineDevice->isOnline());
 
         // Enrolled and pinged beyond threshold -> Offline
         $offlineDevice = Device::factory()->enrolled()->create([
+            'platform' => 'windows',
             'last_seen_at' => now()->subSeconds($offlineSeconds + 10),
         ]);
         $this->assertFalse($offlineDevice->isOnline());

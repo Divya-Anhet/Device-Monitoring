@@ -13,23 +13,161 @@
                 Back to Device Inventory
             </a>
 
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
                 @if (! $device->isRevoked())
-                    @if ($device->isEnrolled() && $device->isOnline())
-                        <form method="POST" action="{{ route('admin.devices.commands.store', $device) }}" class="inline">
+                    @if ($device->isEnrolled())
+                        <form
+                            x-show="!live.admin_locked"
+                            @if ($device->admin_locked) style="display: none;" @endif
+                            method="POST"
+                            action="{{ route('admin.devices.commands.store', $device) }}"
+                            class="inline"
+                        >
                             @csrf
                             <input type="hidden" name="type" value="lock">
                             <button
                                 type="submit"
-                                class="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-100 shadow-xs transition"
-                                onclick="return confirm('Send remote Lock command to this device? The laptop will be locked immediately when received.');"
+                                :disabled="!live.is_online"
+                                :title="!live.is_online ? 'Device is offline. Commands cannot be queued until the device is online.' : 'Send Lock command to display fullscreen admin lock overlay'"
+                                :class="!live.is_online ? 'opacity-50 cursor-not-allowed' : 'hover:bg-amber-100'"
+                                class="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-sm font-semibold text-amber-800 shadow-xs transition"
+                                onclick="return confirm('Send remote Lock command to this device? A fullscreen admin lock overlay will block workstation access immediately.');"
                             >
                                 <svg class="h-4 w-4 text-amber-600" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
                                 </svg>
-                                Remote Lock
+                                Lock
                             </button>
                         </form>
+
+                        <form
+                            x-show="live.admin_locked"
+                            @if (! $device->admin_locked) style="display: none;" @endif
+                            method="POST"
+                            action="{{ route('admin.devices.commands.store', $device) }}"
+                            class="inline"
+                        >
+                            @csrf
+                            <input type="hidden" name="type" value="unlock">
+                            <button
+                                type="submit"
+                                :disabled="!live.is_online"
+                                :title="!live.is_online ? 'Device is offline. Commands cannot be queued until the device is online.' : 'Unlock this device and dismiss the admin lock overlay'"
+                                :class="!live.is_online ? 'opacity-50 cursor-not-allowed' : 'hover:bg-emerald-100'"
+                                class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-sm font-semibold text-emerald-800 shadow-xs transition"
+                                onclick="return confirm('Unlock this device and remove the admin lock overlay?');"
+                            >
+                                <svg class="h-4 w-4 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 10.5V6.75a4.5 4.5 0 119 0v3.75M3.75 21.75h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H3.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
+                                </svg>
+                                Unlock
+                            </button>
+                        </form>
+
+                        <button
+                            type="button"
+                            @click="if (live.is_online) restartModal = true"
+                            :disabled="!live.is_online"
+                            :title="!live.is_online ? 'Device is offline. Commands cannot be queued until the device is online.' : 'Restart this workstation'"
+                            :class="!live.is_online ? 'opacity-50 cursor-not-allowed' : 'hover:bg-indigo-100'"
+                            class="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-sm font-semibold text-indigo-800 shadow-xs transition"
+                        >
+                            <svg class="h-4 w-4 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+                            </svg>
+                            Restart
+                        </button>
+
+                        @if ($device->platform === 'android')
+                            <button
+                                type="button"
+                                disabled
+                                title="Not supported on Android yet (Phase B)"
+                                class="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2 text-sm font-semibold text-sky-800 shadow-xs opacity-50 cursor-not-allowed"
+                            >
+                                <svg class="h-4 w-4 text-sky-600" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                </svg>
+                                Request Screen View
+                            </button>
+                        @else
+                            <form method="POST" action="{{ route('admin.devices.screen-sessions.store', $device) }}" class="inline">
+                                @csrf
+                                <button
+                                    type="submit"
+                                    :disabled="!live.is_online || live.admin_locked || (live.screen_session && ['requested', 'active'].includes(live.screen_session.status))"
+                                    :title="!live.is_online
+                                        ? 'Device is offline. Screen viewing requires an online device.'
+                                        : (live.admin_locked
+                                            ? 'Device is currently locked by an administrator.'
+                                            : ((live.screen_session && ['requested', 'active'].includes(live.screen_session.status))
+                                                ? 'A screen viewing session is already pending or active.'
+                                                : 'Request view-only screen access with employee consent'))"
+                                    :class="(!live.is_online || live.admin_locked || (live.screen_session && ['requested', 'active'].includes(live.screen_session.status))) ? 'opacity-50 cursor-not-allowed' : 'hover:bg-sky-100'"
+                                    class="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2 text-sm font-semibold text-sky-800 shadow-xs transition"
+                                    onclick="return confirm('Request view-only screen access? The employee will see a consent prompt before sharing.');"
+                                >
+                                    <svg class="h-4 w-4 text-sky-600" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                    </svg>
+                                    Request Screen View
+                                </button>
+                            </form>
+                        @endif
+
+                        <button
+                            type="button"
+                            @click="offlineUnlockModal = true; unlockChallenge = ''; unlockCodeResult = null; unlockCodeError = null"
+                            title="Generate an 8-digit HMAC offline unlock response code from the device's challenge"
+                            class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 shadow-xs transition"
+                        >
+                            <svg class="h-4 w-4 text-slate-600" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 5.25a3 3 0 013 3m3 0a6 6 0 01-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1121.75 8.25z" />
+                            </svg>
+                            Offline Unlock Code
+                        </button>
+
+                        <span
+                            x-show="live.screen_session"
+                            @if (empty($liveSnapshot['screen_session'])) style="display: none;" @endif
+                            class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset"
+                            :class="{
+                                'bg-amber-50 text-amber-800 ring-amber-600/20': live.screen_session?.status === 'requested',
+                                'bg-emerald-50 text-emerald-800 ring-emerald-600/20': live.screen_session?.status === 'active',
+                                'bg-rose-50 text-rose-800 ring-rose-600/20': live.screen_session?.status === 'denied',
+                                'bg-orange-50 text-orange-800 ring-orange-600/20': live.screen_session?.status === 'expired',
+                            }"
+                        >
+                            <span x-text="live.screen_session?.status_label || ''">{{ $liveSnapshot['screen_session']['status_label'] ?? '' }}</span>
+                            <a
+                                x-show="live.screen_session && ['requested', 'active'].includes(live.screen_session.status) && live.screen_session.viewer_url"
+                                @if (empty($liveSnapshot['screen_session']) || ! in_array($liveSnapshot['screen_session']['status'] ?? '', ['requested', 'active'], true)) style="display: none;" @endif
+                                :href="live.screen_session?.viewer_url || '#'"
+                                href="{{ $liveSnapshot['screen_session']['viewer_url'] ?? '#' }}"
+                                class="underline font-bold ml-1"
+                            >Open Viewer</a>
+                        </span>
+
+                        <div
+                            x-show="live.latest_command"
+                            @if (empty($liveSnapshot['latest_command'])) style="display: none;" @endif
+                            class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-600 shadow-xs"
+                        >
+                            <span class="text-slate-400">Last command:</span>
+                            <span class="font-semibold text-slate-800" x-text="live.latest_command?.type_label || ''">{{ $liveSnapshot['latest_command']['type_label'] ?? '' }}</span>
+                            <span
+                                class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-semibold ring-1 ring-inset capitalize"
+                                :class="{
+                                    'bg-amber-50 text-amber-700 ring-amber-600/20': live.latest_command?.status === 'pending',
+                                    'bg-blue-50 text-blue-700 ring-blue-600/20': live.latest_command?.status === 'sent',
+                                    'bg-emerald-50 text-emerald-700 ring-emerald-600/20': live.latest_command?.status === 'success',
+                                    'bg-rose-50 text-rose-700 ring-rose-600/20': live.latest_command?.status === 'failed',
+                                }"
+                                x-text="live.latest_command?.status ? live.latest_command.status.charAt(0).toUpperCase() + live.latest_command.status.slice(1) : ''"
+                            >{{ isset($liveSnapshot['latest_command']['status']) ? ucfirst($liveSnapshot['latest_command']['status']) : '' }}</span>
+                        </div>
                     @endif
 
                     <button
@@ -42,6 +180,19 @@
                         </svg>
                         Reassign Employee
                     </button>
+
+                    <form method="POST" action="{{ route('admin.devices.reset-enrollment', $device) }}" onsubmit="return confirm('Reset enrollment for this device? Current agent tokens and offline unlock secrets will be invalidated immediately.');" class="inline">
+                        @csrf
+                        <button
+                            type="submit"
+                            class="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2 text-sm font-medium text-amber-800 hover:bg-amber-100 shadow-xs transition"
+                        >
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+                            </svg>
+                            Reset Enrollment
+                        </button>
+                    </form>
 
                     <form method="POST" action="{{ route('admin.devices.revoke', $device) }}" onsubmit="return confirm('Revoke this device enrollment? Client agent access and all future telemetry will be immediately terminated.');" class="inline">
                         @csrf
@@ -82,6 +233,23 @@
                                 ⏳ Expires in 48 hours
                             </span>
                         </div>
+
+                        @if ($device->platform === 'android' && config('monitoring.android.show_provisioning_qr', false))
+                            <div class="mt-5 flex flex-col sm:flex-row sm:items-center gap-4 rounded-xl bg-slate-950/60 p-4 border border-indigo-500/30">
+                                <div class="inline-flex items-center justify-center rounded-lg bg-white p-3 shrink-0">
+                                    {!! \SimpleSoftwareIO\QrCode\Facades\QrCode::size(220)->generate(app(\App\Services\AndroidProvisioningService::class)->json(session('plain_enrollment_token'))) !!}
+                                </div>
+                                <div class="space-y-1.5 text-xs text-slate-300">
+                                    <p class="font-semibold text-white text-sm">Android Enterprise Provisioning QR</p>
+                                    <p>Scan on the factory-reset device welcome screen (tap 6x) to provision automatically.</p>
+                                    @if (! config('monitoring.android.apk_url') || ! config('monitoring.android.signature_checksum'))
+                                        <p class="text-amber-300">
+                                            Note: Set <code>ANDROID_AGENT_APK_URL</code> and <code>ANDROID_AGENT_SIGNATURE_CHECKSUM</code> in <code>.env</code> for zero-touch APK download.
+                                        </p>
+                                    @endif
+                                </div>
+                            </div>
+                        @endif
                     </div>
                 </div>
             </div>
@@ -103,7 +271,7 @@
                         @endif
                     </div>
                     <div>
-                        <div class="flex items-center gap-3">
+                        <div class="flex flex-wrap items-center gap-2.5">
                             <h1 class="text-2xl font-bold tracking-tight text-slate-900">{{ $device->name }}</h1>
                             @if ($device->isEnrolled())
                                 <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
@@ -121,6 +289,19 @@
                                     Revoked
                                 </span>
                             @endif
+
+                            <span
+                                x-show="live.admin_locked"
+                                @if (! $device->admin_locked) style="display: none;" @endif
+                                class="inline-flex items-center gap-1.5 rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-semibold text-rose-800 ring-1 ring-inset ring-rose-600/30"
+                            >
+                                <span class="h-1.5 w-1.5 rounded-full bg-rose-600"></span>
+                                <span
+                                    x-text="'Locked by ' + (live.admin_locked_by_name || 'Admin') + (live.admin_locked_at_formatted ? ' on ' + live.admin_locked_at_formatted : '')"
+                                >
+                                    Locked by {{ $device->adminLocker?->name ?: 'Admin' }}{{ $device->admin_locked_at ? ' on ' . $device->admin_locked_at->copy()->timezone(config('app.timezone'))->format('M d, Y H:i') : '' }}
+                                </span>
+                            </span>
                         </div>
                         <p class="text-sm text-slate-500 mt-1">
                             Platform: <span class="text-slate-800 font-semibold capitalize">{{ $device->platform }}</span>
@@ -153,7 +334,7 @@
                         <span class="text-xs font-medium text-slate-500 uppercase tracking-wider">Connectivity</span>
                         <div
                             class="flex h-8 w-8 items-center justify-center rounded-lg"
-                            :class="live.status === 'Online' ? 'bg-emerald-50 text-emerald-600' : (live.status === 'Locked' ? 'bg-amber-50 text-amber-600' : 'bg-slate-100 text-slate-500')"
+                            :class="live.is_online ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 text-slate-500'"
                         >
                             <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0" />
@@ -161,22 +342,22 @@
                         </div>
                     </div>
                     <div class="mt-3">
-                        <div x-show="live.is_online && live.status === 'Online'" @if (! ($device->isOnline() && ! $device->locked_state)) style="display: none;" @endif>
-                            <span class="inline-flex items-center gap-1.5 text-base font-bold text-emerald-600">
-                                <span class="h-2 w-2 rounded-full bg-emerald-500 animate-ping"></span>
-                                Online
-                            </span>
+                        <div x-show="live.is_online" @if (! $device->isOnline()) style="display: none;" @endif>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="inline-flex items-center gap-1.5 text-base font-bold text-emerald-600">
+                                    <span class="h-2 w-2 rounded-full bg-emerald-500 animate-ping"></span>
+                                    Online
+                                </span>
+                                <span
+                                    x-show="live.locked_state || live.admin_locked"
+                                    @if (! ($device->locked_state || $device->admin_locked)) style="display: none;" @endif
+                                    class="inline-flex items-center rounded-full bg-orange-100 px-2 py-0.5 text-xs font-semibold text-orange-700 ring-1 ring-inset ring-orange-600/20"
+                                >
+                                    Locked
+                                </span>
+                            </div>
                             <p class="mt-1 text-xs text-slate-500" x-text="'Active (seen ' + (live.last_seen_human || 'just now') + ')'">
                                 Active (seen {{ $device->last_seen_at?->diffForHumans() }})
-                            </p>
-                        </div>
-                        <div x-show="live.is_online && live.status === 'Locked'" @if (! ($device->isOnline() && $device->locked_state)) style="display: none;" @endif>
-                            <span class="inline-flex items-center gap-1.5 text-base font-bold text-amber-600">
-                                <span class="h-2 w-2 rounded-full bg-amber-500"></span>
-                                Locked
-                            </span>
-                            <p class="mt-1 text-xs text-slate-500" x-text="'Workstation locked (' + (live.last_seen_human || 'just now') + ')'">
-                                Workstation locked ({{ $device->last_seen_at?->diffForHumans() }})
                             </p>
                         </div>
                         <div x-show="!live.is_online && live.last_seen_human" @if ($device->isOnline() || ! $device->last_seen_at) style="display: none;" @endif>
@@ -187,6 +368,13 @@
                             <p class="mt-1 text-xs text-slate-500" x-text="'Last seen ' + live.last_seen_human">
                                 Last seen {{ $device->last_seen_at?->diffForHumans() }}
                             </p>
+                            <span
+                                x-show="live.is_long_offline"
+                                @if (! $device->isLongOffline()) style="display: none;" @endif
+                                class="mt-1.5 inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 ring-1 ring-inset ring-amber-600/20"
+                            >
+                                Offline over {{ max(1, (int) config('monitoring.long_offline_hours', 24)) }}h (check device)
+                            </span>
                         </div>
                         <div x-show="!live.is_online && !live.last_seen_human" @if ($device->isOnline() || $device->last_seen_at) style="display: none;" @endif>
                             <span class="text-sm font-semibold text-slate-400">Never Connected</span>
@@ -277,27 +465,40 @@
             </div>
         </div>
 
-        <!-- Current Activity Card -->
+        <!-- Current / Last Activity Card -->
         <div class="rounded-xl bg-white p-5 shadow-xs border border-slate-200">
             <div class="flex items-center justify-between mb-3">
                 <div class="flex items-center gap-2">
-                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Current Activity</span>
                     <span
-                        x-show="live.current_app"
-                        @if (! $liveSnapshot['current_app']) style="display: none;" @endif
+                        class="text-xs font-semibold uppercase tracking-wider text-slate-500"
+                        x-text="live.is_online ? 'Current Activity' : 'Last Activity'"
+                    >{{ $device->isOnline() ? 'Current Activity' : 'Last Activity' }}</span>
+                    <span
+                        x-show="live.is_online && live.current_app"
+                        @if (! ($device->isOnline() && $liveSnapshot['current_app'])) style="display: none;" @endif
                         class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset"
                         :class="live.current_app?.status === 'Idle' ? 'bg-amber-50 text-amber-700 ring-amber-600/20' : 'bg-emerald-50 text-emerald-700 ring-emerald-600/20'"
                         x-text="live.current_app?.status || ''"
-                    >{{ $liveSnapshot['current_app']['status'] ?? '' }}</span>
+                    >{{ $device->isOnline() ? ($liveSnapshot['current_app']['status'] ?? '') : '' }}</span>
                 </div>
                 <span
-                    x-show="live.current_app && live.current_app.started_at_formatted"
-                    @if (empty($liveSnapshot['current_app']['started_at_formatted'])) style="display: none;" @endif
+                    x-show="live.is_online && live.current_app && live.current_app.started_at_formatted"
+                    @if (! ($device->isOnline() && ! empty($liveSnapshot['current_app']['started_at_formatted']))) style="display: none;" @endif
                     class="text-xs text-slate-400"
                     x-text="'Started ' + (live.current_app?.started_at_formatted || '') + (live.current_app?.started_at_human ? ' (' + live.current_app.started_at_human + ')' : '')"
                 >
-                    @if (! empty($liveSnapshot['current_app']['started_at_formatted']))
+                    @if ($device->isOnline() && ! empty($liveSnapshot['current_app']['started_at_formatted']))
                         Started {{ $liveSnapshot['current_app']['started_at_formatted'] }} ({{ $liveSnapshot['current_app']['started_at_human'] ?? '' }})
+                    @endif
+                </span>
+                <span
+                    x-show="!live.is_online"
+                    @if ($device->isOnline()) style="display: none;" @endif
+                    class="text-xs text-slate-400"
+                    x-text="live.last_seen_human ? 'Last seen ' + live.last_seen_human : 'Never connected'"
+                >
+                    @if (! $device->isOnline())
+                        {{ $device->last_seen_at ? 'Last seen ' . $device->last_seen_at->diffForHumans() : 'Never connected' }}
                     @endif
                 </span>
             </div>
@@ -356,14 +557,14 @@
                             <div class="pt-3 sm:border-t sm:border-slate-100">
                                 <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Enrollment Date</dt>
                                 <dd class="mt-1 font-medium text-slate-900">
-                                    {{ $device->enrolled_at ? $device->enrolled_at->format('M d, Y H:i') : 'Pending enrollment' }}
+                                    {{ $device->enrolled_at ? $device->enrolled_at->copy()->timezone(config('app.timezone'))->format('M d, Y H:i') : 'Pending enrollment' }}
                                 </dd>
                             </div>
 
                             <div class="pt-3 sm:border-t sm:border-slate-100">
                                 <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Last Seen</dt>
                                 <dd class="mt-1 font-medium text-slate-900" x-text="live.last_seen_formatted || 'No pings received'">
-                                    {{ $device->last_seen_at ? $device->last_seen_at->format('M d, Y H:i:s') : 'No pings received' }}
+                                    {{ $device->last_seen_at ? $device->last_seen_at->copy()->timezone(config('app.timezone'))->format('M d, Y H:i:s') : 'No pings received' }}
                                 </dd>
                             </div>
                         </dl>
@@ -587,6 +788,77 @@
             @endif
         </div>
 
+        <!-- Restart Confirmation Modal (Alpine.js) -->
+        <div
+            x-show="restartModal"
+            x-cloak
+            class="fixed inset-0 z-50 overflow-y-auto"
+            aria-labelledby="restart-modal-title"
+            role="dialog"
+            aria-modal="true"
+        >
+            <div class="flex min-h-screen items-end justify-center px-4 pt-4 pb-20 text-center sm:block sm:p-0">
+                <div
+                    x-show="restartModal"
+                    x-transition:enter="ease-out duration-300"
+                    x-transition:enter-start="opacity-0"
+                    x-transition:enter-end="opacity-100"
+                    x-transition:leave="ease-in duration-200"
+                    x-transition:leave-start="opacity-100"
+                    x-transition:leave-end="opacity-0"
+                    class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"
+                    @click="restartModal = false"
+                ></div>
+
+                <span class="hidden sm:inline-block sm:h-screen sm:align-middle" aria-hidden="true">&#8203;</span>
+
+                <div
+                    x-show="restartModal"
+                    x-transition:enter="ease-out duration-300"
+                    x-transition:enter-start="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
+                    x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
+                    x-transition:leave="ease-in duration-200"
+                    x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
+                    x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
+                    class="relative z-10 inline-block transform overflow-hidden rounded-2xl bg-white text-left align-bottom shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-md sm:align-middle"
+                >
+                    <div class="border-b border-slate-100 px-6 py-4 flex items-center justify-between">
+                        <h3 class="text-base font-bold text-slate-900" id="restart-modal-title">Confirm Device Restart</h3>
+                        <button type="button" @click="restartModal = false" class="text-slate-400 hover:text-slate-600">
+                            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+
+                    <form action="{{ route('admin.devices.commands.store', $device) }}" method="POST" class="p-6 space-y-4">
+                        @csrf
+                        <input type="hidden" name="type" value="restart">
+
+                        <div class="rounded-lg bg-amber-50 border border-amber-200 p-4 text-sm text-amber-900">
+                            Device will restart in 30 seconds. Unsaved work may be lost.
+                        </div>
+
+                        <div class="flex items-center justify-end gap-3 pt-2">
+                            <button
+                                type="button"
+                                @click="restartModal = false"
+                                class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="submit"
+                                class="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-rose-500 transition"
+                            >
+                                Confirm Restart
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
         <!-- Reassignment Modal (Alpine.js) -->
         <div
             x-show="reassignModal"
@@ -689,15 +961,143 @@
                 </div>
             </div>
         </div>
+
+        <!-- Offline Unlock Code Modal (Alpine.js) -->
+        <div
+            x-show="offlineUnlockModal"
+            x-cloak
+            class="fixed inset-0 z-50 overflow-y-auto"
+            aria-labelledby="offline-unlock-modal-title"
+            role="dialog"
+            aria-modal="true"
+        >
+            <div class="flex min-h-screen items-end justify-center px-4 pt-4 pb-20 text-center sm:block sm:p-0">
+                <div
+                    x-show="offlineUnlockModal"
+                    x-transition:enter="ease-out duration-300"
+                    x-transition:enter-start="opacity-0"
+                    x-transition:enter-end="opacity-100"
+                    x-transition:leave="ease-in duration-200"
+                    x-transition:leave-start="opacity-100"
+                    x-transition:leave-end="opacity-0"
+                    class="fixed inset-0 z-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"
+                    @click="offlineUnlockModal = false"
+                ></div>
+
+                <span class="hidden sm:inline-block sm:h-screen sm:align-middle" aria-hidden="true">&#8203;</span>
+
+                <div
+                    x-show="offlineUnlockModal"
+                    x-transition:enter="ease-out duration-300"
+                    x-transition:enter-start="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
+                    x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
+                    x-transition:leave="ease-in duration-200"
+                    x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
+                    x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
+                    class="relative z-10 inline-block transform overflow-hidden rounded-2xl bg-white text-left align-bottom shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-md sm:align-middle"
+                >
+                    <div class="border-b border-slate-100 px-6 py-4 flex items-center justify-between">
+                        <h3 class="text-base font-bold text-slate-900" id="offline-unlock-modal-title">Generate Offline Unlock Code</h3>
+                        <button type="button" @click="offlineUnlockModal = false" class="text-slate-400 hover:text-slate-600">
+                            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
+
+                    <form @submit.prevent="generateOfflineUnlockCode()" class="p-6 space-y-4">
+                        <p class="text-xs text-slate-600">
+                            Enter the challenge code displayed on the locked device screen. Provide the resulting 8-digit code to the user over phone or support channel.
+                        </p>
+
+                        <div>
+                            <label for="offline_unlock_challenge" class="block text-sm font-medium text-slate-700">Device Challenge</label>
+                            <input
+                                id="offline_unlock_challenge"
+                                type="text"
+                                x-model="unlockChallenge"
+                                required
+                                minlength="4"
+                                maxlength="64"
+                                placeholder="e.g. 482910"
+                                class="mt-1.5 block w-full rounded-lg border-0 bg-white px-3.5 py-2 font-mono text-sm tracking-widest text-slate-900 shadow-xs ring-1 ring-inset ring-slate-300 focus:ring-2 focus:ring-inset focus:ring-indigo-600"
+                            >
+                        </div>
+
+                        <template x-if="unlockCodeError">
+                            <div class="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700" x-text="unlockCodeError"></div>
+                        </template>
+
+                        <template x-if="unlockCodeResult">
+                            <div class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-center">
+                                <p class="text-xs font-medium text-emerald-700 uppercase tracking-wider">8-Digit Unlock Code</p>
+                                <p class="mt-1 font-mono text-2xl font-bold tracking-[0.25em] text-emerald-900" x-text="unlockCodeResult"></p>
+                            </div>
+                        </template>
+
+                        <div class="flex items-center justify-end gap-3 pt-2">
+                            <button
+                                type="button"
+                                @click="offlineUnlockModal = false"
+                                class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition"
+                            >
+                                Close
+                            </button>
+                            <button
+                                type="submit"
+                                :disabled="unlockCodeLoading"
+                                class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 disabled:opacity-50 transition"
+                            >
+                                <span x-text="unlockCodeLoading ? 'Generating...' : 'Generate Code'"></span>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
     </div>
 
     <script>
         function deviceLiveMonitor(initialData, liveUrl) {
             return {
                 reassignModal: false,
+                restartModal: false,
+                offlineUnlockModal: false,
+                unlockChallenge: '',
+                unlockCodeResult: null,
+                unlockCodeError: null,
+                unlockCodeLoading: false,
                 live: initialData,
                 timer: null,
                 visibilityHandler: null,
+                async generateOfflineUnlockCode() {
+                    this.unlockCodeError = null;
+                    this.unlockCodeResult = null;
+                    this.unlockCodeLoading = true;
+                    try {
+                        const res = await fetch('{{ route('admin.devices.unlock-code', $device) }}', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                                'X-Requested-With': 'XMLHttpRequest',
+                            },
+                            credentials: 'same-origin',
+                            body: JSON.stringify({ challenge: this.unlockChallenge.trim() }),
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (!res.ok) {
+                            this.unlockCodeError = data.message || 'Unable to generate offline unlock code.';
+                        } else {
+                            this.unlockCodeResult = data.code;
+                        }
+                    } catch (e) {
+                        this.unlockCodeError = 'Network error while generating offline unlock code.';
+                    } finally {
+                        this.unlockCodeLoading = false;
+                    }
+                },
                 async refresh() {
                     if (document.hidden) return;
                     try {

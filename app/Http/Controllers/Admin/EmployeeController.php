@@ -118,4 +118,29 @@ class EmployeeController extends Controller
 
         return back()->with('status', "Employee [{$employee->employee_id}] has been marked as {$statusLabel}.");
     }
+
+    /**
+     * Remove the specified employee from storage if no non-revoked devices remain assigned.
+     */
+    public function destroy(Employee $employee): RedirectResponse
+    {
+        if ($employee->devices()->where('status', '!=', 'revoked')->exists()) {
+            return back()->with('error', 'Reassign or revoke devices first.');
+        }
+
+        $employeeUid = $employee->employee_id;
+        $meta = [
+            'employee_id' => $employee->employee_id,
+            'name' => $employee->name,
+            'email' => $employee->email,
+        ];
+
+        $employee->delete();
+
+        AuditLogger::log('employee.delete', $employee, $meta);
+
+        return redirect()
+            ->route('admin.employees.index')
+            ->with('status', "Employee [{$employeeUid}] deleted successfully.");
+    }
 }

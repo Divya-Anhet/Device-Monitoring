@@ -1,12 +1,12 @@
 {
   "name": "device-monitoring-agent-windows",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "description": "Windows monitoring endpoint agent for Device Monitoring System demo",
   "main": "agent.js",
   "scripts": {
     "start": "node agent.js",
     "mock": "node agent.js --mock",
-    "test": "node test_setup_server.js && node test_activity_resilience.js"
+    "test": "node test_setup_server.js && node test_activity_resilience.js && node test_lock_manager.js && node test_screen_manager.js && node test_single_instance.js"
   },
   "dependencies": {
     "systeminformation": "^5.23.5",

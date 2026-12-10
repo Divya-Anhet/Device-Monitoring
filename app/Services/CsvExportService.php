@@ -7,6 +7,22 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class CsvExportService
 {
     /**
+     * Neutralize spreadsheet formula injection by prefixing risky leading characters.
+     */
+    public static function sanitizeCell(mixed $value): mixed
+    {
+        if (! is_string($value) || $value === '') {
+            return $value;
+        }
+
+        if (preg_match('/^[=+\-@\t\r]/', $value)) {
+            return "'" . $value;
+        }
+
+        return $value;
+    }
+
+    /**
      * Stream a CSV download response.
      *
      * @param string $filename
@@ -31,10 +47,10 @@ class CsvExportService
             fputs($handle, "\xEF\xBB\xBF");
 
             // Write header
-            fputcsv($handle, $headers);
+            fputcsv($handle, array_map([self::class, 'sanitizeCell'], $headers));
 
             $writeRow = function (array $row) use ($handle) {
-                fputcsv($handle, $row);
+                fputcsv($handle, array_map([self::class, 'sanitizeCell'], $row));
             };
 
             $rowCallback($writeRow);

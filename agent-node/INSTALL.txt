@@ -1,0 +1,73 @@
+======================================================================
+Device Monitoring Windows Agent - Installation & Upgrade Guide
+======================================================================
+
+OPTION A: WINDOWS INSTALLER (DeviceAgent-Setup-<version>.exe)
+----------------------------------------------------------------------
+1. FRESH INSTALL (No Node.js or Admin Rights Required)
+   - Double-click DeviceAgent-Setup-<version>.exe.
+   - Note: Because the installer is unsigned, Windows SmartScreen or AV may
+     show an "Unknown publisher" warning -> click "More info" -> "Run anyway".
+   - Read and check "I understand" on the Transparency Notice page.
+   - Installs per-user to: %LOCALAPPDATA%\DeviceAgent
+   - Registers per-user autostart via BOTH:
+       * HKCU\Software\Microsoft\Windows\CurrentVersion\Run\DeviceMonitoringAgent
+         (launches wscript.exe "%LOCALAPPDATA%\DeviceAgent\run-agent.vbs"
+          at logon for standard non-admin Windows 10/11 users)
+       * Scheduled task "DeviceMonitoringAgent" (attempted for the current
+         user; exit code and any permission output are logged to agent.log)
+   - Starts wscript.exe run-agent.vbs immediately after installation
+     (runasoriginaluser). When not yet enrolled, the agent automatically opens
+     http://127.0.0.1:7878/setup in your browser. The Server URL is pre-configured
+     (read-only); enter only the ENROLL token provided by your IT administrator.
+
+2. SILENT INSTALL (IT Deployment / Scripting)
+   - Run: DeviceAgent-Setup-<version>.exe /VERYSILENT /SUPPRESSMSGBOXES
+   - Installs per-user, configures HKCU Run (+ scheduled task when permitted),
+     logs task setup output to %LOCALAPPDATA%\DeviceAgent\agent.log, and
+     launches the agent hidden in the user's session.
+
+3. UPGRADE OVER AN EXISTING INSTALLER SETUP
+   - Run the newer DeviceAgent-Setup-<version>.exe directly.
+   - Existing agent/overlay processes and the scheduled task are stopped
+     automatically before files are updated.
+   - Your existing config.json and saved state are preserved.
+
+4. UNINSTALL
+   - Remove "Device Monitoring Agent" in Windows Settings > Installed apps
+     (or run %LOCALAPPDATA%\DeviceAgent\unins000.exe).
+   - Removes the HKCU\...\Run autostart entry and scheduled task (if any).
+   - You will be asked whether to remove config.json and local state data
+     (default: Yes). Uninstall events are written to agent.log first.
+
+----------------------------------------------------------------------
+OPTION B: PORTABLE ZIP INSTALL (agent-node / device-agent-*.zip)
+----------------------------------------------------------------------
+1. PREREQUISITES: Install Node.js 18+ LTS (https://nodejs.org/).
+2. EXTRACT: Extract ZIP contents to a permanent folder (e.g. C:\DeviceAgent).
+3. UPGRADE: Double-click stop-agent.bat first, keep config.json, overwrite
+   all other files.
+4. START: Double-click start-agent.bat (runs "npm.cmd install" automatically
+   on first run, then starts the agent in your interactive desktop session).
+5. ENROLL: Open http://127.0.0.1:7878/setup and enter your ENROLL token.
+
+----------------------------------------------------------------------
+LOGS & SUPPORT RECOVERY (BOTH INSTALL METHODS)
+----------------------------------------------------------------------
+- Logs location:
+  Installer build : %LOCALAPPDATA%\DeviceAgent\agent.log (rotates at 5 MB;
+                    also receives installer and launcher errors)
+  Portable ZIP    : <AgentFolder>\agent.log
+- Stop agent / overlay immediately:
+  Double-click stop-agent.bat in the agent folder.
+- Disable auto-start:
+  * Registry: reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v DeviceMonitoringAgent /f
+  * Task Scheduler (if registered):
+      schtasks /End /TN "DeviceMonitoringAgent"
+      schtasks /Change /TN "DeviceMonitoringAgent" /DISABLE
+- Support-only emergency unlock (if locked while offline):
+  Create the configured recovery file (default: emergency_unlock.txt)
+  inside the agent folder (e.g. %LOCALAPPDATA%\DeviceAgent\emergency_unlock.txt).
+  The agent unlocks within 3 seconds while that file exists. Delete it to
+  resume normal operation.
+======================================================================

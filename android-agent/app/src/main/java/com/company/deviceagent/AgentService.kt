@@ -1,0 +1,395 @@
+package com.company.deviceagent
+
+import android.app.KeyguardManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.util.Log
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
+
+class AgentService : Service() {
+    companion object {
+        private const val TAG = "DeviceAgent"
+        private const val LOCK_NOW_DELAY_MS = 1_000L
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val wakeupChannel = Channel<Unit>(Channel.CONFLATED)
+    private var running = false
+    private var screenReceiverRegistered = false
+    private var lockReceiverRegistered = false
+    private var networkCallbackRegistered = false
+    private var pendingLockNow: Runnable? = null
+    private var consecutiveReachabilityFailures = 0
+
+    override fun onBind(i: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        startAsForeground()
+        if (!Store.offlineGraceLockEnabled && Store.graceLocked) {
+            Store.graceLocked = false
+            Store.graceLockMessage = ""
+        }
+        if (Store.enrolled && Store.lastSuccessfulHeartbeatAt == 0L) {
+            Store.lastSuccessfulHeartbeatAt = System.currentTimeMillis()
+        }
+        Log.i(
+            TAG,
+            "AgentService.onStartCommand enrolled=${Store.enrolled} adminLocked=${Store.adminLocked} graceLocked=${Store.graceLocked}"
+        )
+
+        LockController.onLockStateChanged = {
+            mainHandler.post { syncLockReceiver(Store.effectiveLocked) }
+        }
+
+        if (Store.effectiveLocked) {
+            LockController.enforceIfLocked(this)
+            syncLockReceiver(true)
+        } else {
+            syncLockReceiver(false)
+        }
+
+        if (Store.enrolled) {
+            Keepalive.ensure(this)
+        }
+
+        if (!running) {
+            running = true
+            ContextCompat.registerReceiver(
+                this,
+                screenReceiver,
+                IntentFilter().apply {
+                    addAction(Intent.ACTION_SCREEN_OFF)
+                    addAction(Intent.ACTION_SCREEN_ON)
+                    addAction(Intent.ACTION_USER_PRESENT)
+                    addAction(Intent.ACTION_SHUTDOWN)
+                },
+                ContextCompat.RECEIVER_EXPORTED
+            )
+            screenReceiverRegistered = true
+            registerNetworkListener()
+            scope.launch { loop() }
+        }
+        return START_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        Log.i(TAG, "AgentService.onTaskRemoved -> scheduling fast keepalive recovery")
+        if (Store.enrolled) {
+            Keepalive.scheduleAlarm(applicationContext, 1_500L)
+            Keepalive.schedulePeriodicWork(applicationContext)
+        }
+        super.onTaskRemoved(rootIntent)
+    }
+
+    override fun onDestroy() {
+        Log.i(
+            TAG,
+            "AgentService.onDestroy enrolled=${Store.enrolled} adminLocked=${Store.adminLocked} graceLocked=${Store.graceLocked}"
+        )
+        LockController.onLockStateChanged = null
+        if (screenReceiverRegistered) {
+            runCatching { unregisterReceiver(screenReceiver) }
+            screenReceiverRegistered = false
+        }
+        if (networkCallbackRegistered) {
+            runCatching {
+                getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(networkCallback)
+            }
+            networkCallbackRegistered = false
+        }
+        syncLockReceiver(false)
+        scope.cancel()
+        running = false
+        if (Store.enrolled) {
+            Keepalive.scheduleAlarm(applicationContext, 3_000L)
+        }
+        super.onDestroy()
+    }
+
+    private fun registerNetworkListener() {
+        if (networkCallbackRegistered) return
+        runCatching {
+            val cm = getSystemService(ConnectivityManager::class.java) ?: return
+            cm.registerDefaultNetworkCallback(networkCallback)
+            networkCallbackRegistered = true
+        }.onFailure {
+            Log.e(TAG, "NetworkCallback registration failed: ${it.message}")
+        }
+    }
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            if (Store.enrolled && (!OfflineUnlockQueue.isEmpty() || Store.graceLocked || (Store.adminLocked && !Store.serverReachable))) {
+                Log.i(TAG, "Network restored while locked / queued -> waking sync loop")
+                wakeupChannel.trySend(Unit)
+            }
+        }
+
+        override fun onLost(network: Network) {
+            if (Store.enrolled && !Api.hasNetworkTransport(this@AgentService)) {
+                Store.serverReachable = false
+                if (Store.effectiveLocked) {
+                    Log.i(TAG, "Network lost while locked -> refreshing lock screen offline UI")
+                    LockController.refreshUi()
+                }
+            }
+        }
+    }
+
+    private fun startAsForeground() {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel("agent", "Device management", NotificationManager.IMPORTANCE_LOW)
+        )
+        val builder = Notification.Builder(this, "agent")
+            .setContentTitle("This device is managed")
+            .setContentText("Managed by your organization. Monitoring is active.")
+            .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
+            .setOngoing(true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        }
+        val n = builder.build()
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(1, n)
+        }
+    }
+
+    private suspend fun loop() {
+        var interval = 30
+        if (Store.effectiveLocked) {
+            LockController.enforceIfLocked(this)
+            syncLockReceiver(true)
+        }
+        Events.login(this)
+        while (currentCoroutineContext().isActive) {
+            if (!Store.enrolled) {
+                Log.i(TAG, "Not enrolled -> stopping AgentService")
+                stopSelf()
+                return
+            }
+            try {
+                Keepalive.scheduleAlarm(this, 60_000L)
+
+                // Upload offline unlock events BEFORE heartbeat so server conflict rules (should_relock)
+                // decide final lock posture before stale admin_locked can overwrite local state.
+                val queueClean = OfflineUnlockQueue.flush(this)
+
+                // Production upgrade note: pair polling heartbeat with WebSockets / FCM push channel
+                // for sub-second remote lock/unlock delivery.
+                val r = Api.heartbeat(SysInfo.build(this))
+                if (r.ok && r.json != null) {
+                    val json = r.json
+                    Store.lastSuccessfulHeartbeatAt = System.currentTimeMillis()
+                    recordReachability(succeeded = true)
+                    // Heartbeat success clears ONLY the local offline-grace lock, never adminLocked.
+                    LockController.clearGraceLock(this)
+
+                    val flushedBeforeHandle = if (queueClean) true else OfflineUnlockQueue.flush(this)
+                    if (flushedBeforeHandle) {
+                        interval = handle(json)
+                    } else {
+                        Log.i(TAG, "OfflineUnlockQueue still has pending events; deferring heartbeat admin_locked sync")
+                        interval = maxOf(30, json.optInt("heartbeat_interval", 30))
+                        updateOfflineGraceFromHeartbeat(json)
+                    }
+                    LockController.refreshUi()
+                } else {
+                    Log.e(TAG, "heartbeat non-OK status=${r.code} msg=${r.message}")
+                    if (r.code != 401) {
+                        recordReachability(succeeded = false)
+                        LockController.refreshUi()
+                        evaluateOfflineGraceLock()
+                    }
+                }
+                UsageCollector.collect(this)
+                ActivityQueue.flush()
+                if (System.currentTimeMillis() - Store.lastAppsSync > 6 * 3600_000L) {
+                    val appRes = Api.applications(AppInventory.collect(this))
+                    Log.i(TAG, "applications sync status=${appRes.code}")
+                    if (appRes.ok) Store.lastAppsSync = System.currentTimeMillis()
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "heartbeat cycle failed: ${e.message}", e)
+                recordReachability(succeeded = false)
+                LockController.refreshUi()
+                evaluateOfflineGraceLock()
+            }
+            withTimeoutOrNull(interval * 1000L) {
+                wakeupChannel.receive()
+            }
+        }
+    }
+
+    private fun recordReachability(succeeded: Boolean) {
+        val (nextReachable, nextFailures) = OfflineUnlockPolicy.nextReachabilityState(
+            currentReachable = Store.serverReachable,
+            consecutiveFailures = consecutiveReachabilityFailures,
+            probeSucceeded = succeeded,
+            hasNetworkTransport = Api.hasNetworkTransport(this)
+        )
+        consecutiveReachabilityFailures = nextFailures
+        if (Store.serverReachable != nextReachable) {
+            Store.serverReachable = nextReachable
+        }
+    }
+
+    private fun evaluateOfflineGraceLock() {
+        val now = System.currentTimeMillis()
+        if (OfflineUnlockPolicy.isGraceExpired(
+                Store.lastSuccessfulHeartbeatAt,
+                now,
+                Store.offlineGraceSeconds,
+                Store.offlineGraceLockEnabled
+            )
+        ) {
+            LockController.applyGraceLock(this)
+            syncLockReceiver(Store.effectiveLocked)
+        }
+    }
+
+    private fun updateOfflineGraceFromHeartbeat(j: JSONObject) {
+        if (j.has("offline_grace_lock_enabled")) {
+            val enabled = j.optBoolean("offline_grace_lock_enabled", false)
+            Store.offlineGraceLockEnabled = enabled
+            if (!enabled && Store.graceLocked) {
+                LockController.clearGraceLock(this)
+                syncLockReceiver(Store.effectiveLocked)
+            }
+        }
+        if (j.has("offline_grace_seconds")) {
+            val grace = j.optInt("offline_grace_seconds", Store.offlineGraceSeconds)
+            if (grace > 0) {
+                Store.offlineGraceSeconds = grace
+            }
+        }
+    }
+
+    /** Honors server heartbeat_interval but never polls faster than 30s (battery / Doze). */
+    private fun handle(j: JSONObject): Int {
+        updateOfflineGraceFromHeartbeat(j)
+        val adminLocked = j.optBoolean("admin_locked", false)
+        val lockMessage = j.optString("lock_message")
+        val cmds = j.optJSONArray("pending_commands")
+        val cmdCount = cmds?.length() ?: 0
+        val interval = maxOf(30, j.optInt("heartbeat_interval", 30))
+
+        Log.i(
+            TAG,
+            "heartbeat parsed admin_locked=$adminLocked pending_commands=$cmdCount grace=${Store.offlineGraceSeconds}s next_interval=${interval}s"
+        )
+
+        if (cmds != null) {
+            for (i in 0 until cmds.length()) {
+                val c = cmds.getJSONObject(i)
+                CommandHandler.run(this, c.getLong("id"), c.getString("type"), c.optJSONObject("payload"))
+            }
+        }
+
+        // Server's admin_locked flag remains authoritative even if no pending command arrived
+        LockController.apply(this, adminLocked, lockMessage, fromCommand = false)
+        syncLockReceiver(Store.effectiveLocked)
+
+        return interval
+    }
+
+    private fun syncLockReceiver(locked: Boolean) {
+        if (locked && !lockReceiverRegistered) {
+            ContextCompat.registerReceiver(
+                this,
+                lockScreenReceiver,
+                IntentFilter().apply {
+                    addAction(Intent.ACTION_SCREEN_ON)
+                    addAction(Intent.ACTION_USER_PRESENT)
+                },
+                ContextCompat.RECEIVER_EXPORTED
+            )
+            lockReceiverRegistered = true
+            Log.i(TAG, "lockScreenReceiver registered")
+        } else if (!locked && lockReceiverRegistered) {
+            cancelPendingLockNow()
+            runCatching { unregisterReceiver(lockScreenReceiver) }
+            lockReceiverRegistered = false
+            Log.i(TAG, "lockScreenReceiver unregistered")
+        }
+    }
+
+    private fun cancelPendingLockNow() {
+        pendingLockNow?.let { mainHandler.removeCallbacks(it) }
+        pendingLockNow = null
+    }
+
+    private val lockScreenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            if (!Store.effectiveLocked) {
+                syncLockReceiver(false)
+                return
+            }
+            Log.i(TAG, "lockScreenReceiver triggered action=${i.action}")
+            LockController.enforceIfLocked(c)
+            // Keep screen awake whenever our lock UI is displayed so user can enter offline unlock code;
+            // only call lockNow() as a fallback if neither overlay nor LockActivity is visible.
+            if (DeviceOwnerSetup.isAdminActive(c)) {
+                cancelPendingLockNow()
+                val task = Runnable {
+                    if (Store.effectiveLocked && !OverlayLockManager.isShowing() && LockActivity.instance == null) {
+                        LockController.enforceIfLocked(c)
+                        DeviceOwnerSetup.lockNow(c)
+                    }
+                }
+                pendingLockNow = task
+                mainHandler.postDelayed(task, LOCK_NOW_DELAY_MS)
+            }
+        }
+    }
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            if (Store.effectiveLocked) return
+            when (i.action) {
+                Intent.ACTION_SCREEN_OFF -> if (Store.idleStart == 0L) {
+                    Store.idleStart = System.currentTimeMillis()
+                    Events.enqueue("idle_start")
+                }
+                Intent.ACTION_USER_PRESENT -> unlocked()
+                Intent.ACTION_SCREEN_ON ->
+                    if (!getSystemService(KeyguardManager::class.java).isKeyguardLocked) unlocked()
+                Intent.ACTION_SHUTDOWN -> Events.enqueue("logout")
+            }
+        }
+
+        private fun unlocked() {
+            val s = Store.idleStart
+            if (s == 0L) return
+            Store.idleStart = 0L
+            val now = System.currentTimeMillis()
+            Events.enqueue("idle_end", s, now, ((now - s) / 1000).toInt())
+        }
+    }
+}

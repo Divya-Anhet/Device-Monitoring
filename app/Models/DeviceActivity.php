@@ -76,16 +76,16 @@ class DeviceActivity extends Model
     }
 
     /**
-     * Normalize process_name for display (collapses malformed repeated .exe suffixes).
+     * Normalize process_name for display (collapses malformed repeated .exe suffixes on Windows).
      */
-    public static function formatProcessName(?string $processName): string
+    public static function formatProcessName(?string $processName, ?string $platform = null): string
     {
         if (blank($processName)) {
             return '-';
         }
 
         $trimmed = trim($processName);
-        if (preg_match('/(\.exe){2,}$/i', $trimmed)) {
+        if ($platform !== 'android' && preg_match('/(\.exe){2,}$/i', $trimmed)) {
             return (string) preg_replace('/(\.exe)+$/i', '.exe', $trimmed);
         }
 

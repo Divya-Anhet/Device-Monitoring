@@ -3,10 +3,14 @@
 namespace Tests\Feature;
 
 use App\Models\Device;
+use App\Models\DeviceStatusLog;
 use App\Models\Employee;
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use PDOException;
 use Tests\TestCase;
 
 class DeviceEnrollmentTest extends TestCase
@@ -228,7 +232,146 @@ class DeviceEnrollmentTest extends TestCase
         ]);
 
         $response->assertStatus(422);
-        $this->assertStringContainsString('already enrolled', $response->json('message'));
+        $response->assertJson([
+            'message' => 'This device is already enrolled. Revoke the existing record first.',
+        ]);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'device_enrollment_conflict',
+            'target_type' => Device::class,
+        ]);
+    }
+
+    public function test_device_can_re_enroll_after_previous_device_was_revoked(): void
+    {
+        $hardwareUuid = 'HW-UUID-REENROLL-001';
+
+        // 1. Legacy revoked record still holding hardware_uuid and history
+        $revokedDevice = Device::factory()->revoked()->create([
+            'employee_id' => $this->employee->id,
+            'hardware_uuid' => $hardwareUuid,
+            'device_uid' => 'DEV-REVOKED-OLD',
+        ]);
+
+        DeviceStatusLog::create([
+            'device_id' => $revokedDevice->id,
+            'status' => 'offline',
+            'changed_at' => now()->subDay(),
+        ]);
+
+        // Re-enroll new pending record with the same hardware_uuid
+        $newToken = 'ENROLL-REENROLL-TOKEN-01';
+        $newDevice = Device::factory()->create([
+            'employee_id' => $this->employee->id,
+            'platform' => 'windows',
+            'status' => 'pending',
+            'enrollment_token_hash' => hash('sha256', $newToken),
+            'enrollment_token_expires_at' => now()->addHours(24),
+        ]);
+
+        $response = $this->postJson('/api/v1/devices/enroll', [
+            'enrollment_token' => $newToken,
+            'hardware_uuid' => $hardwareUuid,
+            'platform' => 'windows',
+            'os_name' => 'Windows 11 Pro',
+            'os_version' => '24H2',
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJson([
+                'status' => 'enrolled',
+                'device_uid' => $newDevice->device_uid,
+            ]);
+
+        $revokedDevice->refresh();
+        $newDevice->refresh();
+
+        $this->assertEquals('revoked', $revokedDevice->status);
+        $this->assertNull($revokedDevice->hardware_uuid);
+        $this->assertDatabaseHas('device_status_logs', [
+            'device_id' => $revokedDevice->id,
+            'status' => 'offline',
+        ]);
+
+        $this->assertEquals('enrolled', $newDevice->status);
+        $this->assertEquals($hardwareUuid, $newDevice->hardware_uuid);
+
+        // 2. Revoking the newly enrolled device clears hardware_uuid immediately so another re-enroll works cleanly
+        $this->actingAs($this->admin)
+            ->post("/admin/devices/{$newDevice->id}/revoke")
+            ->assertRedirect();
+
+        $newDevice->refresh();
+        $this->assertEquals('revoked', $newDevice->status);
+        $this->assertNull($newDevice->hardware_uuid);
+        $this->assertNull($newDevice->api_token_hash);
+
+        $thirdToken = 'ENROLL-REENROLL-TOKEN-02';
+        $thirdDevice = Device::factory()->create([
+            'employee_id' => $this->employee->id,
+            'platform' => 'windows',
+            'status' => 'pending',
+            'enrollment_token_hash' => hash('sha256', $thirdToken),
+            'enrollment_token_expires_at' => now()->addHours(24),
+        ]);
+
+        $thirdResponse = $this->postJson('/api/v1/devices/enroll', [
+            'enrollment_token' => $thirdToken,
+            'hardware_uuid' => $hardwareUuid,
+            'platform' => 'windows',
+            'os_name' => 'Windows 11 Pro',
+            'os_version' => '24H2',
+        ]);
+
+        $thirdResponse->assertStatus(200);
+        $this->assertEquals($hardwareUuid, $thirdDevice->fresh()->hardware_uuid);
+    }
+
+    public function test_enrollment_returns_422_on_unique_constraint_race_condition_and_keeps_unique_index(): void
+    {
+        $this->assertTrue(Schema::hasIndex('devices', ['hardware_uuid'], 'unique'));
+
+        $plainToken = 'ENROLL-RACE-COND-001';
+        $device = Device::factory()->create([
+            'employee_id' => $this->employee->id,
+            'platform' => 'windows',
+            'status' => 'pending',
+            'enrollment_token_hash' => hash('sha256', $plainToken),
+            'enrollment_token_expires_at' => now()->addHours(24),
+        ]);
+
+        $simulateRace = true;
+        Device::updating(function (Device $model) use (&$simulateRace, $device) {
+            if ($simulateRace && $model->id === $device->id && $model->status === 'enrolled') {
+                throw new UniqueConstraintViolationException(
+                    'sqlite',
+                    'update "devices" set "hardware_uuid" = ?',
+                    ['RACE-HW-UUID-999'],
+                    new PDOException("SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'RACE-HW-UUID-999' for key 'devices_hardware_uuid_unique'")
+                );
+            }
+        });
+
+        try {
+            $response = $this->postJson('/api/v1/devices/enroll', [
+                'enrollment_token' => $plainToken,
+                'hardware_uuid' => 'RACE-HW-UUID-999',
+                'platform' => 'windows',
+                'os_name' => 'Windows 11 Pro',
+                'os_version' => '24H2',
+            ]);
+        } finally {
+            $simulateRace = false;
+        }
+
+        $response->assertStatus(422)
+            ->assertJson([
+                'message' => 'This device is already enrolled. Revoke the existing record first.',
+            ]);
+
+        $device->refresh();
+        $this->assertEquals('pending', $device->status);
+        $this->assertNull($device->hardware_uuid);
     }
 
     public function test_enrolled_device_can_authenticate_heartbeat_telemetry(): void
@@ -266,6 +409,7 @@ class DeviceEnrollmentTest extends TestCase
         $response->assertRedirect();
         $device->refresh();
         $this->assertEquals('revoked', $device->status);
+        $this->assertNull($device->hardware_uuid);
         $this->assertNull($device->api_token_hash);
 
         // Client agent using old token receives 401 (token invalidated)

@@ -197,24 +197,48 @@
                                         @endif
                                     </td>
                                     <td class="whitespace-nowrap px-6 py-4 text-right text-xs">
-                                        <div class="flex items-center justify-end gap-2">
-                                            <a
-                                                href="{{ route('admin.devices.show', $device) }}"
-                                                class="rounded-md border border-slate-200 bg-white px-2.5 py-1.5 font-medium text-slate-700 hover:bg-slate-50 transition"
+                                        <div
+                                            class="relative inline-block text-left"
+                                            x-data="{ open: false, top: 0, right: 0 }"
+                                            @click.outside="open = false"
+                                            @keydown.escape.window="open = false"
+                                        >
+                                            <button
+                                                type="button"
+                                                @click="const r = $el.getBoundingClientRect(); top = r.bottom + 6; right = window.innerWidth - r.right; open = !open"
+                                                class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition focus:outline-none"
+                                                aria-label="Actions"
                                             >
-                                                Details
-                                            </a>
-                                            @if (! $device->isRevoked())
-                                                <form method="POST" action="{{ route('admin.devices.revoke', $device) }}" onsubmit="return confirm('Revoke this device enrollment? Client agent access will be immediately terminated.');" class="inline">
-                                                    @csrf
-                                                    <button
-                                                        type="submit"
-                                                        class="rounded-md border border-rose-200 bg-white px-2.5 py-1.5 font-medium text-rose-700 hover:bg-rose-50 transition"
-                                                    >
-                                                        Revoke
-                                                    </button>
-                                                </form>
-                                            @endif
+                                                <svg class="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
+                                                    <path d="M10 3a1.5 1.5 0 110 3 1.5 1.5 0 010-3zm0 5.5a1.5 1.5 0 110 3 1.5 1.5 0 010-3zm0 5.5a1.5 1.5 0 110 3 1.5 1.5 0 010-3z" />
+                                                </svg>
+                                            </button>
+
+                                            <div
+                                                x-show="open"
+                                                x-transition.opacity.duration.100ms
+                                                x-cloak
+                                                :style="`position: fixed; top: ${top}px; right: ${right}px;`"
+                                                class="z-50 w-36 rounded-lg bg-white py-1 text-left shadow-lg ring-1 ring-slate-900/10"
+                                            >
+                                                <a
+                                                    href="{{ route('admin.devices.show', $device) }}"
+                                                    class="block px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
+                                                >
+                                                    Details
+                                                </a>
+                                                @if (! $device->isRevoked())
+                                                    <form method="POST" action="{{ route('admin.devices.revoke', $device) }}" onsubmit="return confirm('Revoke this device enrollment? Client agent access will be immediately terminated.');">
+                                                        @csrf
+                                                        <button
+                                                            type="submit"
+                                                            class="block w-full px-3.5 py-2 text-left text-xs font-medium text-rose-700 hover:bg-rose-50 transition"
+                                                        >
+                                                            Revoke
+                                                        </button>
+                                                    </form>
+                                                @endif
+                                            </div>
                                         </div>
                                     </td>
                                 </tr>

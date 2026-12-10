@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Chrome activity reporting</title>
+  <link rel="stylesheet" href="popup.css">
+  <script src="popup.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Chrome activity reporting</h1>
+    <p>When enabled, this work profile shares pages visited and completed download names with your organization's dashboard. Page query strings and fragments are removed. Reporting starts when you enable it.</p>
+    <button id="open-setup" type="button" hidden>Open setup</button>
+    <form id="setup" hidden>
+      <label>Server URL <input name="server" type="url" required placeholder="http://127.0.0.1:8000"></label>
+      <label>Device ID <input name="uid" autocomplete="off" required pattern="DEV-[A-Z0-9]{8}" placeholder="DEV-XXXXXXXX"></label>
+      <label>Browser key <input name="token" type="password" required pattern="browser_[a-zA-Z0-9]{48}" autocomplete="off"></label>
+      <button type="submit">Enable reporting</button>
+    </form>
+    <button id="disable" type="button" hidden>Stop reporting</button>
+    <p id="status" role="status"></p>
+  </main>
+</body>
+</html>

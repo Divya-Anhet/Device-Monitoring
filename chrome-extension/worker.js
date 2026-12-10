@@ -1,0 +1,168 @@
+const alarmName = 'send-browser-activity';
+const maxPending = 1000;
+let pendingWork = Promise.resolve();
+
+function serialize(work) {
+  const result = pendingWork.then(work);
+  pendingWork = result.catch(error => console.warn('Chrome reporting operation failed:', error.name));
+  return result;
+}
+
+async function updateBadge(text, color) {
+  await chrome.action.setBadgeBackgroundColor({ color });
+  await chrome.action.setBadgeText({ text });
+}
+
+async function postEvents(settings, events) {
+  const endpoint = settings.origin + '/api/v1/devices/' + settings.uid + '/browser-activity';
+
+  return fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer ' + settings.token,
+      Accept: 'application/json',
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ events }),
+    credentials: 'omit',
+    redirect: 'error',
+    signal: AbortSignal.timeout(8000)
+  });
+}
+
+async function enable(settings) {
+  let response;
+  try {
+    response = await postEvents(settings, []);
+  } catch {
+    return { ok: false, problem: 'Cannot reach the Device Monitoring server. Check the server URL and make sure it is running.' };
+  }
+
+  if (response.status === 401) {
+    return { ok: false, problem: 'The server rejected this device ID or browser key. Check that they came from the same device.' };
+  }
+
+  if (response.status !== 204) {
+    return { ok: false, problem: 'The server could not verify the browser key (HTTP ' + response.status + ').' };
+  }
+
+  registerActivityListeners();
+  await chrome.storage.local.set({ settings: { ...settings, enabledAt: Date.now() }, queue: [], problem: '' });
+  await chrome.alarms.create(alarmName, { periodInMinutes: 0.5 });
+  await updateBadge('ON', '#166534');
+  return { ok: true };
+}
+
+async function disable(problem = '') {
+  await chrome.storage.local.remove(['settings', 'queue']);
+  await chrome.storage.local.set({ problem });
+  await chrome.alarms.clear(alarmName);
+  await updateBadge(problem ? '!' : '', '#b91c1c');
+}
+
+function enqueue(event, occurredAt, startedAt = occurredAt) {
+  return serialize(async () => {
+    const { settings, queue = [] } = await chrome.storage.local.get(['settings', 'queue']);
+    if (!settings || startedAt < settings.enabledAt) return;
+    const recordedEvent = {
+      ...event,
+      event_id: crypto.randomUUID(),
+      occurred_at: new Date(occurredAt).toISOString()
+    };
+    await chrome.storage.local.set({ queue: [...queue, recordedEvent].slice(-maxPending) });
+  });
+}
+
+async function flush() {
+  const { settings, queue = [] } = await chrome.storage.local.get(['settings', 'queue']);
+  if (!settings || !queue.length) return;
+
+  const batch = queue.slice(0, 50);
+  try {
+    const response = await postEvents(settings, batch);
+
+    if (response.status === 401) {
+      await disable('The browser key is no longer valid. Ask your admin for a new key.');
+    } else if (response.status === 204) {
+      await chrome.storage.local.set({ queue: queue.slice(batch.length), problem: '' });
+      await updateBadge('ON', '#166534');
+    } else {
+      await chrome.storage.local.set({ problem: 'Upload failed (HTTP ' + response.status + ').' });
+      await updateBadge('!', '#b91c1c');
+    }
+  } catch {
+    await chrome.storage.local.set({ problem: 'Cannot reach the server. Reporting will retry.' });
+    await updateBadge('!', '#b91c1c');
+  }
+}
+
+async function restoreReporting() {
+  const { settings, problem } = await chrome.storage.local.get(['settings', 'problem']);
+  if (settings && await chrome.permissions.contains({
+    permissions: ['history', 'downloads'], origins: [settings.hostPattern]
+  })) {
+    if (!await chrome.alarms.get(alarmName)) {
+      await chrome.alarms.create(alarmName, { periodInMinutes: 0.5 });
+    }
+    await updateBadge(problem ? '!' : 'ON', problem ? '#b91c1c' : '#166534');
+  } else if (settings) {
+    await disable('Chrome permissions were removed. Enable reporting again to resume.');
+  }
+}
+
+chrome.runtime.onStartup.addListener(() => serialize(restoreReporting));
+chrome.runtime.onInstalled.addListener(() => serialize(restoreReporting));
+chrome.permissions.onRemoved.addListener(() => serialize(restoreReporting));
+chrome.alarms.onAlarm.addListener(alarm => {
+  if (alarm.name === alarmName) serialize(flush);
+});
+
+chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  if (sender.id !== chrome.runtime.id || !sender.url) return false;
+  const page = new URL(sender.url);
+  if (page.protocol !== 'chrome-extension:' || page.hostname !== chrome.runtime.id || page.pathname !== '/popup.html') {
+    return false;
+  }
+  if (message.action !== 'enable' && message.action !== 'disable') return false;
+
+  serialize(() => message.action === 'enable' ? enable(message.settings) : disable())
+    .then(
+      result => reply(result ?? { ok: true }),
+      error => {
+        const token = message.settings?.token;
+        const detail = String(error?.message || error);
+        reply({ ok: false, problem: 'Extension startup failed. ' + (token ? detail.replaceAll(token, '[browser key]') : detail) });
+      }
+    );
+  return true;
+});
+
+function handleVisit(item) {
+  if (!item.url || !Number.isFinite(item.lastVisitTime)) return;
+  const url = new URL(item.url);
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return;
+  const page = url.origin + url.pathname;
+  if (page.length <= 4096) enqueue({ type: 'visit', url: page }, item.lastVisitTime);
+}
+
+function handleDownload(change) {
+  if (change.state?.current !== 'complete') return;
+  const completedAt = Date.now();
+
+  chrome.downloads.search({ id: change.id }).then(([item]) => {
+    if (!item || item.incognito || !item.filename || !Number.isFinite(Date.parse(item.startTime))) return;
+    const startedAt = Date.parse(item.startTime);
+    const fileName = item.filename.split(/[/\\]/).pop().trim();
+    if (fileName && fileName.length <= 255) enqueue({ type: 'download', file_name: fileName }, completedAt, startedAt);
+  }).catch(error => console.warn('Chrome download reporting failed:', error.name));
+}
+
+function registerActivityListeners() {
+  const visited = chrome.history?.onVisited;
+  const changed = chrome.downloads?.onChanged;
+  if (visited && !visited.hasListener(handleVisit)) visited.addListener(handleVisit);
+  if (changed && !changed.hasListener(handleDownload)) changed.addListener(handleDownload);
+}
+
+chrome.permissions.onAdded.addListener(registerActivityListeners);
+registerActivityListeners();

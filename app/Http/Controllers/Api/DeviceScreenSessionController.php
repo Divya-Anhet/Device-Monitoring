@@ -29,6 +29,7 @@ class DeviceScreenSessionController extends Controller
 
         $validated = $request->validate([
             'allow' => ['required', 'boolean'],
+            'consent_mode' => ['sometimes', 'in:interactive,standing'],
         ]);
 
         if ($session->status !== 'requested') {
@@ -68,6 +69,7 @@ class DeviceScreenSessionController extends Controller
             ]);
 
             AuditLogger::log('screen.allow', $session, [
+                'consent_mode' => $validated['consent_mode'] ?? 'interactive',
                 'device_id' => $device->id,
                 'device_uid' => $device->device_uid,
                 'admin_name' => $session->requester?->name,

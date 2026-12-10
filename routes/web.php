@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\DeviceBrowserController;
 use App\Http\Controllers\Admin\DeviceCommandController;
 use App\Http\Controllers\Admin\DeviceController;
 use App\Http\Controllers\Admin\EmployeeController;
@@ -40,6 +41,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
             ->middleware('throttle:20,1')
             ->name('devices.unlock-code');
         Route::post('/devices/{device}/screen-sessions', [ScreenSessionController::class, 'store'])->name('devices.screen-sessions.store');
+        Route::patch('/devices/{device}/placement', [DeviceController::class, 'updatePlacement'])->name('devices.placement');
+        Route::get('/devices/{device}/browser', [DeviceBrowserController::class, 'show'])->name('devices.browser');
+        Route::post('/devices/{device}/browser/token', [DeviceBrowserController::class, 'issueToken'])->name('devices.browser.issue-token');
+        Route::delete('/devices/{device}/browser/token', [DeviceBrowserController::class, 'revokeToken'])->name('devices.browser.revoke-token');
         Route::resource('devices', DeviceController::class)->only(['index', 'create', 'store', 'show']);
 
         // Authorized Screen Viewing Sessions

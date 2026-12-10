@@ -16,9 +16,11 @@ class ScreenManager {
     this.consentScript = options.consentScript || path.join(this.baseDir, 'screen_consent.ps1');
     this.indicatorScript = options.indicatorScript || path.join(this.baseDir, 'screen_indicator.ps1');
     this.captureScript = options.captureScript || path.join(this.baseDir, 'screen_capture.ps1');
+    this.approvalFile = path.join(this.baseDir, 'screen_view_approval');
+    this.approvalRevoked = false;
 
     // Dependency hooks for deterministic unit tests
-    this.spawnConsentFn = options.spawnConsentFn || ((adminName, timeout) => this.defaultSpawnConsent(adminName, timeout));
+    this.spawnConsentFn = options.spawnConsentFn || ((adminName, timeout, canRemember) => this.defaultSpawnConsent(adminName, timeout, canRemember));
     this.spawnIndicatorFn = options.spawnIndicatorFn || ((adminName, onStop) => this.defaultSpawnIndicator(adminName, onStop));
     this.captureFrameFn = options.captureFrameFn || ((sessionId) => this.defaultCaptureFrame(sessionId));
     this.killProcessFn = options.killProcessFn || ((proc) => this.defaultKillProcess(proc));
@@ -34,6 +36,7 @@ class ScreenManager {
     this.deniedSessionIds = new Set();
 
     this.activeSessionId = null;
+    this.activeApprovalScope = null;
     this.streamTimer = null;
     this.maxDurationTimer = null;
     this.indicatorProcess = null;
@@ -58,7 +61,7 @@ class ScreenManager {
     }
   }
 
-  defaultSpawnConsent(adminName, timeoutSeconds) {
+  defaultSpawnConsent(adminName, timeoutSeconds, canRemember) {
     return new Promise((resolve) => {
       const child = spawn(
         'powershell.exe',
@@ -75,6 +78,7 @@ class ScreenManager {
           adminName || 'Administrator',
           '-TimeoutSeconds',
           String(timeoutSeconds || 30),
+          ...(canRemember ? ['-CanRemember'] : []),
         ],
         { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }
       );
@@ -90,7 +94,8 @@ class ScreenManager {
         if (this.consentProcess === child) {
           this.consentProcess = null;
         }
-        resolve(stdout.trim().toUpperCase() === 'ALLOW');
+        const response = stdout.trim().toUpperCase();
+        resolve(response === 'ALLOW_FUTURE' ? 'remember' : response === 'ALLOW');
       });
 
       child.on('error', () => {
@@ -121,10 +126,20 @@ class ScreenManager {
     );
 
     const rl = readline.createInterface({ input: child.stdout, terminal: false });
-    rl.on('line', (line) => {
-      if (line.trim().toUpperCase() === 'STOP' && typeof onStop === 'function') {
-        onStop();
-      }
+    child.ready = new Promise((resolve) => {
+      const timer = setTimeout(() => resolve(false), 10000);
+      const finish = (ready) => {
+        clearTimeout(timer);
+        resolve(ready);
+      };
+
+      child.once('error', () => finish(false));
+      child.once('close', () => finish(false));
+      rl.on('line', (line) => {
+        const signal = line.trim().toUpperCase();
+        if (signal === 'READY') finish(true);
+        if (signal === 'STOP') onStop();
+      });
     });
 
     return child;
@@ -215,6 +230,25 @@ class ScreenManager {
     return Boolean(this.lockManager.adminLocked || this.lockManager.isOverlayRunning());
   }
 
+  hasStandingApproval(scope) {
+    if (this.approvalRevoked || !scope) return false;
+    try {
+      return fs.readFileSync(this.approvalFile, 'utf8') === scope;
+    } catch (err) {
+      if (err.code !== 'ENOENT') logger.warn('Could not read standing screen-view approval', err.message);
+      return false;
+    }
+  }
+
+  saveStandingApproval(scope) {
+    try {
+      fs.writeFileSync(this.approvalFile, scope, { mode: 0o600 });
+      this.approvalRevoked = false;
+    } catch (err) {
+      logger.warn('Could not update standing screen-view approval', err.message);
+    }
+  }
+
   async handleHeartbeat(screenSession) {
     if (this.isLockActive()) {
       if (this.activeSessionId) {
@@ -237,16 +271,24 @@ class ScreenManager {
 
       this.promptingSessionId = screenSession.id;
       try {
-        const allowed = await this.spawnConsentFn(screenSession.requested_by_name, screenSession.consent_timeout || 30);
+        const scope = screenSession.approval_scope;
+        const validScope = typeof scope === 'string' && /^[a-f0-9]{64}$/.test(scope) ? scope : null;
+        const standingApproval = this.hasStandingApproval(validScope);
+        const decision = standingApproval ? true : await this.spawnConsentFn(
+          screenSession.requested_by_name,
+          screenSession.consent_timeout || 30,
+          Boolean(validScope)
+        );
 
         if (this.isLockActive()) {
           return;
         }
 
-        if (allowed) {
+        if (decision === true || decision === 'remember') {
+          await this.api.respondScreenSession(screenSession.id, true, standingApproval ? 'standing' : 'interactive');
           this.approvedSessionIds.add(screenSession.id);
-          await this.api.respondScreenSession(screenSession.id, true);
-          this.startStreaming(screenSession);
+          if (decision === 'remember' && validScope) this.saveStandingApproval(validScope);
+          await this.startStreaming(screenSession, standingApproval || decision === 'remember' ? validScope : null);
         } else {
           this.deniedSessionIds.add(screenSession.id);
           await this.api.respondScreenSession(screenSession.id, false);
@@ -269,13 +311,19 @@ class ScreenManager {
         // Require explicit ALLOW decision before streaming
         return;
       }
+      if (this.activeSessionId === screenSession.id && this.activeApprovalScope
+        && this.activeApprovalScope !== screenSession.approval_scope) {
+        await this.stopStreaming('approval_scope_changed', true);
+        return;
+      }
+
       if (this.activeSessionId !== screenSession.id) {
-        this.startStreaming(screenSession);
+        await this.startStreaming(screenSession);
       }
     }
   }
 
-  startStreaming(screenSession) {
+  async startStreaming(screenSession, approvalScope = null) {
     if (this.activeSessionId === screenSession.id || this.isLockActive()) {
       return;
     }
@@ -285,14 +333,30 @@ class ScreenManager {
     }
 
     this.activeSessionId = screenSession.id;
+    this.activeApprovalScope = approvalScope;
     const frameIntervalMs = Math.max(1, Number(screenSession.frame_interval || 2)) * 1000;
     const maxDurationMs = Math.max(1, Number(screenSession.max_duration || 900)) * 1000;
 
     logger.info(`Starting authorized screen viewing stream for session #${screenSession.id}`);
 
-    this.indicatorProcess = this.spawnIndicatorFn(screenSession.requested_by_name, () => {
+    const indicator = this.spawnIndicatorFn(screenSession.requested_by_name, () => {
       this.handleEmployeeStop(screenSession.id);
     });
+    this.indicatorProcess = indicator;
+    const endIfIndicatorClosed = () => {
+      if (this.indicatorProcess === indicator && this.activeSessionId === screenSession.id) {
+        this.stopStreaming('indicator_unavailable', true);
+      }
+    };
+    indicator?.once?.('close', endIfIndicatorClosed);
+    indicator?.once?.('error', endIfIndicatorClosed);
+
+    const indicatorReady = indicator && (indicator.ready === undefined || await indicator.ready);
+    if (this.activeSessionId !== screenSession.id) return;
+    if (!indicatorReady) {
+      await this.stopStreaming('indicator_unavailable', true);
+      return;
+    }
 
     this.streamTimer = this.setIntervalFn(() => {
       this.captureAndUpload(screenSession.id);
@@ -310,6 +374,10 @@ class ScreenManager {
   async handleEmployeeStop(sessionId) {
     if (this.activeSessionId !== sessionId) return;
     logger.info(`Employee clicked Stop on screen indicator for session #${sessionId}`);
+    if (this.activeApprovalScope) {
+      this.approvalRevoked = true;
+      this.saveStandingApproval('');
+    }
     await this.stopStreaming('employee_stopped', true);
   }
 
@@ -382,6 +450,7 @@ class ScreenManager {
 
   cleanupLocalStream() {
     this.activeSessionId = null;
+    this.activeApprovalScope = null;
     if (this.streamTimer) {
       this.clearIntervalFn(this.streamTimer);
       this.streamTimer = null;
@@ -398,6 +467,7 @@ class ScreenManager {
 
   async stopStreaming(reason = 'employee_stopped', notifyServer = false) {
     const sessionId = this.activeSessionId;
+    if (notifyServer && sessionId) this.deniedSessionIds.add(sessionId);
     this.cleanupLocalStream();
 
     if (notifyServer && sessionId) {

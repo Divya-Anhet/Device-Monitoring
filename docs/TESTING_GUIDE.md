@@ -125,8 +125,9 @@ Output APK: `android-agent/app/build/outputs/apk/debug/app-debug.apk`.
 1. Ensure device is Online and unlocked, then click **Request Screen View**.
    - **Verify**: Topmost `screen_consent.ps1` dialog pops to the foreground on Windows.
 2. Test **Deny / Timeout (30s)**: Click **Deny** (or wait 30s) -> viewer shows `Denied` / `Expired`.
-3. Test **Allow & Live Frames**: Request again -> click **Allow** -> `screen_indicator.ps1` bar stays visible with **Stop** button; admin viewer updates frames every ~2s.
-4. Test **Admin Stop** / **Employee Stop** / **Admin Lock Interrupt**: Trigger each and verify session closes and `storage/app/private/screen-frames/{id}.jpg` is deleted.
+3. Test standing approval by selecting **Allow this admin's future requests without prompting**, then clicking **Allow**. Stop the session from the dashboard and request it again using the same admin account. The viewer should start without another approval popup. Clicking **Stop** on the Windows sharing bar clears standing approval.
+4. Test **Allow & Live Frames**: Request again -> click **Allow** -> `screen_indicator.ps1` bar stays visible with **Stop** button; admin viewer updates frames every ~2s.
+5. Test **Admin Stop** / **Employee Stop** / **Admin Lock Interrupt**: Trigger each and verify session closes and `storage/app/private/screen-frames/{id}.jpg` is deleted.
 
 ### Windows Packaging & Installer Check
 - Portable ZIP: run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\agent-node\make-package.ps1` (defaults to `https://15.252.184.240`; pass `-ServerUrl "http://127.0.0.1:8000"` for local dev) -> verify output in `dist/device-agent-<timestamp>.zip` bakes `build_config.json` and excludes `config.json`, `device_secret.dpapi`, `node_modules/`, runtime state JSONs, and logs.

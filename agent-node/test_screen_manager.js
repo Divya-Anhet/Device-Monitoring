@@ -1,4 +1,7 @@
 const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const { ScreenManager } = require('./screen_manager');
 const {
   isIgnoredOverlayWindow,
@@ -226,7 +229,71 @@ async function runTests() {
     await sm.shutdown();
   }
 
-  // 5. Window tracker ignores consent & indicator titles
+  // Standing approval survives a restart for the same scope and Stop revokes it.
+  {
+    const baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'screen-approval-test-'));
+    const scope = 'a'.repeat(64);
+    const otherScope = 'b'.repeat(64);
+    const responses = [];
+    const ended = [];
+    let promptCount = 0;
+    let captureCount = 0;
+    const options = {
+      baseDir,
+      apiClient: {
+        respondScreenSession: async (id, allowed, mode) => responses.push([id, allowed, mode]),
+        endScreenSession: async (id, reason) => ended.push([id, reason]),
+        uploadScreenFrame: async () => ({ continue: true }),
+      },
+      spawnConsentFn: async () => {
+        promptCount++;
+        return promptCount === 1 ? 'remember' : false;
+      },
+      spawnIndicatorFn: () => ({ ready: Promise.resolve(true) }),
+      captureFrameFn: async () => {
+        captureCount++;
+        return Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+      },
+      killProcessFn: () => {},
+      setIntervalFn: () => 1,
+      clearIntervalFn: () => {},
+      setTimeoutFn: () => 1,
+      clearTimeoutFn: () => {},
+    };
+
+    try {
+      const first = new ScreenManager(options);
+      await first.handleHeartbeat({ id: 50, status: 'requested', approval_scope: scope });
+      await first.shutdown();
+
+      const restarted = new ScreenManager(options);
+      await restarted.handleHeartbeat({ id: 51, status: 'requested', approval_scope: scope });
+      assert.strictEqual(promptCount, 1);
+      await restarted.handleEmployeeStop(51);
+      await restarted.handleHeartbeat({ id: 52, status: 'requested', approval_scope: scope });
+      await restarted.handleHeartbeat({ id: 53, status: 'requested', approval_scope: otherScope });
+      assert.strictEqual(promptCount, 3);
+      assert.deepStrictEqual(responses, [
+        [50, true, 'interactive'],
+        [51, true, 'standing'],
+        [52, false, undefined],
+        [53, false, undefined],
+      ]);
+      assert.deepStrictEqual(ended.slice(-1), [[51, 'employee_stopped']]);
+
+      const noIndicator = new ScreenManager({ ...options, spawnIndicatorFn: () => ({ ready: Promise.resolve(false) }) });
+      noIndicator.saveStandingApproval(scope);
+      await noIndicator.handleHeartbeat({ id: 54, status: 'requested', approval_scope: scope });
+      assert.strictEqual(captureCount, 2, 'The agent never captures without a visible indicator');
+      assert.deepStrictEqual(ended.slice(-1), [[54, 'indicator_unavailable']]);
+    } finally {
+      const approvalFile = path.join(baseDir, 'screen_view_approval');
+      if (fs.existsSync(approvalFile)) fs.unlinkSync(approvalFile);
+      fs.rmdirSync(baseDir);
+    }
+  }
+
+  // Window tracker ignores consent & indicator titles
   assert.strictEqual(isIgnoredOverlayWindow('powershell.exe', SCREEN_CONSENT_WINDOW_TITLE), true);
   assert.strictEqual(isIgnoredOverlayWindow('powershell.exe', SCREEN_INDICATOR_WINDOW_TITLE), true);
   assert.strictEqual(isIgnoredOverlayWindow('chrome.exe', 'Dashboard'), false);

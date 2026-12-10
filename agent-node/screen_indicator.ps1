@@ -59,6 +59,11 @@ $timer.Add_Tick({
 })
 $timer.Start()
 
+$form.Add_Shown({
+    [Console]::WriteLine("READY")
+    [Console]::Out.Flush()
+})
+
 $form.Add_FormClosing({
     $timer.Stop()
 })

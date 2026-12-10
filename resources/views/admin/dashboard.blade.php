@@ -82,7 +82,7 @@
                 <div class="relative overflow-hidden rounded-xl bg-white p-5 shadow-xs border border-slate-200">
                     <div class="flex items-center justify-between">
                         <div>
-                            <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">Lock Status</p>
+                            <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">Locked Devices</p>
                             <div class="mt-2 flex items-baseline gap-2">
                                 <span class="text-2xl font-bold tracking-tight text-amber-600">{{ number_format($stats['locked_devices'] ?? 0) }}</span>
                                 <span class="text-xs font-medium text-slate-500">locked</span>

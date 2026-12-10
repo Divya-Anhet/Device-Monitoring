@@ -61,7 +61,7 @@
                         <tr>
                             <th class="px-6 py-3">Device / Employee</th>
                             <th class="px-6 py-3">Event Type</th>
-                            <th class="px-6 py-3">Windows User</th>
+                            <th class="px-6 py-3">Device User</th>
                             <th class="px-6 py-3">Started At</th>
                             <th class="px-6 py-3">Ended At</th>
                             <th class="px-6 py-3">Duration</th>

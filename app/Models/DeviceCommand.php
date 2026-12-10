@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Database\Factories\DeviceCommandFactory;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,9 +13,16 @@ class DeviceCommand extends Model
     /** @use HasFactory<DeviceCommandFactory> */
     use HasFactory;
 
+    public const TYPE_LABELS = [
+        'lock' => 'Lock Device',
+        'unlock' => 'Unlock Device',
+        'restart' => 'Restart Device',
+    ];
+
     protected $fillable = [
         'device_id',
         'type',
+        'payload',
         'status',
         'issued_by',
         'result_message',
@@ -25,6 +33,7 @@ class DeviceCommand extends Model
     protected function casts(): array
     {
         return [
+            'payload' => 'array',
             'sent_at' => 'datetime',
             'completed_at' => 'datetime',
         ];
@@ -38,5 +47,14 @@ class DeviceCommand extends Model
     public function issuer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'issued_by');
+    }
+
+    protected function typeLabel(): Attribute
+    {
+        return Attribute::get(function () {
+            $type = (string) $this->type;
+
+            return self::TYPE_LABELS[$type] ?? ucfirst($type);
+        });
     }
 }

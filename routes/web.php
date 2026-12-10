@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\DeviceCommandController;
 use App\Http\Controllers\Admin\DeviceController;
 use App\Http\Controllers\Admin\EmployeeController;
 use App\Http\Controllers\Admin\ReportController;
+use App\Http\Controllers\Admin\ScreenSessionController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -32,9 +33,20 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // Device Management & Enrollment
         Route::get('/devices/{device}/live', [DeviceController::class, 'live'])->name('devices.live');
         Route::post('/devices/{device}/revoke', [DeviceController::class, 'revoke'])->name('devices.revoke');
+        Route::post('/devices/{device}/reset-enrollment', [DeviceController::class, 'resetEnrollment'])->name('devices.reset-enrollment');
         Route::post('/devices/{device}/reassign', [DeviceController::class, 'reassign'])->name('devices.reassign');
         Route::post('/devices/{device}/commands', [DeviceCommandController::class, 'store'])->name('devices.commands.store');
+        Route::post('/devices/{device}/unlock-code', [DeviceController::class, 'offlineUnlockCode'])
+            ->middleware('throttle:20,1')
+            ->name('devices.unlock-code');
+        Route::post('/devices/{device}/screen-sessions', [ScreenSessionController::class, 'store'])->name('devices.screen-sessions.store');
         Route::resource('devices', DeviceController::class)->only(['index', 'create', 'store', 'show']);
+
+        // Authorized Screen Viewing Sessions
+        Route::get('/screen-sessions/{session}', [ScreenSessionController::class, 'show'])->name('screen-sessions.show');
+        Route::get('/screen-sessions/{session}/status', [ScreenSessionController::class, 'status'])->name('screen-sessions.status');
+        Route::get('/screen-sessions/{session}/frame', [ScreenSessionController::class, 'frame'])->name('screen-sessions.frame');
+        Route::post('/screen-sessions/{session}/stop', [ScreenSessionController::class, 'stop'])->name('screen-sessions.stop');
 
         // Employee Management
         Route::patch('/employees/{employee}/toggle-status', [EmployeeController::class, 'toggleStatus'])->name('employees.toggle-status');
@@ -46,6 +58,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('/app-usage', [ReportController::class, 'appUsage'])->name('app-usage');
             Route::get('/online-offline', [ReportController::class, 'onlineOffline'])->name('online-offline');
             Route::get('/command-history', [ReportController::class, 'commandHistory'])->name('command-history');
+            Route::get('/screen-sessions', [ReportController::class, 'screenSessions'])->name('screen-sessions');
         });
 
         // Audit Logs

@@ -9,12 +9,14 @@ use App\Models\Device;
 use App\Models\DeviceActivity;
 use App\Models\Employee;
 use App\Services\AuditLogger;
+use App\Services\OfflineUnlockService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\Response;
 
 class DeviceController extends Controller
 {
@@ -122,6 +124,7 @@ class DeviceController extends Controller
     {
         $device->load([
             'employee',
+            'adminLocker',
             'assignments.employee',
             'assignments.previousEmployee',
             'assignments.assigner',
@@ -178,11 +181,13 @@ class DeviceController extends Controller
             $windowTitle = $lastFocus?->window_title;
         }
 
+        $timezone = config('app.timezone', 'UTC');
+
         return [
             'app_name' => $appName ?: 'Unknown App',
             'window_title' => $windowTitle ? Str::limit($windowTitle, 80) : null,
-            'started_at' => $latest->started_at?->toIso8601String(),
-            'started_at_formatted' => $latest->started_at?->format('M d, Y H:i:s'),
+            'started_at' => $latest->started_at?->copy()->timezone($timezone)->toIso8601String(),
+            'started_at_formatted' => $latest->started_at?->copy()->timezone($timezone)->format('M d, Y H:i:s'),
             'started_at_human' => $latest->started_at?->diffForHumans(),
             'status' => $status,
         ];
@@ -202,15 +207,51 @@ class DeviceController extends Controller
             ? (int) abs(now()->getTimestamp() - $device->last_seen_at->getTimestamp())
             : null;
 
+        $device->loadMissing('adminLocker');
+        $latestCommand = $device->commands()->latest('id')->first();
+        $latestSession = $device->screenSessions()->with('requester')->latest('id')->first();
+        $visibleSession = null;
+        if ($latestSession) {
+            $isRecentTerminal = in_array($latestSession->status, ['denied', 'expired'], true)
+                && ($latestSession->ended_at ?? $latestSession->updated_at)?->isAfter(now()->subMinutes(5));
+
+            if ($latestSession->isOpen() || $isRecentTerminal) {
+                $visibleSession = [
+                    'id' => $latestSession->id,
+                    'status' => $latestSession->status,
+                    'status_label' => $latestSession->status_label,
+                    'end_reason' => $latestSession->end_reason,
+                    'frame_count' => (int) $latestSession->frame_count,
+                    'requested_by_name' => $latestSession->requester?->name,
+                    'viewer_url' => route('admin.screen-sessions.show', $latestSession),
+                ];
+            }
+        }
+
         $currentApp = $this->buildCurrentActivityPayload($device);
+        $timezone = config('app.timezone', 'UTC');
 
         return [
             'status' => $status,
             'is_online' => $isOnline,
+            'is_long_offline' => $device->isLongOffline(),
             'locked_state' => (bool) $device->locked_state,
+            'admin_locked' => (bool) $device->admin_locked,
+            'admin_locked_at' => $device->admin_locked_at?->copy()->timezone($timezone)->toIso8601String(),
+            'admin_locked_at_formatted' => $device->admin_locked_at?->copy()->timezone($timezone)->format('M d, Y H:i'),
+            'admin_locked_by_name' => $device->adminLocker?->name,
+            'screen_session' => $visibleSession,
+            'latest_command' => $latestCommand ? [
+                'id' => $latestCommand->id,
+                'type' => $latestCommand->type,
+                'type_label' => $latestCommand->type_label,
+                'status' => $latestCommand->status,
+                'result_message' => $latestCommand->result_message,
+                'created_at_human' => $latestCommand->created_at?->diffForHumans(),
+            ] : null,
             'last_seen_seconds_ago' => $lastSeenSecondsAgo,
             'last_seen_human' => $device->last_seen_at?->diffForHumans(),
-            'last_seen_formatted' => $device->last_seen_at?->format('M d, Y H:i:s'),
+            'last_seen_formatted' => $device->last_seen_at?->copy()->timezone($timezone)->format('M d, Y H:i:s'),
             'battery' => [
                 'level' => $device->battery_level,
                 'status' => $device->battery_status,
@@ -274,13 +315,47 @@ class DeviceController extends Controller
     }
 
     /**
+     * Generate a one-time 8-digit offline unlock response code for an administrator.
+     * Never logs the device secret or generated code.
+     */
+    public function offlineUnlockCode(Request $request, Device $device): JsonResponse
+    {
+        $validated = $request->validate([
+            'challenge' => ['required', 'string', 'min:4', 'max:64'],
+        ]);
+
+        if (! $device->isEnrolled() || blank($device->device_secret)) {
+            return response()->json([
+                'message' => 'Offline unlock code is unavailable because this device is not enrolled with a device secret.',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $challenge = trim($validated['challenge']);
+        $code = OfflineUnlockService::generateCode($challenge, $device->device_secret);
+
+        AuditLogger::log('device.offline_unlock_code', $device, [
+            'device_id' => $device->id,
+            'device_uid' => $device->device_uid,
+            'admin_name' => auth()->user()?->name,
+        ]);
+
+        return response()->json([
+            'device_uid' => $device->device_uid,
+            'challenge' => $challenge,
+            'code' => $code,
+        ], Response::HTTP_OK);
+    }
+
+    /**
      * Revoke an enrolled or pending device.
      */
     public function revoke(Device $device): RedirectResponse
     {
         $device->update([
             'status' => 'revoked',
+            'hardware_uuid' => null,
             'api_token_hash' => null,
+            'device_secret' => null,
             'enrollment_token_hash' => null,
             'enrollment_token_expires_at' => null,
         ]);
@@ -291,5 +366,39 @@ class DeviceController extends Controller
         ]);
 
         return back()->with('status', "Device [{$device->device_uid}] has been revoked. All agent authentication credentials have been invalidated.");
+    }
+
+    /**
+     * Reset enrollment credentials for a pending/enrolled device while preserving history and hardware_uuid.
+     */
+    public function resetEnrollment(Device $device): RedirectResponse
+    {
+        if ($device->isRevoked()) {
+            return back()->with('error', 'Revoked devices cannot be reset for enrollment. Provision a new device instead.');
+        }
+
+        $previousStatus = $device->status;
+        $plainEnrollmentToken = 'ENROLL-' . strtoupper(Str::random(4)) . '-' . strtoupper(Str::random(4)) . '-' . strtoupper(Str::random(4));
+
+        $device->update([
+            'status' => 'pending',
+            'api_token_hash' => null,
+            'device_secret' => null,
+            'enrollment_token_hash' => hash('sha256', $plainEnrollmentToken),
+            'enrollment_token_expires_at' => now()->addHours(48),
+        ]);
+
+        AuditLogger::log('device_enrollment_reset', $device, [
+            'device_uid' => $device->device_uid,
+            'name' => $device->name,
+            'previous_status' => $previousStatus,
+        ]);
+
+        return redirect()
+            ->route('admin.devices.show', $device)
+            ->with([
+                'status' => "Enrollment reset for [{$device->device_uid}]. Existing agent access has been invalidated; share the new 48h enrollment token.",
+                'plain_enrollment_token' => $plainEnrollmentToken,
+            ]);
     }
 }

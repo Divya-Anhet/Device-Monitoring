@@ -25,6 +25,16 @@ const VALID_TYPES = [
 /**
  * Windows system/lock/shell processes excluded from app_focus tracking.
  */
+const OVERLAY_WINDOW_TITLE = 'DeviceMonitoringLockOverlay';
+const SCREEN_CONSENT_WINDOW_TITLE = 'DeviceMonitoringScreenConsent';
+const SCREEN_INDICATOR_WINDOW_TITLE = 'DeviceMonitoringScreenIndicator';
+
+const IGNORED_AGENT_WINDOW_TITLES = [
+  OVERLAY_WINDOW_TITLE,
+  SCREEN_CONSENT_WINDOW_TITLE,
+  SCREEN_INDICATOR_WINDOW_TITLE,
+];
+
 const IGNORED_SYSTEM_PROCESSES = [
   'LockApp.exe',
   'LogonUI.exe',
@@ -74,6 +84,22 @@ function isIgnoredSystemProcess(processName) {
   const normalized = normalizeProcessName(processName);
   if (!normalized) return false;
   return IGNORED_SYSTEM_PROCESSES_SET.has(normalized.toLowerCase());
+}
+
+/**
+ * Check if an active window belongs to an internal agent overlay/consent/indicator form.
+ */
+function isIgnoredOverlayWindow(processName, windowTitle) {
+  if (!windowTitle || typeof windowTitle !== 'string') return false;
+  const titleLower = windowTitle.trim().toLowerCase();
+  const matchesAgentTitle = IGNORED_AGENT_WINDOW_TITLES.some((t) => titleLower.includes(t.toLowerCase()));
+  if (!matchesAgentTitle) {
+    return false;
+  }
+
+  if (!processName) return true;
+  const normalized = normalizeProcessName(processName);
+  return normalized === 'powershell.exe' || normalized === 'pwsh.exe';
 }
 
 /**
@@ -198,11 +224,15 @@ function validateActivity(item) {
 module.exports = {
   FIELD_LIMITS,
   VALID_TYPES,
+  OVERLAY_WINDOW_TITLE,
+  SCREEN_CONSENT_WINDOW_TITLE,
+  SCREEN_INDICATOR_WINDOW_TITLE,
   IGNORED_SYSTEM_PROCESSES,
   truncateString,
   normalizeProcessName,
   extractProcessName,
   isIgnoredSystemProcess,
+  isIgnoredOverlayWindow,
   normalizeActivity,
   validateActivity,
 };

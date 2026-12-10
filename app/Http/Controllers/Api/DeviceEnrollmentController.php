@@ -12,8 +12,12 @@ use App\Models\DeviceActivity;
 use App\Models\DeviceCommand;
 use App\Models\DeviceInstalledApplication;
 use App\Models\DeviceStatusLog;
+use App\Models\ScreenSession;
 use App\Services\AuditLogger;
+use App\Services\OfflineUnlockService;
 use Carbon\Carbon;
+use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -49,56 +53,160 @@ class DeviceEnrollmentController extends Controller
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        // Prevent duplicate hardware registration across other enrolled devices
-        $hardwareConflict = Device::where('hardware_uuid', $request->hardware_uuid)
-            ->where('id', '!=', $device->id)
-            ->where('status', 'enrolled')
-            ->exists();
+        try {
+            $outcome = DB::transaction(function () use ($request, $device) {
+                $lockedDevice = Device::whereKey($device->id)->lockForUpdate()->first();
 
-        if ($hardwareConflict) {
+                if (! $lockedDevice || ! $lockedDevice->isPending()) {
+                    return ['status' => 'unauthorized'];
+                }
+
+                // If this record was reset for re-enrollment, bind it strictly to its existing hardware_uuid
+                if ($lockedDevice->hardware_uuid && $lockedDevice->hardware_uuid !== $request->hardware_uuid) {
+                    return [
+                        'status' => 'hardware_mismatch',
+                        'device' => $lockedDevice,
+                    ];
+                }
+
+                // Check inside the transaction if another record holds the same hardware_uuid
+                $existingDevice = Device::where('hardware_uuid', $request->hardware_uuid)
+                    ->where('id', '!=', $lockedDevice->id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($existingDevice) {
+                    if ($existingDevice->isRevoked()) {
+                        // Release the UUID from the revoked row while keeping the row and its history
+                        $existingDevice->update(['hardware_uuid' => null]);
+                    } else {
+                        return [
+                            'status' => 'conflict',
+                            'conflicting_device' => $existingDevice,
+                        ];
+                    }
+                }
+
+                // Generate permanent API authentication Bearer token and per-device offline unlock secret
+                // Production upgrade note: use Android Enterprise DPC + Ed25519 keys instead of symmetric HMAC secrets
+                $plainApiToken = 'dvt_' . Str::random(48);
+                $deviceSecret = OfflineUnlockService::generateSecret();
+
+                $lockedDevice->update([
+                    'hardware_uuid' => $request->hardware_uuid,
+                    'name' => $request->filled('device_name') ? $request->device_name : $lockedDevice->name,
+                    'os_name' => $request->os_name,
+                    'os_version' => $request->os_version,
+                    'serial_number' => $request->serial_number ?: $lockedDevice->serial_number,
+                    'status' => 'enrolled',
+                    'enrollment_token_hash' => null, // Consume one-time enrollment token
+                    'enrollment_token_expires_at' => null,
+                    'api_token_hash' => hash('sha256', $plainApiToken),
+                    'device_secret' => $deviceSecret,
+                    'offline_grace_seconds' => $lockedDevice->offline_grace_seconds ?: 120,
+                    'ip_address' => $request->ip(),
+                    'enrolled_at' => now(),
+                    'last_seen_at' => now(),
+                ]);
+
+                DeviceStatusLog::create([
+                    'device_id' => $lockedDevice->id,
+                    'status' => 'online',
+                    'changed_at' => now(),
+                ]);
+
+                AuditLogger::log('device_enrolled', $lockedDevice, [
+                    'platform' => $lockedDevice->platform,
+                    'hardware_uuid' => $lockedDevice->hardware_uuid,
+                ]);
+
+                return [
+                    'status' => 'enrolled',
+                    'device' => $lockedDevice,
+                    'plain_api_token' => $plainApiToken,
+                    'device_secret' => $deviceSecret,
+                ];
+            });
+        } catch (QueryException $e) {
+            if ($this->isUniqueConstraintViolation($e)) {
+                return $this->duplicateHardwareResponse($device, $request->hardware_uuid);
+            }
+
+            throw $e;
+        }
+
+        if ($outcome['status'] === 'unauthorized') {
             return response()->json([
-                'message' => 'Duplicate device rejected. This hardware identifier is already enrolled under another device record.',
+                'message' => 'Invalid or expired device enrollment credentials.',
+            ], Response::HTTP_UNAUTHORIZED);
+        }
+
+        if ($outcome['status'] === 'hardware_mismatch') {
+            AuditLogger::log('device_enrollment_conflict', $outcome['device'], [
+                'hardware_uuid' => $request->hardware_uuid,
+                'reason' => 'reset_hardware_mismatch',
+            ]);
+
+            return response()->json([
+                'message' => 'Hardware UUID mismatch. This reset enrollment token is bound to a different device.',
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        // Generate permanent API authentication Bearer token for client agent
-        $plainApiToken = 'dvt_' . Str::random(48);
+        if ($outcome['status'] === 'conflict') {
+            return $this->duplicateHardwareResponse(
+                $device,
+                $request->hardware_uuid,
+                $outcome['conflicting_device']
+            );
+        }
 
-        $device->update([
-            'hardware_uuid' => $request->hardware_uuid,
-            'name' => $request->filled('device_name') ? $request->device_name : $device->name,
-            'os_name' => $request->os_name,
-            'os_version' => $request->os_version,
-            'serial_number' => $request->serial_number ?: $device->serial_number,
-            'status' => 'enrolled',
-            'enrollment_token_hash' => null, // Consume one-time enrollment token
-            'enrollment_token_expires_at' => null,
-            'api_token_hash' => hash('sha256', $plainApiToken),
-            'ip_address' => $request->ip(),
-            'enrolled_at' => now(),
-            'last_seen_at' => now(),
-        ]);
-
-        DeviceStatusLog::create([
-            'device_id' => $device->id,
-            'status' => 'online',
-            'changed_at' => now(),
-        ]);
-
-        AuditLogger::log('device_enrolled', $device, [
-            'platform' => $device->platform,
-            'hardware_uuid' => $device->hardware_uuid,
-        ]);
+        /** @var Device $enrolledDevice */
+        $enrolledDevice = $outcome['device'];
 
         return response()->json([
             'message' => 'Device successfully enrolled.',
-            'device_uid' => $device->device_uid,
-            'name' => $device->name,
-            'platform' => $device->platform,
+            'device_uid' => $enrolledDevice->device_uid,
+            'name' => $enrolledDevice->name,
+            'platform' => $enrolledDevice->platform,
             'status' => 'enrolled',
-            'device_token' => $plainApiToken, // Returned ONLY ONCE in enrollment handshake
-            'enrolled_at' => $device->enrolled_at->toIso8601String(),
+            'device_token' => $outcome['plain_api_token'], // Returned ONLY ONCE in enrollment handshake
+            'device_secret' => $outcome['device_secret'], // Returned ONLY ONCE for offline HMAC unlock
+            'offline_grace_seconds' => (int) ($enrolledDevice->offline_grace_seconds ?? 120),
+            'offline_grace_lock_enabled' => (bool) config('monitoring.offline_grace_lock_enabled', false),
+            'enrolled_at' => $enrolledDevice->enrolled_at->toIso8601String(),
         ], Response::HTTP_OK);
+    }
+
+    /**
+     * Return a 422 response and write an audit log when a hardware UUID is already enrolled.
+     */
+    protected function duplicateHardwareResponse(Device $attemptingDevice, string $hardwareUuid, ?Device $conflictingDevice = null): JsonResponse
+    {
+        AuditLogger::log('device_enrollment_conflict', $attemptingDevice, array_filter([
+            'hardware_uuid' => $hardwareUuid,
+            'conflicting_device_uid' => $conflictingDevice?->device_uid,
+            'conflicting_status' => $conflictingDevice?->status,
+        ], fn ($val) => ! is_null($val)));
+
+        return response()->json([
+            'message' => 'This device is already enrolled. Revoke the existing record first.',
+        ], Response::HTTP_UNPROCESSABLE_ENTITY);
+    }
+
+    /**
+     * Determine whether a QueryException represents a unique-constraint violation.
+     */
+    protected function isUniqueConstraintViolation(QueryException $exception): bool
+    {
+        if ($exception instanceof UniqueConstraintViolationException) {
+            return true;
+        }
+
+        $sqlState = (string) ($exception->errorInfo[0] ?? '');
+        $driverCode = (int) ($exception->errorInfo[1] ?? 0);
+
+        return $sqlState === '23505'
+            || ($sqlState === '23000' && ($driverCode === 1062 || str_contains($exception->getMessage(), 'UNIQUE constraint failed')));
     }
 
     /**
@@ -180,17 +288,99 @@ class DeviceEnrollmentController extends Controller
             return $commands->map(fn (DeviceCommand $cmd) => [
                 'id' => $cmd->id,
                 'type' => $cmd->type,
-            ])->values()->all();
+            ] + ($cmd->payload ? ['payload' => $cmd->payload] : []))->values()->all();
         });
 
+        $openScreenSession = ScreenSession::with('requester')
+            ->where('device_id', $device->id)
+            ->whereIn('status', ['requested', 'active'])
+            ->latest('id')
+            ->first();
+
+        $screenSessionPayload = $openScreenSession ? [
+            'id' => $openScreenSession->id,
+            'status' => $openScreenSession->status,
+            'requested_by_name' => $openScreenSession->requester?->name ?? 'Administrator',
+            'consent_timeout' => (int) config('monitoring.screen_view.consent_timeout', 30),
+            'frame_interval' => (int) config('monitoring.screen_view.frame_interval', 2),
+            'max_duration' => (int) config('monitoring.screen_view.max_duration', 900),
+        ] : null;
+
+        $platform = $device->platform ?: 'windows';
+
+        // Production upgrade note: pair polling heartbeat with WebSockets / push channel for sub-second lock sync
         return response()->json([
             'status' => 'acknowledged',
             'device_uid' => $device->device_uid,
             'timestamp' => now()->toIso8601String(),
             'server_time' => now()->toIso8601String(),
-            'heartbeat_interval' => (int) config('monitoring.heartbeat_interval', 10),
+            'heartbeat_interval' => (int) config(
+                "monitoring.platform.{$platform}.heartbeat_interval",
+                config('monitoring.heartbeat_interval', 10)
+            ),
+            'offline_grace_seconds' => (int) ($device->offline_grace_seconds ?? 120),
+            'offline_grace_lock_enabled' => (bool) config('monitoring.offline_grace_lock_enabled', false),
+            'admin_locked' => (bool) $device->admin_locked,
+            'lock_message' => 'This device has been locked by your administrator',
+            'screen_session' => $screenSessionPayload,
             'pending_commands' => $pendingCommands,
         ]);
+    }
+
+    /**
+     * Reconcile an offline HMAC challenge-response unlock performed on the device while disconnected.
+     */
+    public function offlineUnlockEvent(Request $request): JsonResponse
+    {
+        /** @var \App\Models\Device $device */
+        $device = $request->get('device');
+
+        $validated = $request->validate([
+            'unlocked_at' => ['required', 'date'],
+            'method' => ['nullable', 'string', 'max:50'],
+        ]);
+
+        $unlockedAt = Carbon::parse($validated['unlocked_at']);
+
+        // Conflict rule: if an admin locked the device AFTER the offline unlock timestamp, keep it locked
+        if ($device->admin_locked && $device->admin_locked_at && $device->admin_locked_at->greaterThan($unlockedAt)) {
+            AuditLogger::log('device.offline_unlock_relock', $device, [
+                'device_id' => $device->id,
+                'device_uid' => $device->device_uid,
+                'unlocked_at' => $unlockedAt->toIso8601String(),
+                'admin_locked_at' => $device->admin_locked_at->toIso8601String(),
+                'outcome' => 'relock_required',
+            ]);
+
+            return response()->json([
+                'status' => 'relock_required',
+                'should_relock' => true,
+                'admin_locked' => true,
+                'admin_locked_at' => $device->admin_locked_at->toIso8601String(),
+                'lock_message' => 'This device has been locked by your administrator',
+            ], Response::HTTP_OK);
+        }
+
+        $device->update([
+            'admin_locked' => false,
+            'admin_locked_at' => null,
+            'admin_locked_by' => null,
+            'locked_state' => false,
+        ]);
+
+        AuditLogger::log('device.offline_unlock', $device, [
+            'device_id' => $device->id,
+            'device_uid' => $device->device_uid,
+            'unlocked_at' => $unlockedAt->toIso8601String(),
+            'method' => $validated['method'] ?? 'hmac_challenge',
+            'outcome' => 'unlocked',
+        ]);
+
+        return response()->json([
+            'status' => 'unlocked',
+            'should_relock' => false,
+            'admin_locked' => false,
+        ], Response::HTTP_OK);
     }
 
     /**
@@ -231,8 +421,9 @@ class DeviceEnrollmentController extends Controller
                     continue;
                 }
 
-                $startedAt = Carbon::parse($item['started_at']);
-                $endedAt = ! empty($item['ended_at']) ? Carbon::parse($item['ended_at']) : null;
+                $appTimezone = config('app.timezone', 'UTC');
+                $startedAt = Carbon::parse($item['started_at'])->timezone($appTimezone);
+                $endedAt = ! empty($item['ended_at']) ? Carbon::parse($item['ended_at'])->timezone($appTimezone) : null;
                 $duration = $item['duration_seconds'] ?? null;
 
                 if ($endedAt && is_null($duration)) {
@@ -347,6 +538,10 @@ class DeviceEnrollmentController extends Controller
         if ($command->type === 'lock' && $status === 'success') {
             $device->update([
                 'locked_state' => true,
+            ]);
+        } elseif ($command->type === 'unlock' && $status === 'success') {
+            $device->update([
+                'locked_state' => false,
             ]);
         }
 

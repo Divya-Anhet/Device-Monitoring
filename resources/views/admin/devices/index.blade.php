@@ -187,6 +187,11 @@
                                             <div class="text-slate-500">
                                                 Offline (Last seen {{ $device->last_seen_at->diffForHumans() }})
                                             </div>
+                                            @if ($device->isLongOffline())
+                                                <span class="mt-1 inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 ring-1 ring-inset ring-amber-600/20">
+                                                    Offline over {{ max(1, (int) config('monitoring.long_offline_hours', 24)) }}h (check device)
+                                                </span>
+                                            @endif
                                         @else
                                             <span class="text-slate-400 italic">No telemetry yet</span>
                                         @endif

@@ -26,12 +26,25 @@ class AuditLog extends Model
         'employee_created' => 'Employee created',
         'employee_updated' => 'Employee updated',
         'employee_status_toggled' => 'Employee status changed',
+        'employee.delete' => 'Employee deleted',
         'device_provisioned' => 'Device provisioned',
         'device_enrolled' => 'Device enrolled',
+        'device_enrollment_reset' => 'Device enrollment reset',
         'device_reassigned' => 'Device reassigned',
         'device_revoked' => 'Device access revoked',
         'command_issued' => 'Remote command issued',
         'command_completed' => 'Remote command completed',
+        'device.lock' => 'Device locked by admin',
+        'device.unlock' => 'Device unlocked by admin',
+        'device.restart' => 'Device restart requested',
+        'device.offline_unlock_code' => 'Offline unlock code generated',
+        'device.offline_unlock' => 'Device unlocked offline via challenge code',
+        'device.offline_unlock_relock' => 'Offline unlock overridden by newer admin lock',
+        'screen.request' => 'Screen view requested',
+        'screen.allow' => 'Screen view approved',
+        'screen.deny' => 'Screen view denied',
+        'screen.stop' => 'Screen view stopped by admin',
+        'screen.end' => 'Screen view ended',
         'device_offline' => 'Device went offline',
         'revoked_device_attempt' => 'Revoked device tried to connect',
     ];
@@ -86,6 +99,8 @@ class AuditLog extends Model
             $query = $targetType::query()->whereIn((new $targetType)->getKeyName(), $ids);
 
             if ($targetType === DeviceCommand::class) {
+                $query->with('device');
+            } elseif ($targetType === ScreenSession::class) {
                 $query->with('device');
             }
 
@@ -144,6 +159,14 @@ class AuditLog extends Model
                 return 'Command #' . $target->id;
             }
 
+            if ($target instanceof ScreenSession) {
+                if ($target->device) {
+                    return "Screen View → {$target->device->name} ({$target->device->device_uid})";
+                }
+
+                return 'Screen Session #' . $target->id;
+            }
+
             return $fallback;
         });
     }
@@ -171,6 +194,8 @@ class AuditLog extends Model
                 $hiddenKeys = array_merge($hiddenKeys, ['email']);
             } elseif ($this->target_type === DeviceCommand::class && $this->target?->device) {
                 $hiddenKeys = array_merge($hiddenKeys, ['device_uid']);
+            } elseif ($this->target_type === ScreenSession::class && $this->target?->device) {
+                $hiddenKeys = array_merge($hiddenKeys, ['device_uid']);
             }
 
             $keyLabels = [
@@ -179,6 +204,7 @@ class AuditLog extends Model
                 'device_uid' => 'Device UID',
                 'previous_employee_id' => 'Previous employee ID',
                 'new_employee_id' => 'New employee ID',
+                'admin_name' => 'Admin',
             ];
 
             $valueLabels = [
@@ -187,6 +213,8 @@ class AuditLog extends Model
                 'windows' => 'Windows',
                 'android' => 'Android',
                 'lock' => 'Lock',
+                'unlock' => 'Unlock',
+                'restart' => 'Restart',
                 'success' => 'Success',
                 'failed' => 'Failed',
                 'pending' => 'Pending',

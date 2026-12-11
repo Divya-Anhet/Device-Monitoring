@@ -66,7 +66,7 @@ class AndroidSupportTest extends TestCase
         ]);
 
         $winRes->assertOk()
-            ->assertJsonPath('heartbeat_interval', 10);
+            ->assertJsonPath('heartbeat_interval', 5);
 
         $winPending = $winRes->json('pending_commands');
         $this->assertCount(1, $winPending);
@@ -159,6 +159,8 @@ class AndroidSupportTest extends TestCase
                 'employee_id' => $this->employee->id,
                 'name' => 'Pixel-8-Corporate',
                 'platform' => 'android',
+                'zone' => 'Chennai',
+                'location' => 'Head Office',
             ]);
 
         $res->assertOk()
@@ -191,6 +193,8 @@ class AndroidSupportTest extends TestCase
                 'employee_id' => $this->employee->id,
                 'name' => 'Honor-Pad-Demo',
                 'platform' => 'android',
+                'zone' => 'Chennai',
+                'location' => 'Head Office',
             ]);
 
         $res->assertOk()

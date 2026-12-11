@@ -92,6 +92,8 @@
                         @enderror
                     </div>
 
+                    @include('admin.devices.partials.zone-location')
+
                     <!-- Platform Selection -->
                     <div class="sm:col-span-2">
                         <label class="block text-sm font-medium text-slate-700">

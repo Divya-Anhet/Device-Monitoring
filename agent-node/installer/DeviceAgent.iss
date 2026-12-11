@@ -267,6 +267,24 @@ begin
   end;
 end;
 
+procedure NotifyServerUninstall(AppDir: string);
+var
+  PsCmd: string;
+begin
+  if not FileExists(AddBackslash(AppDir) + 'config.json') then
+    Exit;
+
+  PsCmd := '-NoProfile -ExecutionPolicy Bypass -Command "' +
+    'try { ' +
+    '  $cfg = Get-Content ''' + AddBackslash(AppDir) + 'config.json'' -Raw | ConvertFrom-Json; ' +
+    '  if ($cfg.server_url -and $cfg.api_token) { ' +
+    '    $url = ($cfg.server_url.TrimEnd(''/'')) + ''/api/v1/devices/uninstall''; ' +
+    '    Invoke-RestMethod -Uri $url -Method Post -Headers @{ Authorization = ''Bearer '' + $cfg.api_token; Accept = ''application/json'' } -TimeoutSec 4 | Out-Null ' +
+    '  } ' +
+    '} catch {}"';
+  RunAndCaptureLog(AppDir, 'NotifyServerUninstall', 'powershell.exe', PsCmd);
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   AppDir: string;
@@ -277,6 +295,7 @@ begin
   if CurUninstallStep = usUninstall then
   begin
     AppendAgentLog(AppDir, 'INFO', 'Device Monitoring Agent uninstall initiated.');
+    NotifyServerUninstall(AppDir);
     StopRunningAgentProcesses(AppDir);
     RunAndCaptureLog(AppDir, 'schtasks.exe /Delete DeviceMonitoringAgent', 'schtasks.exe', '/Delete /F /TN "DeviceMonitoringAgent"');
   end

@@ -90,6 +90,12 @@ class DashboardController extends Controller
 
         $filters = ['zone' => $zone, 'location' => $location, 'status' => $status];
 
-        return view('admin.dashboard', compact('stats', 'recentActivities', 'devices', 'zones', 'filters'));
+        $uninstallAlerts = Device::with('employee')
+            ->whereNotNull('uninstalled_at')
+            ->whereNull('uninstall_acknowledged_at')
+            ->latest('uninstalled_at')
+            ->get();
+
+        return view('admin.dashboard', compact('stats', 'recentActivities', 'devices', 'zones', 'filters', 'uninstallAlerts'));
     }
 }

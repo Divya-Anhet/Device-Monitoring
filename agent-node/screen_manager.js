@@ -273,19 +273,23 @@ class ScreenManager {
       try {
         const scope = screenSession.approval_scope;
         const validScope = typeof scope === 'string' && /^[a-f0-9]{64}$/.test(scope) ? scope : null;
-        const standingApproval = this.hasStandingApproval(validScope);
-        const decision = standingApproval ? true : await this.spawnConsentFn(
-          screenSession.requested_by_name,
-          screenSession.consent_timeout || 30,
-          Boolean(validScope)
-        );
+        const adminBypass = screenSession.requires_consent === false;
+        const standingApproval = !adminBypass && this.hasStandingApproval(validScope);
+        const decision = adminBypass || standingApproval
+          ? true
+          : await this.spawnConsentFn(
+              screenSession.requested_by_name,
+              screenSession.consent_timeout || 30,
+              Boolean(validScope)
+            );
 
         if (this.isLockActive()) {
           return;
         }
 
         if (decision === true || decision === 'remember') {
-          await this.api.respondScreenSession(screenSession.id, true, standingApproval ? 'standing' : 'interactive');
+          const mode = adminBypass ? 'admin_bypass' : (standingApproval ? 'standing' : 'interactive');
+          await this.api.respondScreenSession(screenSession.id, true, mode);
           this.approvedSessionIds.add(screenSession.id);
           if (decision === 'remember' && validScope) this.saveStandingApproval(validScope);
           await this.startStreaming(screenSession, standingApproval || decision === 'remember' ? validScope : null);

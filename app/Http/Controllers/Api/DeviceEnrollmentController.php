@@ -107,6 +107,8 @@ class DeviceEnrollmentController extends Controller
                     'ip_address' => $request->ip(),
                     'enrolled_at' => now(),
                     'last_seen_at' => now(),
+                    'uninstalled_at' => null,
+                    'uninstall_acknowledged_at' => null,
                 ]);
 
                 DeviceStatusLog::create([
@@ -308,6 +310,7 @@ class DeviceEnrollmentController extends Controller
         $screenSessionPayload = $openScreenSession ? [
             'id' => $openScreenSession->id,
             'status' => $openScreenSession->status,
+            'requires_consent' => (bool) ($openScreenSession->requires_consent ?? true),
             'requested_by_name' => $openScreenSession->requester?->name ?? 'Administrator',
             'approval_scope' => $approvalScope,
             'consent_timeout' => (int) config('monitoring.screen_view.consent_timeout', 30),
@@ -601,6 +604,48 @@ class DeviceEnrollmentController extends Controller
             'message' => 'Applications successfully synchronized.',
             'device_uid' => $device->device_uid,
             'total_installed' => count($appsData),
+        ], Response::HTTP_OK);
+    }
+
+    /**
+     * Record an agent uninstall goodbye signal and notify administrators.
+     */
+    public function uninstall(Request $request): JsonResponse
+    {
+        /** @var \App\Models\Device $device */
+        $device = $request->get('device');
+
+        $device->update([
+            'uninstalled_at' => now(),
+            'uninstall_acknowledged_at' => null,
+            'api_token_hash' => null,
+        ]);
+
+        ScreenSession::where('device_id', $device->id)
+            ->whereIn('status', ['requested', 'active'])
+            ->get()
+            ->each(fn (ScreenSession $session) => $session->closeSession('ended', 'agent_stopped'));
+
+        $lastLog = DeviceStatusLog::where('device_id', $device->id)->latest('changed_at')->first();
+        if (! $lastLog || $lastLog->status !== 'offline') {
+            DeviceStatusLog::create([
+                'device_id' => $device->id,
+                'status' => 'offline',
+                'changed_at' => now(),
+            ]);
+        }
+
+        AuditLogger::log('device_uninstalled', $device, [
+            'device_id' => $device->id,
+            'device_uid' => $device->device_uid,
+            'name' => $device->name,
+            'platform' => $device->platform,
+            'employee_id' => $device->employee_id,
+        ]);
+
+        return response()->json([
+            'message' => 'Agent uninstall recorded.',
+            'device_uid' => $device->device_uid,
         ], Response::HTTP_OK);
     }
 }

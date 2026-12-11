@@ -32,6 +32,7 @@ class AuditLog extends Model
         'device_enrollment_reset' => 'Device enrollment reset',
         'device_reassigned' => 'Device reassigned',
         'device_revoked' => 'Device access revoked',
+        'device_uninstalled' => 'Agent uninstalled',
         'command_issued' => 'Remote command issued',
         'command_completed' => 'Remote command completed',
         'device.lock' => 'Device locked by admin',

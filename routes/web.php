@@ -44,6 +44,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // Device Management & Enrollment
         Route::get('/devices/{device}/live', [DeviceController::class, 'live'])->name('devices.live');
         Route::post('/devices/{device}/revoke', [DeviceController::class, 'revoke'])->name('devices.revoke');
+        Route::post('/devices/{device}/acknowledge-uninstall', [DeviceController::class, 'acknowledgeUninstall'])->name('devices.acknowledge-uninstall');
         Route::post('/devices/{device}/reset-enrollment', [DeviceController::class, 'resetEnrollment'])->name('devices.reset-enrollment');
         Route::post('/devices/{device}/reassign', [DeviceController::class, 'reassign'])->name('devices.reassign');
         Route::post('/devices/{device}/commands', [DeviceCommandController::class, 'store'])->name('devices.commands.store');

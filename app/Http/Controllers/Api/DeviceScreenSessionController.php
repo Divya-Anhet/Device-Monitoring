@@ -29,7 +29,7 @@ class DeviceScreenSessionController extends Controller
 
         $validated = $request->validate([
             'allow' => ['required', 'boolean'],
-            'consent_mode' => ['sometimes', 'in:interactive,standing'],
+            'consent_mode' => ['sometimes', 'in:interactive,standing,admin_bypass'],
         ]);
 
         if ($session->status !== 'requested') {

@@ -21,6 +21,7 @@ class Device extends Model
      */
     protected $fillable = [
         'device_uid',
+        'asset_code',
         'employee_id',
         'name',
         'zone',
@@ -56,6 +57,8 @@ class Device extends Model
         'ip_address',
         'enrolled_at',
         'last_seen_at',
+        'uninstalled_at',
+        'uninstall_acknowledged_at',
     ];
 
     /**
@@ -93,6 +96,8 @@ class Device extends Model
             'enrollment_token_expires_at' => 'datetime',
             'enrolled_at' => 'datetime',
             'last_seen_at' => 'datetime',
+            'uninstalled_at' => 'datetime',
+            'uninstall_acknowledged_at' => 'datetime',
         ];
     }
 
@@ -182,6 +187,7 @@ class Device extends Model
         return $query->where(function (Builder $q) use ($term) {
             $q->where('devices.name', 'like', "%{$term}%")
               ->orWhere('devices.device_uid', 'like', "%{$term}%")
+              ->orWhere('devices.asset_code', 'like', "%{$term}%")
               ->orWhere('devices.hardware_uuid', 'like', "%{$term}%")
               ->orWhere('devices.serial_number', 'like', "%{$term}%")
               ->orWhereHas('employee', function (Builder $eq) use ($term) {

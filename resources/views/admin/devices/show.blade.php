@@ -92,8 +92,15 @@
                                 Request Screen View
                             </button>
                         @else
-                            <form method="POST" action="{{ route('admin.devices.screen-sessions.store', $device) }}" class="inline">
+                            <form method="POST" action="{{ route('admin.devices.screen-sessions.store', $device) }}" class="inline-flex items-center gap-2">
                                 @csrf
+                                <input type="hidden" name="requires_consent" value="1">
+                                @if (auth()->user()?->isSuperAdmin())
+                                    <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer select-none" title="Start screen viewing without showing the employee consent prompt">
+                                        <input type="checkbox" name="requires_consent" value="0" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+                                        <span>Skip consent</span>
+                                    </label>
+                                @endif
                                 <button
                                     type="submit"
                                     :disabled="!live.is_online || live.admin_locked || (live.screen_session && ['requested', 'active'].includes(live.screen_session.status))"
@@ -569,6 +576,13 @@
                             </div>
 
                             <div class="pt-3 sm:border-t sm:border-slate-100">
+                                <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Asset Code</dt>
+                                <dd class="mt-1 font-mono text-xs font-medium text-slate-900">
+                                    {{ $device->asset_code ?: 'Not assigned' }}
+                                </dd>
+                            </div>
+
+                            <div class="pt-3 sm:border-t sm:border-slate-100">
                                 <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Enrollment Date</dt>
                                 <dd class="mt-1 font-medium text-slate-900">
                                     {{ $device->enrolled_at ? $device->enrolled_at->copy()->timezone(config('app.timezone'))->format('M d, Y H:i') : 'Pending enrollment' }}
@@ -878,6 +892,7 @@
         <div
             x-show="reassignModal"
             x-cloak
+            @keydown.escape.window="reassignModal = false"
             class="fixed inset-0 z-50 overflow-y-auto"
             aria-labelledby="modal-title"
             role="dialog"
@@ -942,6 +957,12 @@
                                     </option>
                                 @endforeach
                             </select>
+                            @error('employee_id')
+                                <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
+                            @enderror
+                            @if ($activeEmployees->isEmpty())
+                                <p class="mt-1 text-xs text-amber-600">No other active employees are available for reassignment.</p>
+                            @endif
                         </div>
 
                         <div>
@@ -955,6 +976,9 @@
                                 placeholder="e.g. Workstation reassigned due to department transfer..."
                                 class="block w-full rounded-lg border-0 bg-white px-3.5 py-2 text-sm text-slate-900 shadow-xs ring-1 ring-inset ring-slate-300 placeholder:text-slate-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600"
                             ></textarea>
+                            @error('notes')
+                                <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
+                            @enderror
                         </div>
 
                         <div class="mt-5 flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
@@ -1075,7 +1099,7 @@
     <script>
         function deviceLiveMonitor(initialData, liveUrl) {
             return {
-                reassignModal: false,
+                reassignModal: {{ $errors->hasAny(['employee_id', 'notes']) ? 'true' : 'false' }},
                 restartModal: false,
                 offlineUnlockModal: false,
                 unlockChallenge: '',

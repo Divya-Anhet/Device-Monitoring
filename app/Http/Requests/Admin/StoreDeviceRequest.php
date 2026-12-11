@@ -33,6 +33,7 @@ class StoreDeviceRequest extends DevicePlacementRequest
         return [
             'employee_id' => ['required', 'integer', Rule::exists('employees', 'id')->where('status', 'active')],
             'name' => ['required', 'string', 'max:255'],
+            'asset_code' => ['nullable', 'string', 'max:50', Rule::unique('devices', 'asset_code')],
             'platform' => ['required', 'string', 'in:windows,android'],
         ] + $placementRules;
     }

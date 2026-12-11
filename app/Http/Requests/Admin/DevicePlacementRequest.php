@@ -10,9 +10,9 @@ class DevicePlacementRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'zone_id' => ['required_with:location_id', 'nullable', 'integer', 'exists:zones,id'],
+            'zone_id' => ['required', 'integer', 'exists:zones,id'],
             'location_id' => [
-                'nullable',
+                'required',
                 'integer',
                 Rule::exists('locations', 'id')->where('zone_id', $this->integer('zone_id')),
             ],
@@ -22,7 +22,8 @@ class DevicePlacementRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'zone_id.required_with' => 'Select a zone for the chosen location.',
+            'zone_id.required' => 'Select a zone.',
+            'location_id.required' => 'Select a location.',
             'location_id.exists' => 'Select a location in the chosen zone.',
         ];
     }

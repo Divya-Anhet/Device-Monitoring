@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Device;
 use App\Models\Employee;
+use App\Models\Zone;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -50,6 +51,12 @@ class DashboardController extends Controller
 
         // Zone / location / status filters for the device list. Unknown values are ignored.
         $zones = config('zones', []);
+        foreach (Zone::with('locations')->orderBy('name')->get() as $masterZone) {
+            $zones[$masterZone->name] = array_values(array_unique([
+                ...($zones[$masterZone->name] ?? []),
+                ...$masterZone->locations->pluck('name')->all(),
+            ]));
+        }
 
         $zoneParam = (string) $request->query('zone', '');
         $zone = array_key_exists($zoneParam, $zones) ? $zoneParam : null;
@@ -62,10 +69,14 @@ class DashboardController extends Controller
 
         $threshold = now()->subSeconds($offlineSeconds);
 
-        $devices = Device::with('employee')
+        $devices = Device::with(['employee', 'assignedZone', 'assignedLocation'])
             ->where('status', 'enrolled')
-            ->when($zone, fn ($q) => $q->where('zone', $zone))
-            ->when($location, fn ($q) => $q->where('location', $location))
+            ->when($zone !== null, fn ($q) => $q->where(fn ($placement) => $placement
+                ->where(fn ($legacy) => $legacy->whereNull('zone_id')->where('zone', $zone))
+                ->orWhereRelation('assignedZone', 'name', '=', $zone)))
+            ->when($location !== null, fn ($q) => $q->where(fn ($placement) => $placement
+                ->where(fn ($legacy) => $legacy->whereNull('location_id')->where('location', $location))
+                ->orWhereRelation('assignedLocation', 'name', '=', $location)))
             ->when($status === 'online', fn ($q) => $q->where('last_seen_at', '>=', $threshold))
             ->when($status === 'offline', fn ($q) => $q->where(function ($inner) use ($threshold) {
                 $inner->whereNull('last_seen_at')->orWhere('last_seen_at', '<', $threshold);

@@ -5,8 +5,8 @@
 
 <div class="grid gap-4 sm:grid-cols-2 sm:col-span-2" x-data="{ zoneId: @js($selectedZone) }">
     <label for="zone_id" class="block text-sm font-medium text-slate-700">
-        Zone
-        <select id="zone_id" name="zone_id" x-model="zoneId" @change="$refs.location.value = ''"
+        Zone <span class="text-rose-500">*</span>
+        <select id="zone_id" name="zone_id" required x-model="zoneId" @change="$refs.location.value = ''"
             class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm">
             <option value="">Select a zone</option>
             @foreach ($zones as $zone)
@@ -15,8 +15,8 @@
         </select>
     </label>
     <label for="location_id" class="block text-sm font-medium text-slate-700">
-        Location
-        <select id="location_id" name="location_id" x-ref="location"
+        Location <span class="text-rose-500">*</span>
+        <select id="location_id" name="location_id" required x-ref="location"
             class="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm">
             <option value="" x-text="zoneId ? 'Select a location' : 'Select a zone first'">Select a location</option>
             @foreach ($zones as $zone)
@@ -28,7 +28,7 @@
         </select>
     </label>
 
-    @if ($zones->isEmpty())
+    @if (! $zones->contains(fn ($zone) => $zone->locations->isNotEmpty()))
         <p class="text-sm text-slate-600 sm:col-span-2">Add a zone and its locations in <a class="font-semibold text-indigo-700" href="{{ route('admin.masters.zones') }}">Master → Zones</a>.</p>
     @endif
 </div>

@@ -83,15 +83,18 @@ class DeviceController extends Controller
         $plainEnrollmentToken = 'ENROLL-' . strtoupper(Str::random(4)) . '-' . strtoupper(Str::random(4)) . '-' . strtoupper(Str::random(4));
 
         $device = DB::transaction(function () use ($request, $plainEnrollmentToken) {
+            $zone = $request->validated('zone_id') ? Zone::findOrFail($request->validated('zone_id')) : null;
+            $location = $zone?->locations()->findOrFail($request->validated('location_id'));
+
             $createdDevice = Device::create([
                 'device_uid' => Device::generateUid(),
                 'employee_id' => $request->employee_id,
                 'name' => $request->name,
-                'zone' => $request->zone,
-                'location' => $request->location,
+                'zone' => $zone?->name ?? $request->validated('zone'),
+                'location' => $location?->name ?? $request->validated('location'),
                 'platform' => $request->platform,
-                'zone_id' => $request->validated('zone_id'),
-                'location_id' => $request->validated('location_id'),
+                'zone_id' => $zone?->id,
+                'location_id' => $location?->id,
                 'enrollment_token_hash' => hash('sha256', $plainEnrollmentToken),
                 'enrollment_token_expires_at' => now()->addHours(48),
                 'status' => 'pending',

@@ -29,6 +29,8 @@ class PlacementMasterTest extends TestCase
     {
         $this->actingAs(User::factory()->create(['role' => 'super_admin']));
         $employee = Employee::factory()->create();
+        $this->get(route('admin.devices.create'))->assertOk()
+            ->assertSee('id="zone"', false)->assertSee('id="location"', false);
 
         $this->post(route('admin.masters.zones.store'), ['name' => 'North'])->assertRedirect(route('admin.masters.zones'));
         $this->post(route('admin.masters.zones.store'), ['name' => 'North'])->assertSessionHasErrors('name');
@@ -60,6 +62,8 @@ class PlacementMasterTest extends TestCase
             ->assertSessionHasErrors('location_id');
         $this->post(route('admin.devices.store'), array_replace($provision, ['zone_id' => null]))
             ->assertSessionHasErrors('zone_id');
+        $this->post(route('admin.devices.store'), array_replace($provision, ['location_id' => null]))
+            ->assertSessionHasErrors('location_id');
 
         $this->post(route('admin.devices.store'), $provision)->assertRedirect()->assertSessionHas('plain_enrollment_token');
         $device = Device::where('name', 'Workstation')->firstOrFail();
@@ -85,6 +89,12 @@ class PlacementMasterTest extends TestCase
             ->assertSeeInOrder(['Zone', 'North Campus', 'Location', 'Head Office'])
             ->assertDontSee('name="zone_id"', false)->assertDontSee('name="location_id"', false);
         $this->assertDatabaseHas('devices', ['id' => $device->id, 'zone_id' => $zone->id, 'location_id' => $location->id]);
+
+        $legacy = Device::factory()->enrolled()->create(['zone' => 'Chennai', 'location' => 'Head Office']);
+        $this->get(route('admin.dashboard', ['zone' => 'North Campus', 'location' => 'Head Office']))->assertOk()
+            ->assertViewHas('devices', fn ($devices) => $devices->getCollection()->modelKeys() === [$device->id]);
+        $this->get(route('admin.dashboard', ['zone' => 'Chennai', 'location' => 'Head Office']))->assertOk()
+            ->assertViewHas('devices', fn ($devices) => $devices->getCollection()->modelKeys() === [$legacy->id]);
     }
 
     public function test_device_details_show_legacy_placement_and_mark_missing_values_unassigned(): void

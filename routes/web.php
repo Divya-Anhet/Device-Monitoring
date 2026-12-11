@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\DeviceBrowserController;
 use App\Http\Controllers\Admin\DeviceCommandController;
 use App\Http\Controllers\Admin\DeviceController;
 use App\Http\Controllers\Admin\EmployeeController;
+use App\Http\Controllers\Admin\PlacementMasterController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\ScreenSessionController;
 use Illuminate\Support\Facades\Route;
@@ -31,6 +32,15 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
         Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
+        Route::prefix('master')->name('masters.')->group(function () {
+            Route::get('/zones', [PlacementMasterController::class, 'zones'])->name('zones');
+            Route::post('/zones', [PlacementMasterController::class, 'storeZone'])->name('zones.store');
+            Route::patch('/zones/{zone}', [PlacementMasterController::class, 'updateZone'])->name('zones.update');
+            Route::get('/locations', [PlacementMasterController::class, 'locations'])->name('locations');
+            Route::post('/locations', [PlacementMasterController::class, 'storeLocation'])->name('locations.store');
+            Route::patch('/locations/{location}', [PlacementMasterController::class, 'updateLocation'])->name('locations.update');
+        });
+
         // Device Management & Enrollment
         Route::get('/devices/{device}/live', [DeviceController::class, 'live'])->name('devices.live');
         Route::post('/devices/{device}/revoke', [DeviceController::class, 'revoke'])->name('devices.revoke');
@@ -41,7 +51,6 @@ Route::prefix('admin')->name('admin.')->group(function () {
             ->middleware('throttle:20,1')
             ->name('devices.unlock-code');
         Route::post('/devices/{device}/screen-sessions', [ScreenSessionController::class, 'store'])->name('devices.screen-sessions.store');
-        Route::patch('/devices/{device}/placement', [DeviceController::class, 'updatePlacement'])->name('devices.placement');
         Route::get('/devices/{device}/browser', [DeviceBrowserController::class, 'show'])->name('devices.browser');
         Route::post('/devices/{device}/browser/token', [DeviceBrowserController::class, 'issueToken'])->name('devices.browser.issue-token');
         Route::delete('/devices/{device}/browser/token', [DeviceBrowserController::class, 'revokeToken'])->name('devices.browser.revoke-token');

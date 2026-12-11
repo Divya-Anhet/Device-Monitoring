@@ -8,6 +8,7 @@ use App\Http\Requests\Admin\StoreDeviceRequest;
 use App\Models\Device;
 use App\Models\DeviceActivity;
 use App\Models\Employee;
+use App\Models\Zone;
 use App\Services\AuditLogger;
 use App\Services\OfflineUnlockService;
 use Illuminate\Http\JsonResponse;
@@ -69,7 +70,9 @@ class DeviceController extends Controller
         $employees = Employee::where('status', 'active')->orderBy('name')->get();
         $selectedEmployeeId = $request->query('employee_id');
 
-        return view('admin.devices.create', compact('employees', 'selectedEmployeeId'));
+        $zones = Zone::with('locations')->orderBy('name')->get();
+
+        return view('admin.devices.create', compact('employees', 'selectedEmployeeId', 'zones'));
     }
 
     /**
@@ -80,13 +83,18 @@ class DeviceController extends Controller
         $plainEnrollmentToken = 'ENROLL-' . strtoupper(Str::random(4)) . '-' . strtoupper(Str::random(4)) . '-' . strtoupper(Str::random(4));
 
         $device = DB::transaction(function () use ($request, $plainEnrollmentToken) {
+            $zone = $request->validated('zone_id') ? Zone::findOrFail($request->validated('zone_id')) : null;
+            $location = $zone?->locations()->findOrFail($request->validated('location_id'));
+
             $createdDevice = Device::create([
                 'device_uid' => Device::generateUid(),
                 'employee_id' => $request->employee_id,
                 'name' => $request->name,
-                'zone' => $request->zone,
-                'location' => $request->location,
+                'zone' => $zone?->name ?? $request->validated('zone'),
+                'location' => $location?->name ?? $request->validated('location'),
                 'platform' => $request->platform,
+                'zone_id' => $zone?->id,
+                'location_id' => $location?->id,
                 'enrollment_token_hash' => hash('sha256', $plainEnrollmentToken),
                 'enrollment_token_expires_at' => now()->addHours(48),
                 'status' => 'pending',
@@ -106,6 +114,8 @@ class DeviceController extends Controller
                 'name' => $createdDevice->name,
                 'platform' => $createdDevice->platform,
                 'employee_id' => $createdDevice->employee_id,
+                'zone_id' => $createdDevice->zone_id,
+                'location_id' => $createdDevice->location_id,
             ]);
 
             return $createdDevice;
@@ -127,6 +137,8 @@ class DeviceController extends Controller
         $device->load([
             'employee',
             'adminLocker',
+            'assignedZone',
+            'assignedLocation',
             'assignments.employee',
             'assignments.previousEmployee',
             'assignments.assigner',
@@ -141,21 +153,6 @@ class DeviceController extends Controller
         $liveSnapshot = $this->buildLivePayload($device);
 
         return view('admin.devices.show', compact('device', 'activeEmployees', 'liveSnapshot'));
-    }
-
-    public function updatePlacement(Request $request, Device $device): RedirectResponse
-    {
-        $placement = $request->validateWithBag('placement', [
-            'zone' => ['present', 'nullable', 'string', 'max:120'],
-            'location' => ['present', 'nullable', 'string', 'max:120'],
-        ]);
-
-        DB::transaction(function () use ($device, $placement) {
-            $device->update($placement);
-            AuditLogger::log('device_placement_updated', $device, $placement);
-        });
-
-        return back()->with('status', 'Device zone and location saved.');
     }
 
     /**

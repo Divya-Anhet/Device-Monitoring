@@ -92,7 +92,11 @@
                         @enderror
                     </div>
 
-                    @include('admin.devices.partials.zone-location')
+                    @if ($zones->isNotEmpty())
+                        @include('admin.devices.placement-fields')
+                    @else
+                        @include('admin.devices.partials.zone-location')
+                    @endif
 
                     <!-- Platform Selection -->
                     <div class="sm:col-span-2">

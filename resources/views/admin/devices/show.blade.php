@@ -554,6 +554,20 @@
                                 <dd class="mt-1 font-mono text-slate-900">{{ $device->ip_address ?: 'Awaiting connection' }}</dd>
                             </div>
 
+                            @php
+                                $zoneName = $device->assignedZone?->name ?? $device->zone;
+                                $locationName = $device->assignedLocation?->name ?? $device->location;
+                            @endphp
+                            <div class="pb-3 border-b border-slate-100">
+                                <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Zone</dt>
+                                <dd class="mt-1 break-words font-medium text-slate-900">{{ filled($zoneName) ? $zoneName : 'Unassigned' }}</dd>
+                            </div>
+
+                            <div class="pb-3 border-b border-slate-100">
+                                <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Location</dt>
+                                <dd class="mt-1 break-words font-medium text-slate-900">{{ filled($locationName) ? $locationName : 'Unassigned' }}</dd>
+                            </div>
+
                             <div class="pt-3 sm:border-t sm:border-slate-100">
                                 <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Enrollment Date</dt>
                                 <dd class="mt-1 font-medium text-slate-900">
@@ -568,20 +582,6 @@
                                 </dd>
                             </div>
                         </dl>
-                        <form method="POST" action="{{ route('admin.devices.placement', $device) }}" class="mt-5 grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2">
-                            @csrf
-                            @method('PATCH')
-                            <label class="text-sm font-medium text-slate-700">Zone
-                                <input name="zone" maxlength="120" value="{{ old('zone', $device->zone) }}" placeholder="Unassigned" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2">
-                            </label>
-                            <label class="text-sm font-medium text-slate-700">Location
-                                <input name="location" maxlength="120" value="{{ old('location', $device->location) }}" placeholder="Unassigned" class="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2">
-                            </label>
-                            @foreach ($errors->placement->all() as $error)
-                                <p class="text-sm text-rose-700 sm:col-span-2">{{ $error }}</p>
-                            @endforeach
-                            <button class="justify-self-start rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white sm:col-span-2">Save zone and location</button>
-                        </form>
                     </div>
                 </div>
                 <a href="{{ route('admin.devices.browser', $device) }}" class="inline-flex rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-indigo-700">Chrome Activity</a>
@@ -906,7 +906,7 @@
                     x-transition:leave="ease-in duration-200"
                     x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
                     x-transition:leave-end="opacity-0 translate-y-4 sm:translate-y-0 sm:scale-95"
-                    class="inline-block transform overflow-hidden rounded-2xl bg-white text-left align-bottom shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-lg sm:align-middle"
+                    class="relative z-10 inline-block transform overflow-hidden rounded-2xl bg-white text-left align-bottom shadow-xl transition-all sm:my-8 sm:w-full sm:max-w-lg sm:align-middle"
                 >
                     <div class="border-b border-slate-100 px-6 py-4 flex items-center justify-between">
                         <h3 class="text-base font-bold text-slate-900" id="modal-title">Reassign Device</h3>

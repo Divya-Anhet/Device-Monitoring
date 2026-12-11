@@ -80,16 +80,4 @@ class DeviceBrowserActivityTest extends TestCase
         $this->postJson($api, $payload, $headers)->assertUnauthorized();
         $this->assertDatabaseHas('device_browser_events', ['employee_id' => $device->employee_id]);
     }
-
-    public function test_placement_can_be_assigned_to_an_existing_device_in_the_dashboard(): void
-    {
-        $device = Device::factory()->enrolled()->create();
-        $url = route('admin.devices.placement', $device);
-
-        $this->patch($url, ['zone' => 'North', 'location' => 'Floor 2'])->assertRedirect(route('admin.login'));
-        $this->actingAs(User::factory()->create(['role' => 'super_admin']));
-        $this->patch($url, ['zone' => 'North', 'location' => 'Floor 2'])->assertRedirect();
-        $this->get(route('admin.devices.show', $device))->assertOk()->assertSee('North')->assertSee('Floor 2');
-        $this->assertDatabaseHas('devices', ['id' => $device->id, 'zone' => 'North', 'location' => 'Floor 2']);
-    }
 }

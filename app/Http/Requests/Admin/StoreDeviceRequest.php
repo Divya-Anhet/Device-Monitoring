@@ -2,10 +2,9 @@
 
 namespace App\Http\Requests\Admin;
 
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
-class StoreDeviceRequest extends FormRequest
+class StoreDeviceRequest extends DevicePlacementRequest
 {
     /**
      * Determine if the user is authorized to make this request.
@@ -26,13 +25,16 @@ class StoreDeviceRequest extends FormRequest
         $zone = $this->input('zone');
         $locationsForZone = is_string($zone) && isset($zones[$zone]) ? $zones[$zone] : [];
 
+        $placementRules = $this->hasAny(['zone_id', 'location_id']) ? parent::rules() : [
+            'zone' => ['required', 'string', Rule::in(array_keys($zones))],
+            'location' => ['required', 'string', Rule::in($locationsForZone)],
+        ];
+
         return [
             'employee_id' => ['required', 'integer', Rule::exists('employees', 'id')->where('status', 'active')],
             'name' => ['required', 'string', 'max:255'],
             'platform' => ['required', 'string', 'in:windows,android'],
-            'zone' => ['required', 'string', Rule::in(array_keys($zones))],
-            'location' => ['required', 'string', Rule::in($locationsForZone)],
-        ];
+        ] + $placementRules;
     }
 
     /**
@@ -43,6 +45,6 @@ class StoreDeviceRequest extends FormRequest
         return [
             'zone.in' => 'Choose a zone from the list.',
             'location.in' => 'Choose a location that belongs to the selected zone.',
-        ];
+        ] + parent::messages();
     }
 }

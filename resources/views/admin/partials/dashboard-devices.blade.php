@@ -1,6 +1,6 @@
 @php
     $selectClasses = 'rounded-lg border-0 bg-white px-3 py-2 text-sm text-slate-900 shadow-xs ring-1 ring-inset ring-slate-300 focus:ring-2 focus:ring-inset focus:ring-indigo-600';
-    $locationOptions = ($filters['zone'] ?? null) ? ($zones[$filters['zone']] ?? []) : [];
+    $locationOptions = ($filters['zone'] ?? null) !== null ? ($zones[$filters['zone']] ?? []) : [];
     $hasFilters = filled($filters['zone'] ?? null) || filled($filters['location'] ?? null) || filled($filters['status'] ?? null);
 @endphp
 
@@ -18,7 +18,7 @@
             >
                 <option value="">All zones</option>
                 @foreach (array_keys($zones) as $zoneName)
-                    <option value="{{ $zoneName }}" {{ ($filters['zone'] ?? null) === $zoneName ? 'selected' : '' }}>{{ $zoneName }}</option>
+                    <option value="{{ $zoneName }}" {{ ($filters['zone'] ?? null) === (string) $zoneName ? 'selected' : '' }}>{{ $zoneName }}</option>
                 @endforeach
             </select>
 
@@ -75,8 +75,8 @@
                                 <span class="text-slate-400">Unassigned</span>
                             @endif
                         </td>
-                        <td class="px-6 py-3 text-slate-700">{{ $device->zone ?? '—' }}</td>
-                        <td class="px-6 py-3 text-slate-700">{{ $device->location ?? '—' }}</td>
+                        <td class="px-6 py-3 text-slate-700">{{ $device->assignedZone?->name ?? $device->zone ?? '—' }}</td>
+                        <td class="px-6 py-3 text-slate-700">{{ $device->assignedLocation?->name ?? $device->location ?? '—' }}</td>
                         <td class="px-6 py-3">
                             <div class="flex flex-wrap items-center gap-1.5">
                                 @if ($device->isOnline())

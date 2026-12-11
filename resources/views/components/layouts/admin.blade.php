@@ -87,6 +87,8 @@
                             </span>
                         </a>
 
+                        <x-admin.master-navigation />
+
                         <div class="pt-4 pb-1">
                             <p class="px-3 text-xs font-semibold uppercase tracking-wider text-slate-400">Reports & Governance</p>
                         </div>
@@ -186,6 +188,8 @@
                                 Employees
                             </span>
                         </a>
+
+                        <x-admin.master-navigation />
 
                         <div class="pt-5 pb-2">
                             <p class="px-3.5 text-xs font-semibold uppercase tracking-wider text-slate-400">Reports & Governance</p>

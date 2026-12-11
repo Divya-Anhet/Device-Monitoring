@@ -316,6 +316,10 @@ class DeviceEnrollmentController extends Controller
         ] : null;
 
         $platform = $device->platform ?: 'windows';
+        $configuredInterval = (int) config(
+            "monitoring.platform.{$platform}.heartbeat_interval",
+            config('monitoring.heartbeat_interval', 10)
+        );
 
         // Production upgrade note: pair polling heartbeat with WebSockets / push channel for sub-second lock sync
         return response()->json([
@@ -323,10 +327,9 @@ class DeviceEnrollmentController extends Controller
             'device_uid' => $device->device_uid,
             'timestamp' => now()->toIso8601String(),
             'server_time' => now()->toIso8601String(),
-            'heartbeat_interval' => (int) config(
-                "monitoring.platform.{$platform}.heartbeat_interval",
-                config('monitoring.heartbeat_interval', 10)
-            ),
+            'heartbeat_interval' => $openScreenSession
+                ? min($configuredInterval, (int) config('monitoring.screen_view.heartbeat_interval', 3))
+                : $configuredInterval,
             'offline_grace_seconds' => (int) ($device->offline_grace_seconds ?? 120),
             'offline_grace_lock_enabled' => (bool) config('monitoring.offline_grace_lock_enabled', false),
             'admin_locked' => (bool) $device->admin_locked,

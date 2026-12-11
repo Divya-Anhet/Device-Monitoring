@@ -64,6 +64,8 @@ class DeviceEnrollmentTest extends TestCase
             'employee_id' => $this->employee->id,
             'name' => 'Workstation-Win-01',
             'platform' => 'windows',
+            'zone' => 'Chennai',
+            'location' => 'Head Office',
         ]);
 
         $winResponse->assertRedirect();
@@ -84,6 +86,8 @@ class DeviceEnrollmentTest extends TestCase
             'employee_id' => $this->employee->id,
             'name' => 'Corporate-Pixel-01',
             'platform' => 'android',
+            'zone' => 'Bengaluru',
+            'location' => 'Whitefield Branch',
         ]);
 
         $androidResponse->assertRedirect();

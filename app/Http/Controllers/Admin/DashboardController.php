@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Device;
 use App\Models\Employee;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
@@ -12,7 +13,7 @@ class DashboardController extends Controller
     /**
      * Display the super admin dashboard.
      */
-    public function index(): View
+    public function index(Request $request): View
     {
         $offlineSeconds = (int) config('monitoring.offline_after_seconds', 60);
 
@@ -47,6 +48,37 @@ class DashboardController extends Controller
             ];
         })->all();
 
-        return view('admin.dashboard', compact('stats', 'recentActivities'));
+        // Zone / location / status filters for the device list. Unknown values are ignored.
+        $zones = config('zones', []);
+
+        $zoneParam = (string) $request->query('zone', '');
+        $zone = array_key_exists($zoneParam, $zones) ? $zoneParam : null;
+
+        $locationParam = (string) $request->query('location', '');
+        $location = $zone !== null && in_array($locationParam, $zones[$zone], true) ? $locationParam : null;
+
+        $statusParam = (string) $request->query('status', '');
+        $status = in_array($statusParam, ['online', 'offline', 'locked'], true) ? $statusParam : null;
+
+        $threshold = now()->subSeconds($offlineSeconds);
+
+        $devices = Device::with('employee')
+            ->where('status', 'enrolled')
+            ->when($zone, fn ($q) => $q->where('zone', $zone))
+            ->when($location, fn ($q) => $q->where('location', $location))
+            ->when($status === 'online', fn ($q) => $q->where('last_seen_at', '>=', $threshold))
+            ->when($status === 'offline', fn ($q) => $q->where(function ($inner) use ($threshold) {
+                $inner->whereNull('last_seen_at')->orWhere('last_seen_at', '<', $threshold);
+            }))
+            ->when($status === 'locked', fn ($q) => $q->where(function ($inner) {
+                $inner->where('admin_locked', true)->orWhere('locked_state', true);
+            }))
+            ->orderByDesc('last_seen_at')
+            ->paginate(10)
+            ->withQueryString();
+
+        $filters = ['zone' => $zone, 'location' => $location, 'status' => $status];
+
+        return view('admin.dashboard', compact('stats', 'recentActivities', 'devices', 'zones', 'filters'));
     }
 }

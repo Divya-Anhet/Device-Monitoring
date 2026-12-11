@@ -92,7 +92,7 @@
                         @enderror
                     </div>
 
-                    @include('admin.devices.placement-fields')
+                    @include('admin.devices.partials.zone-location')
 
                     <!-- Platform Selection -->
                     <div class="sm:col-span-2">

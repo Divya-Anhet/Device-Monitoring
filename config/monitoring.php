@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'heartbeat_interval' => env('MONITORING_HEARTBEAT_INTERVAL', 10),
+    'heartbeat_interval' => env('MONITORING_HEARTBEAT_INTERVAL', 5),
     'offline_after_seconds' => env('MONITORING_OFFLINE_AFTER_SECONDS', 60),
     'offline_grace_lock_enabled' => (bool) env('MONITORING_OFFLINE_GRACE_LOCK_ENABLED', false),
     'long_offline_hours' => (int) env('MONITORING_LONG_OFFLINE_HOURS', 24),
@@ -20,6 +20,7 @@ return [
         'TextInputHost.exe',
     ],
     'screen_view' => [
+        'heartbeat_interval' => 3,
         'consent_timeout' => (int) env('SCREEN_VIEW_CONSENT_TIMEOUT', 30),
         'frame_interval' => (int) env('SCREEN_VIEW_FRAME_INTERVAL', 2),
         'max_duration' => (int) env('SCREEN_VIEW_MAX_DURATION', 900),
@@ -34,7 +35,7 @@ return [
     ],
     'platform' => [
         'windows' => [
-            'heartbeat_interval' => (int) env('MONITORING_HEARTBEAT_INTERVAL', 10),
+            'heartbeat_interval' => (int) env('MONITORING_HEARTBEAT_INTERVAL', 5),
             'offline_after_seconds' => (int) env('MONITORING_OFFLINE_AFTER_SECONDS', 60),
             'command_timeout_seconds' => (int) env('MONITORING_COMMAND_TIMEOUT_SECONDS', 120),
         ],

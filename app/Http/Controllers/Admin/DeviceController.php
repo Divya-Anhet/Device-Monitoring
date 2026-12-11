@@ -87,6 +87,8 @@ class DeviceController extends Controller
                 'device_uid' => Device::generateUid(),
                 'employee_id' => $request->employee_id,
                 'name' => $request->name,
+                'zone' => $request->zone,
+                'location' => $request->location,
                 'platform' => $request->platform,
                 'zone_id' => $request->validated('zone_id'),
                 'location_id' => $request->validated('location_id'),

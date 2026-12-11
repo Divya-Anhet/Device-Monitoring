@@ -25,6 +25,8 @@ class Device extends Model
         'name',
         'zone',
         'location',
+        'zone_id',
+        'location_id',
         'browser_token_hash',
         'platform',
         'model',
@@ -100,6 +102,16 @@ class Device extends Model
     public function employee(): BelongsTo
     {
         return $this->belongsTo(Employee::class);
+    }
+
+    public function assignedZone(): BelongsTo
+    {
+        return $this->belongsTo(Zone::class, 'zone_id');
+    }
+
+    public function assignedLocation(): BelongsTo
+    {
+        return $this->belongsTo(Location::class, 'location_id');
     }
 
     /**

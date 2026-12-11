@@ -92,6 +92,8 @@
                         @enderror
                     </div>
 
+                    @include('admin.devices.placement-fields')
+
                     <!-- Platform Selection -->
                     <div class="sm:col-span-2">
                         <label class="block text-sm font-medium text-slate-700">

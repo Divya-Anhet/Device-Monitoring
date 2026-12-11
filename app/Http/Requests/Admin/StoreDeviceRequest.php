@@ -2,9 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
-use Illuminate\Foundation\Http\FormRequest;
-
-class StoreDeviceRequest extends FormRequest
+class StoreDeviceRequest extends DevicePlacementRequest
 {
     /**
      * Determine if the user is authorized to make this request.
@@ -22,6 +20,7 @@ class StoreDeviceRequest extends FormRequest
     public function rules(): array
     {
         return [
+            ...parent::rules(),
             'employee_id' => ['required', 'integer', 'exists:employees,id'],
             'name' => ['required', 'string', 'max:255'],
             'platform' => ['required', 'string', 'in:windows,android'],

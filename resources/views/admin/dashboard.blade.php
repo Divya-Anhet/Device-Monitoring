@@ -11,6 +11,40 @@
             <div class="absolute -right-10 -bottom-10 h-64 w-64 rounded-full bg-indigo-500/10 blur-3xl pointer-events-none"></div>
         </div>
 
+        @if (!empty($uninstallAlerts) && $uninstallAlerts->isNotEmpty())
+            <div class="rounded-xl border border-rose-200 bg-rose-50 p-4 shadow-xs">
+                <div class="flex items-start gap-3">
+                    <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-rose-100 text-rose-600">
+                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+                        </svg>
+                    </div>
+                    <div class="flex-1 space-y-2">
+                        <h3 class="text-sm font-semibold text-rose-900">Agent Uninstall Alert ({{ $uninstallAlerts->count() }})</h3>
+                        <ul class="space-y-2">
+                            @foreach ($uninstallAlerts as $alertDevice)
+                                <li class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-lg bg-white/80 px-3 py-2 border border-rose-200/70 text-xs">
+                                    <div class="text-rose-900">
+                                        <a href="{{ route('admin.devices.show', $alertDevice) }}" class="font-semibold hover:underline">
+                                            {{ $alertDevice->name }} ({{ $alertDevice->device_uid }})
+                                        </a>
+                                        — assigned to <span class="font-medium">{{ $alertDevice->employee?->name ?? 'Unassigned' }}</span>
+                                        uninstalled the monitoring agent {{ $alertDevice->uninstalled_at?->diffForHumans() }}.
+                                    </div>
+                                    <form method="POST" action="{{ route('admin.devices.acknowledge-uninstall', $alertDevice) }}" class="shrink-0">
+                                        @csrf
+                                        <button type="submit" class="rounded-md border border-rose-200 bg-white px-2.5 py-1 font-medium text-rose-700 hover:bg-rose-100 transition">
+                                            Dismiss
+                                        </button>
+                                    </form>
+                                </li>
+                            @endforeach
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        @endif
+
         <!-- Metric Summary Cards -->
         <div>
             <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-500 mb-4">Device & Workforce Metrics</h2>

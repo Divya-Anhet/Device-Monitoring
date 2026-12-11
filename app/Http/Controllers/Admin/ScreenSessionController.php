@@ -38,7 +38,12 @@ class ScreenSessionController extends Controller
             return $this->errorResponse($request, 'Device is currently locked by an administrator.');
         }
 
-        $result = DB::transaction(function () use ($device) {
+        $admin = auth()->user();
+        $requiresConsent = $admin?->isSuperAdmin() && $request->has('requires_consent')
+            ? $request->boolean('requires_consent')
+            : true;
+
+        $result = DB::transaction(function () use ($device, $admin, $requiresConsent) {
             $hasOpen = ScreenSession::where('device_id', $device->id)
                 ->whereIn('status', ['requested', 'active'])
                 ->lockForUpdate()
@@ -48,12 +53,11 @@ class ScreenSessionController extends Controller
                 return null;
             }
 
-            $admin = auth()->user();
-
             $session = ScreenSession::create([
                 'device_id' => $device->id,
                 'requested_by' => $admin?->id,
                 'status' => 'requested',
+                'requires_consent' => $requiresConsent,
                 'requested_at' => now(),
             ]);
 
@@ -61,6 +65,8 @@ class ScreenSessionController extends Controller
                 'device_id' => $device->id,
                 'device_uid' => $device->device_uid,
                 'admin_name' => $admin?->name,
+                'requires_consent' => $requiresConsent,
+                'consent_bypassed_by_admin' => ! $requiresConsent,
             ]);
 
             return $session;

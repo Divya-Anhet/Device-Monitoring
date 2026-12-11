@@ -31,6 +31,7 @@ Route::prefix('v1/devices')->group(function () {
         Route::post('/heartbeat', [DeviceEnrollmentController::class, 'heartbeat'])->name('api.v1.devices.heartbeat');
         Route::post('/applications', [DeviceEnrollmentController::class, 'syncApplications'])->name('api.v1.devices.applications');
         Route::post('/activities', [DeviceEnrollmentController::class, 'activities'])->name('api.v1.devices.activities');
+        Route::post('/uninstall', [DeviceEnrollmentController::class, 'uninstall'])->name('api.v1.devices.uninstall');
         Route::post('/commands/{command}/result', [DeviceEnrollmentController::class, 'updateCommandResult'])->name('api.v1.devices.commands.result');
         Route::post('/offline-unlock-event', [DeviceEnrollmentController::class, 'offlineUnlockEvent'])->name('api.v1.devices.offline-unlock-event');
         Route::post('/screen-sessions/{session}/respond', [DeviceScreenSessionController::class, 'respond'])->name('api.v1.devices.screen-sessions.respond');

@@ -37,6 +37,7 @@ class ScreenSession extends Model
         'device_id',
         'requested_by',
         'status',
+        'requires_consent',
         'end_reason',
         'requested_at',
         'responded_at',
@@ -55,6 +56,7 @@ class ScreenSession extends Model
             'ended_at' => 'datetime',
             'last_frame_at' => 'datetime',
             'frame_count' => 'integer',
+            'requires_consent' => 'boolean',
         ];
     }
 

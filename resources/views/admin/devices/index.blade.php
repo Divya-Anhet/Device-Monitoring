@@ -138,6 +138,9 @@
                                                     {{ $device->name }}
                                                 </a>
                                                 <span class="font-mono text-xs text-slate-500 block">{{ $device->device_uid }}</span>
+                                                @if ($device->asset_code)
+                                                    <span class="font-mono text-[11px] text-indigo-600 block">Asset: {{ $device->asset_code }}</span>
+                                                @endif
                                             </div>
                                         </div>
                                     </td>

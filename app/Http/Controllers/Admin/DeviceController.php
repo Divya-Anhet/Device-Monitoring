@@ -88,6 +88,7 @@ class DeviceController extends Controller
 
             $createdDevice = Device::create([
                 'device_uid' => Device::generateUid(),
+                'asset_code' => $request->filled('asset_code') ? trim((string) $request->asset_code) : null,
                 'employee_id' => $request->employee_id,
                 'name' => $request->name,
                 'zone' => $zone?->name ?? $request->validated('zone'),
@@ -417,5 +418,17 @@ class DeviceController extends Controller
                 'status' => "Enrollment reset for [{$device->device_uid}]. Existing agent access has been invalidated; share the new 48h enrollment token.",
                 'plain_enrollment_token' => $plainEnrollmentToken,
             ]);
+    }
+
+    /**
+     * Acknowledge an agent uninstall alert on the dashboard.
+     */
+    public function acknowledgeUninstall(Device $device): RedirectResponse
+    {
+        $device->update([
+            'uninstall_acknowledged_at' => now(),
+        ]);
+
+        return back()->with('status', "Uninstall alert acknowledged for [{$device->device_uid}].");
     }
 }

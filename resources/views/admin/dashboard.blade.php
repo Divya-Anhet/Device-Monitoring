@@ -125,6 +125,8 @@
             </div>
         </div>
 
+        @include('admin.partials.dashboard-devices')
+
         <!-- Recent Device Activity Section -->
         <div class="rounded-xl bg-white shadow-xs border border-slate-200">
                 <div class="flex items-center justify-between border-b border-slate-200 px-6 py-4">

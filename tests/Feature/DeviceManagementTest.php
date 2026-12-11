@@ -72,6 +72,8 @@ class DeviceManagementTest extends TestCase
             'employee_id' => $this->employeeA->id,
             'name' => 'Workstation-Initial',
             'platform' => 'windows',
+            'zone' => 'Chennai',
+            'location' => 'Head Office',
         ]);
 
         $response->assertRedirect();

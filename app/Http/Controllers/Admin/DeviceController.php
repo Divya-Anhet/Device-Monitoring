@@ -84,6 +84,8 @@ class DeviceController extends Controller
                 'device_uid' => Device::generateUid(),
                 'employee_id' => $request->employee_id,
                 'name' => $request->name,
+                'zone' => $request->zone,
+                'location' => $request->location,
                 'platform' => $request->platform,
                 'enrollment_token_hash' => hash('sha256', $plainEnrollmentToken),
                 'enrollment_token_expires_at' => now()->addHours(48),

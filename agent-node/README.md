@@ -15,7 +15,7 @@ This agent enforces corporate compliance with strict non-invasive boundaries:
 - **Remote Lock, Unlock and Restart commands** triggered by IT administrators
 - **Authorized Screen Viewing (`view-only`, screenshot-based)**:
   - No screenshot is ever captured unless the employee explicitly clicks **Allow** on the topmost consent dialog (`screen_consent.ps1`, defaults to **Deny** on timeout or close).
-  - An always-on-top indicator bar with a live red dot and **Stop** button (`screen_indicator.ps1`) stays visible whenever viewing is active.
+  - An always-on-top indicator bar with a live red dot (`screen_indicator.ps1`) stays visible whenever viewing is active. Right-click the bar and select **Stop sharing** to end the session.
   - **Retention = None:** Only a single latest JPEG frame per active session (`max 1280px width`, `quality 60`, overwritten in place on the server) exists in temporary server memory/storage while active, temp capture files are deleted immediately after upload, and the latest frame file is deleted as soon as the session ends or expires.
   - All screen view requests, approvals, denials, and stops are audit-logged with the admin's name.
 - Notifies the user with a desktop notification and banner upon start

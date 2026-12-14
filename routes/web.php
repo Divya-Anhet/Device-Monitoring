@@ -46,6 +46,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/devices/{device}/revoke', [DeviceController::class, 'revoke'])->name('devices.revoke');
         Route::post('/devices/{device}/acknowledge-uninstall', [DeviceController::class, 'acknowledgeUninstall'])->name('devices.acknowledge-uninstall');
         Route::post('/devices/{device}/reset-enrollment', [DeviceController::class, 'resetEnrollment'])->name('devices.reset-enrollment');
+        Route::patch('/devices/{device}/asset-code', [DeviceController::class, 'updateAssetCode'])->name('devices.asset-code.update');
         Route::post('/devices/{device}/reassign', [DeviceController::class, 'reassign'])->name('devices.reassign');
         Route::post('/devices/{device}/commands', [DeviceCommandController::class, 'store'])->name('devices.commands.store');
         Route::post('/devices/{device}/unlock-code', [DeviceController::class, 'offlineUnlockCode'])

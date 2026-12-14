@@ -69,6 +69,25 @@ class NewRequirementsTest extends TestCase
             ->assertSee('AST-00123');
     }
 
+    public function test_admin_can_edit_or_clear_an_optional_asset_code(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin']);
+        $device = Device::factory()->enrolled()->create(['asset_code' => 'OLD-001']);
+        Device::factory()->enrolled()->create(['asset_code' => 'TAKEN-001']);
+        $url = route('admin.devices.asset-code.update', $device);
+
+        $this->patch($url, ['asset_code' => 'NEW-001'])->assertRedirect(route('admin.login'));
+        $this->actingAs($admin)->patch($url, ['asset_code' => 'TAKEN-001'])
+            ->assertSessionHasErrorsIn('assetCode', ['asset_code']);
+        $this->assertSame('OLD-001', $device->fresh()->asset_code);
+
+        $this->patch($url, ['asset_code' => 'NEW-001'])->assertRedirect(route('admin.devices.show', $device));
+        $this->get(route('admin.devices.show', $device))->assertOk()->assertSee('NEW-001');
+
+        $this->patch($url, ['asset_code' => ''])->assertRedirect();
+        $this->assertNull($device->fresh()->asset_code);
+    }
+
     public function test_super_admin_can_request_screen_view_without_consent_and_agent_receives_flag(): void
     {
         $admin = User::factory()->create(['role' => 'super_admin']);

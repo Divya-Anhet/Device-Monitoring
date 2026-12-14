@@ -82,8 +82,8 @@ Out of scope for the demo: remote wipe, managed app install, policies, location 
 ### Part 4: Consent-based screen viewing, Windows (5 min)
 - [ ] Device online and unlocked, click **Request Screen View**.
 - [ ] Employee consent prompt appears on Windows. Show **Deny** first (viewer shows Denied).
-- [ ] Request again, click **Allow**. Show the top indicator bar with Stop button and frames updating about every 2 seconds.
-- [ ] Click **Stop**. Show the session closes.
+- [ ] Request again, click **Allow**. Show the top sharing indicator and frames updating about every 2 seconds.
+- [ ] Right-click the sharing indicator, choose **Stop sharing**, and verify the session closes.
 - [ ] Mention: frames are deleted when the session ends, max 15 minutes.
 
 ### Part 5: Android enrollment and monitoring (8 min)

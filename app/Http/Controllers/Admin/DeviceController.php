@@ -16,6 +16,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -88,7 +89,7 @@ class DeviceController extends Controller
 
             $createdDevice = Device::create([
                 'device_uid' => Device::generateUid(),
-                'asset_code' => $request->filled('asset_code') ? trim((string) $request->asset_code) : null,
+                'asset_code' => $request->validated('asset_code'),
                 'employee_id' => $request->employee_id,
                 'name' => $request->name,
                 'zone' => $zone?->name ?? $request->validated('zone'),
@@ -154,6 +155,20 @@ class DeviceController extends Controller
         $liveSnapshot = $this->buildLivePayload($device);
 
         return view('admin.devices.show', compact('device', 'activeEmployees', 'liveSnapshot'));
+    }
+
+    public function updateAssetCode(Request $request, Device $device): RedirectResponse
+    {
+        $data = $request->validateWithBag('assetCode', [
+            'asset_code' => ['present', 'nullable', 'string', 'max:50', Rule::unique('devices', 'asset_code')->ignore($device)],
+        ]);
+
+        DB::transaction(function () use ($device, $data) {
+            $device->update($data);
+            AuditLogger::log('device_asset_code_updated', $device, $data);
+        });
+
+        return redirect()->route('admin.devices.show', $device)->with('status', 'Asset code updated.');
     }
 
     /**

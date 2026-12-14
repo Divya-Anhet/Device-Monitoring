@@ -33,24 +33,23 @@ $label.Text = "Your screen is being viewed by $AdminName"
 $label.Font = New-Object System.Drawing.Font("Segoe UI", 9, [System.Drawing.FontStyle]::Bold)
 $label.ForeColor = [System.Drawing.Color]::FromArgb(248, 250, 252)
 $label.Location = New-Object System.Drawing.Point(32, 9)
-$label.Size = New-Object System.Drawing.Size(310, 20)
+$label.Size = New-Object System.Drawing.Size(386, 20)
 
-$stopBtn = New-Object System.Windows.Forms.Button
-$stopBtn.Text = "Stop"
-$stopBtn.Size = New-Object System.Drawing.Size(70, 26)
-$stopBtn.Location = New-Object System.Drawing.Point(348, 6)
-$stopBtn.BackColor = [System.Drawing.Color]::FromArgb(225, 29, 72)
-$stopBtn.ForeColor = [System.Drawing.Color]::White
-$stopBtn.Font = New-Object System.Drawing.Font("Segoe UI", 8.5, [System.Drawing.FontStyle]::Bold)
-$stopBtn.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
-$stopBtn.FlatAppearance.BorderSize = 0
-$stopBtn.Add_Click({
+$menu = New-Object System.Windows.Forms.ContextMenuStrip
+$stopSharing = $menu.Items.Add("Stop sharing")
+$stopSharing.Add_Click({
     [Console]::WriteLine("STOP")
     [Console]::Out.Flush()
     $form.Close()
 })
 
-$form.Controls.AddRange(@($dot, $label, $stopBtn))
+$tooltip = New-Object System.Windows.Forms.ToolTip
+foreach ($control in @($form, $dot, $label)) {
+    $control.ContextMenuStrip = $menu
+    $tooltip.SetToolTip($control, "Right-click to stop sharing")
+}
+
+$form.Controls.AddRange(@($dot, $label))
 
 $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = 1000

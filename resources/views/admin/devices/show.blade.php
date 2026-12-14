@@ -578,7 +578,22 @@
                             <div class="pt-3 sm:border-t sm:border-slate-100">
                                 <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Asset Code</dt>
                                 <dd class="mt-1 font-mono text-xs font-medium text-slate-900">
-                                    {{ $device->asset_code ?: 'Not assigned' }}
+                                    {{ $device->asset_code ?? 'Not assigned' }}
+                                    <details class="mt-2 font-sans text-sm" @if ($errors->assetCode->any()) open @endif>
+                                        <summary class="cursor-pointer font-semibold text-indigo-700">Edit asset code</summary>
+                                        <form method="POST" action="{{ route('admin.devices.asset-code.update', $device) }}" class="mt-2 space-y-2">
+                                            @csrf
+                                            @method('PATCH')
+                                            <label for="edit_asset_code" class="sr-only">Asset Code</label>
+                                            <input id="edit_asset_code" name="asset_code" type="text" maxlength="50"
+                                                value="{{ old('asset_code', $device->asset_code) }}"
+                                                class="block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                                            @error('asset_code', 'assetCode')
+                                                <p class="text-xs text-rose-700">{{ $message }}</p>
+                                            @enderror
+                                            <button type="submit" class="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white">Save asset code</button>
+                                        </form>
+                                    </details>
                                 </dd>
                             </div>
 

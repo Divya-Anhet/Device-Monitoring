@@ -54,6 +54,7 @@ class PlacementMasterTest extends TestCase
         $provision = [
             'employee_id' => $employee->id,
             'name' => 'Workstation',
+            'asset_code' => 'AST-WORKSTATION',
             'platform' => 'windows',
             'zone_id' => $zone->id,
             'location_id' => $location->id,
@@ -64,6 +65,11 @@ class PlacementMasterTest extends TestCase
             ->assertSessionHasErrors('zone_id');
         $this->post(route('admin.devices.store'), array_replace($provision, ['location_id' => null]))
             ->assertSessionHasErrors('location_id');
+
+        $this->post(route('admin.devices.store'), array_diff_key($provision, ['asset_code' => true]))
+            ->assertSessionHasErrors('asset_code')->assertSessionMissing('plain_enrollment_token');
+        $this->post(route('admin.devices.store'), array_replace($provision, ['asset_code' => '   ']))
+            ->assertSessionHasErrors('asset_code')->assertSessionMissing('plain_enrollment_token');
 
         $this->post(route('admin.devices.store'), $provision)->assertRedirect()->assertSessionHas('plain_enrollment_token');
         $device = Device::where('name', 'Workstation')->firstOrFail();

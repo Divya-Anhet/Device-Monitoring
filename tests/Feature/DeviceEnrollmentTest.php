@@ -63,6 +63,7 @@ class DeviceEnrollmentTest extends TestCase
         $winResponse = $this->actingAs($this->admin)->post('/admin/devices', [
             'employee_id' => $this->employee->id,
             'name' => 'Workstation-Win-01',
+            'asset_code' => 'AST-WIN-01',
             'platform' => 'windows',
             'zone' => 'Chennai',
             'location' => 'Head Office',
@@ -72,6 +73,7 @@ class DeviceEnrollmentTest extends TestCase
         $this->assertDatabaseHas('devices', [
             'employee_id' => $this->employee->id,
             'name' => 'Workstation-Win-01',
+            'asset_code' => 'AST-WIN-01',
             'platform' => 'windows',
             'status' => 'pending',
             'serial_number' => null,
@@ -85,6 +87,7 @@ class DeviceEnrollmentTest extends TestCase
         $androidResponse = $this->actingAs($this->admin)->post('/admin/devices', [
             'employee_id' => $this->employee->id,
             'name' => 'Corporate-Pixel-01',
+            'asset_code' => 'AST-PIXEL-01',
             'platform' => 'android',
             'zone' => 'Bengaluru',
             'location' => 'Whitefield Branch',
@@ -93,6 +96,7 @@ class DeviceEnrollmentTest extends TestCase
         $androidResponse->assertRedirect();
         $this->assertDatabaseHas('devices', [
             'name' => 'Corporate-Pixel-01',
+            'asset_code' => 'AST-PIXEL-01',
             'platform' => 'android',
             'status' => 'pending',
         ]);
@@ -103,6 +107,7 @@ class DeviceEnrollmentTest extends TestCase
         $response = $this->actingAs($this->admin)->post('/admin/devices', [
             'employee_id' => $this->employee->id,
             'name' => 'Invalid Platform Device',
+            'asset_code' => 'AST-INVALID-PLATFORM',
             'platform' => 'ios', // Unsupported
         ]);
 

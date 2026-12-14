@@ -158,6 +158,7 @@ class AndroidSupportTest extends TestCase
             ->post(route('admin.devices.store'), [
                 'employee_id' => $this->employee->id,
                 'name' => 'Pixel-8-Corporate',
+                'asset_code' => 'AST-PIXEL-8',
                 'platform' => 'android',
                 'zone' => 'Chennai',
                 'location' => 'Head Office',
@@ -192,6 +193,7 @@ class AndroidSupportTest extends TestCase
             ->post(route('admin.devices.store'), [
                 'employee_id' => $this->employee->id,
                 'name' => 'Honor-Pad-Demo',
+                'asset_code' => 'AST-HONOR-PAD',
                 'platform' => 'android',
                 'zone' => 'Chennai',
                 'location' => 'Head Office',

@@ -95,7 +95,7 @@
                     <!-- Asset Code -->
                     <div class="sm:col-span-2">
                         <label for="asset_code" class="block text-sm font-medium text-slate-700">
-                            Asset Code <span class="text-xs font-normal text-slate-400">(Optional, must be unique)</span>
+                            Asset Code <span class="text-rose-500">*</span>
                         </label>
                         <div class="mt-1.5">
                             <input
@@ -103,6 +103,7 @@
                                 id="asset_code"
                                 name="asset_code"
                                 value="{{ old('asset_code') }}"
+                                required
                                 maxlength="50"
                                 placeholder="e.g. AST-00123"
                                 class="block w-full rounded-lg border-0 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-xs ring-1 ring-inset ring-slate-300 placeholder:text-slate-400 focus:ring-2 focus:ring-inset focus:ring-indigo-600"

@@ -71,6 +71,7 @@ class DeviceManagementTest extends TestCase
         $response = $this->actingAs($this->admin)->post('/admin/devices', [
             'employee_id' => $this->employeeA->id,
             'name' => 'Workstation-Initial',
+            'asset_code' => 'AST-INITIAL',
             'platform' => 'windows',
             'zone' => 'Chennai',
             'location' => 'Head Office',

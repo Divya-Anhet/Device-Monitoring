@@ -1,5 +1,5 @@
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.2"
+  #define MyAppVersion "1.0.4"
 #endif
 #ifndef StageDir
   #define StageDir "..\..\dist\stage"
@@ -11,7 +11,7 @@
   #define OutputBaseFilename "DeviceAgent-Setup-" + MyAppVersion
 #endif
 #ifndef DefaultServerUrl
-  #define DefaultServerUrl "https://15.252.184.240"
+  #define DefaultServerUrl "http://52.66.178.114"
 #endif
 
 [Setup]

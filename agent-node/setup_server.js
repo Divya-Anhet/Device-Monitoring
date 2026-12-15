@@ -1,6 +1,7 @@
 const http = require('http');
 const { spawn } = require('child_process');
 const logger = require('./logger');
+const { FALLBACK_SERVER_URL } = require('./server_config');
 
 const SETUP_PORT = 7878;
 const SETUP_HOST = '127.0.0.1';
@@ -425,7 +426,7 @@ function openBrowser(url) {
  * @returns {Promise<{server: http.Server, close: Function}>}
  */
 function startSetupServer({ serverUrl, prefillUrl, onEnroll }) {
-  const fixedServerUrl = String(serverUrl || prefillUrl || 'https://15.252.184.240').trim().replace(/\/+$/, '');
+  const fixedServerUrl = String(serverUrl || prefillUrl || FALLBACK_SERVER_URL).trim().replace(/\/+$/, '');
   return new Promise((resolve, reject) => {
     const server = http.createServer(async (req, res) => {
       const host = req.headers['host'] || '';

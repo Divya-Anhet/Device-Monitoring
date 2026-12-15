@@ -5,13 +5,15 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+$installerDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$agentDir = Split-Path -Parent $installerDir
 if ([string]::IsNullOrWhiteSpace($ServerUrl)) {
     if (-not [string]::IsNullOrWhiteSpace($env:DEVICE_MONITORING_SERVER_URL)) {
         $ServerUrl = $env:DEVICE_MONITORING_SERVER_URL
     } elseif (-not [string]::IsNullOrWhiteSpace($env:SERVER_URL)) {
         $ServerUrl = $env:SERVER_URL
     } else {
-        $ServerUrl = 'https://15.252.184.240'
+        $ServerUrl = (node -e "console.log(require(process.argv[1]).FALLBACK_SERVER_URL)" (Join-Path $agentDir 'server_config.js')).Trim()
     }
 }
 $ServerUrl = $ServerUrl.Trim().TrimEnd('/')

@@ -93,7 +93,7 @@ class OfflineUnlockUnitTest {
         assertTrue(url.isNotBlank())
         assertTrue(url.startsWith("http://") || url.startsWith("https://"))
         assertFalse(url.endsWith("/"))
-        assertEquals("https://15.252.184.240", Enroller.normalizeServerUrl(" https://15.252.184.240/// "))
+        assertEquals("http://52.66.178.114", Enroller.normalizeServerUrl(" http://52.66.178.114/// "))
     }
 
     @Test

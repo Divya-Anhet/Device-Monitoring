@@ -1,6 +1,6 @@
 # Device Monitoring: Demo Checklist
 
-Server URL: `https://15.252.184.240`
+Server URL: `http://52.66.178.114`
 Demo scope: Laravel admin portal, Windows agent, Android agent (Device Admin mode).
 Out of scope for the demo: remote wipe, managed app install, policies, location tracking, Android screen view, security alert feed.
 
@@ -9,14 +9,7 @@ Out of scope for the demo: remote wipe, managed app install, policies, location 
 ## 1. One Day Before
 
 ### Server
-- [ ] Open `https://15.252.184.240/admin/login` in a browser and confirm there is no certificate warning.
-- [ ] Check certificate expiry (current certificate expires **14-12-2026**). If the demo is after this date, confirm renewal worked or renew manually.
-  ```powershell
-  $tcp = New-Object Net.Sockets.TcpClient("15.252.184.240",443)
-  $ssl = New-Object Net.Security.SslStream($tcp.GetStream())
-  $ssl.AuthenticateAsClient("15.252.184.240")
-  [Security.Cryptography.X509Certificates.X509Certificate2]$ssl.RemoteCertificate | Format-List Issuer, NotAfter
-  ```
+- [ ] Open `http://52.66.178.114/admin/login` in a browser and confirm the login page loads.
 - [ ] Confirm the scheduler is running on the server (cron `schedule:run` or `schedule:work`). Without it, offline detection, command timeouts and screen session expiry will not work.
 - [ ] Log in as Super Admin and confirm the dashboard KPI cards load.
 - [ ] Create demo employees (at least 2) under **Employees**.
@@ -25,16 +18,16 @@ Out of scope for the demo: remote wipe, managed app install, policies, location 
 ### Windows laptop
 - [ ] Node.js installed, `npm install` done in `agent-node/`.
 - [ ] `npm test` passes in `agent-node/`.
-- [ ] Node HTTPS test passes:
+- [ ] Node HTTP test passes:
   ```powershell
-  node -e "require('https').get('https://15.252.184.240/',r=>console.log('OK',r.statusCode)).on('error',e=>console.log('FAIL',e.code))"
+  node -e "require('http').get('http://52.66.178.114/',r=>console.log('OK',r.statusCode)).on('error',e=>console.log('FAIL',e.code))"
   ```
 - [ ] Remove any old agent state from earlier local tests (`config.json`, `device_secret.dpapi`, `lock_state.json`, `offline_queue.json`, `executed_commands.json`) so enrollment starts clean.
 - [ ] Know where `stop-agent.bat` is (safety recovery).
 
 ### Android tablet
 - [ ] Latest APK installed and charged to at least 60%.
-- [ ] Tablet Chrome opens `https://15.252.184.240/` with no warning.
+- [ ] Tablet Chrome opens `http://52.66.178.114/` cleanly.
 - [ ] Permissions granted: overlay, usage access, notifications, battery optimization exemption.
 - [ ] OEM battery settings set (Honor/Xiaomi/Oppo): Auto-launch, Secondary launch, Run in background all ON.
 - [ ] All 5 items in the app checklist show `[OK]`.
@@ -67,7 +60,7 @@ Out of scope for the demo: remote wipe, managed app install, policies, location 
 ### Part 2: Windows enrollment and monitoring (8 min)
 - [ ] Devices > Enroll Device, select employee, platform Windows, copy the `ENROLL-XXXX-XXXX-XXXX` token.
 - [ ] Start the agent (`npm start`). Setup page opens at `http://127.0.0.1:7878/setup`.
-- [ ] Enter Server URL `https://15.252.184.240` and the token, accept the transparency notice, enroll.
+- [ ] Enter Server URL `http://52.66.178.114` and the token, accept the transparency notice, enroll.
 - [ ] Verify the device shows **Enrolled** and **Online** within about 10 seconds, with battery, RAM, storage and OS populated.
 - [ ] Switch between Chrome, Explorer and an editor for 15 to 30 seconds. Show **Current Activity** updating on the device page.
 - [ ] Show **Installed Applications** inventory.
@@ -134,7 +127,7 @@ Out of scope for the demo: remote wipe, managed app install, policies, location 
 | Problem | Quick fix |
 |---|---|
 | Device not showing Online | Check internet, check server reachable from device, wait one heartbeat (10s Windows, 30s Android) |
-| Certificate warning | Check expiry date, check you used `https://15.252.184.240` exactly |
+| Server unreachable | Check server URL (`http://52.66.178.114`) and AWS security group port 80 |
 | Enrollment token rejected | Token already used or from a different server. Generate a new token on the live dashboard |
 | Windows overlay stuck | Run `agent-node\stop-agent.bat` |
 | Android lock not applying | Wait up to 30 seconds, confirm app is running and permissions are OK |

@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const logger = require('./logger');
 
-const FALLBACK_SERVER_URL = 'https://15.252.184.240';
+const FALLBACK_SERVER_URL = 'http://52.66.178.114';
 
 function normalizeUrl(url) {
   if (typeof url !== 'string') return '';
@@ -29,7 +29,7 @@ function loadBuildConfig(baseDir = __dirname) {
  * 1. Developer env override (DEVICE_MONITORING_SERVER_URL or SERVER_URL)
  * 2. Saved config.json server_url (from enrollment / local config)
  * 3. Build-time build_config.json server_url (baked by installer / packager)
- * 4. Hardcoded production fallback (https://15.252.184.240)
+ * 4. Hardcoded production fallback (http://52.66.178.114)
  */
 function resolveServerUrl({ config = {}, baseDir = __dirname, env = process.env } = {}) {
   const envOverride = normalizeUrl(env.DEVICE_MONITORING_SERVER_URL || env.SERVER_URL || '');

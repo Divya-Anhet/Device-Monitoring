@@ -74,7 +74,7 @@ Runs:
 Verify Kotlin compilation, unit tests (`BuildConfig.SERVER_URL`, URL normalization, HMAC, lockout, grace), and APK packaging:
 ```powershell
 cd android-agent
-# Debug defaults to http://10.0.2.2:8000 (emulator); release defaults to https://15.252.184.240
+# Debug defaults to http://10.0.2.2:8000 (emulator); release defaults to http://52.66.178.114
 .\gradlew.bat :app:testDebugUnitTest :app:assembleDebug
 # Override build-time debug URL for adb reverse (127.0.0.1) or Wi-Fi LAN:
 # .\gradlew.bat :app:assembleDebug -PSERVER_URL_DEBUG=http://127.0.0.1:8000
@@ -101,7 +101,7 @@ Output APK: `android-agent/app/build/outputs/apk/debug/app-debug.apk`.
 1. In Admin Portal: **Devices > Enroll Device** -> select employee, platform **Windows**, submit, and copy `ENROLL-XXXX-XXXX-XXXX`.
 2. Start the agent in `agent-node\`:
    ```powershell
-   # Production fallback is https://15.252.184.240 (or baked build_config.json).
+   # Production fallback is http://52.66.178.114 (or baked build_config.json).
    # Set SERVER_URL override for local dev testing:
    $env:SERVER_URL="http://127.0.0.1:8000"; npm start
    ```
@@ -130,9 +130,9 @@ Output APK: `android-agent/app/build/outputs/apk/debug/app-debug.apk`.
 5. Test **Admin Stop** / **Employee Stop** / **Admin Lock Interrupt**: Trigger each and verify session closes and `storage/app/private/screen-frames/{id}.jpg` is deleted.
 
 ### Windows Packaging & Installer Check
-- Portable ZIP: run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\agent-node\make-package.ps1` (defaults to `https://15.252.184.240`; pass `-ServerUrl "http://127.0.0.1:8000"` for local dev) -> verify output in `dist/device-agent-<timestamp>.zip` bakes `build_config.json` and excludes `config.json`, `device_secret.dpapi`, `node_modules/`, runtime state JSONs, and logs.
-- Installer (`Setup.exe`): run `.\agent-node\installer\build-installer.ps1` (defaults to `https://15.252.184.240`; requires Inno Setup 6) -> test silent or interactive install to `%LOCALAPPDATA%\DeviceAgent` with fixed `build_config.json` and autostart (`HKCU\...\Run` + optional `DeviceMonitoringAgent` task).
-- **TLS validation:** Neither Windows nor Android disables certificate validation. If `https://15.252.184.240` uses a self-signed certificate without SAN IP / trusted CA, configure a domain + trusted CA cert, an IP-capable CA / internal root cert, or certificate/SPKI pinning.
+- Portable ZIP: run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\agent-node\make-package.ps1` (defaults to `http://52.66.178.114`; pass `-ServerUrl "http://127.0.0.1:8000"` for local dev) -> verify output in `dist/device-agent-<timestamp>.zip` bakes `build_config.json` and excludes `config.json`, `device_secret.dpapi`, `node_modules/`, runtime state JSONs, and logs.
+- Installer (`Setup.exe`): run `.\agent-node\installer\build-installer.ps1` (defaults to `http://52.66.178.114`; requires Inno Setup 6) -> test silent or interactive install to `%LOCALAPPDATA%\DeviceAgent` with fixed `build_config.json` and autostart (`HKCU\...\Run` + optional `DeviceMonitoringAgent` task).
+- **TLS validation:** Neither Windows nor Android disables certificate validation. If using HTTPS with a self-signed certificate without SAN IP / trusted CA, configure a domain + trusted CA cert, an IP-capable CA / internal root cert, or certificate/SPKI pinning. When targeting `http://52.66.178.114`, Android permits cleartext only for `52.66.178.114` via `network_security_config.xml`.
 
 ---
 

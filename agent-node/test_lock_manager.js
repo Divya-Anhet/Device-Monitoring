@@ -281,13 +281,13 @@ async function runTests() {
 
     // 8c. HTTP 401 credential/state clear preserves build_config.json & agent.log
     const resetDir = fs.mkdtempSync(path.join(tmpDir, 'reset-401-'));
-    fs.writeFileSync(path.join(resetDir, 'build_config.json'), '{"server_url":"https://15.252.184.240"}', 'utf8');
+    fs.writeFileSync(path.join(resetDir, 'build_config.json'), '{"server_url":"http://52.66.178.114"}', 'utf8');
     fs.writeFileSync(path.join(resetDir, 'agent.log'), 'log line\n', 'utf8');
     fs.writeFileSync(path.join(resetDir, 'device_secret.dpapi'), 'blob', 'utf8');
     fs.writeFileSync(path.join(resetDir, 'lock_state.json'), '{}', 'utf8');
     fs.writeFileSync(path.join(resetDir, 'offline_unlock_queue.json'), '[]', 'utf8');
     fs.writeFileSync(path.join(resetDir, 'executed_commands.json'), '[]', 'utf8');
-    const cfgObj = { server_url: 'https://15.252.184.240', api_token: 'dvt_123', device_uid: 'DEV-1' };
+    const cfgObj = { server_url: 'http://52.66.178.114', api_token: 'dvt_123', device_uid: 'DEV-1' };
     clearEnrollmentStateFiles({ baseDir: resetDir, config: cfgObj, saveConfigFn: () => {} });
     assert.strictEqual(cfgObj.api_token, undefined);
     assert.strictEqual(cfgObj.device_uid, undefined);

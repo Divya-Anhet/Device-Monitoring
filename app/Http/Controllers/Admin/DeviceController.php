@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ReassignDeviceRequest;
 use App\Http\Requests\Admin\StoreDeviceRequest;
 use App\Models\Device;
+use App\Models\ScreenSession;
 use App\Models\DeviceActivity;
 use App\Models\Employee;
 use App\Models\Zone;
@@ -248,7 +249,7 @@ class DeviceController extends Controller
             if ($latestSession->isOpen() || $isRecentTerminal) {
                 $visibleSession = [
                     'id' => $latestSession->id,
-                    'status' => $latestSession->status,
+                    'status' => $latestSession->clientStatus(),
                     'status_label' => $latestSession->status_label,
                     'end_reason' => $latestSession->end_reason,
                     'frame_count' => (int) $latestSession->frame_count,
@@ -271,6 +272,9 @@ class DeviceController extends Controller
             'admin_locked_at_formatted' => $device->admin_locked_at?->copy()->timezone($timezone)->format('M d, Y H:i'),
             'admin_locked_by_name' => $device->adminLocker?->name,
             'screen_session' => $visibleSession,
+            'screen_view_available' => $device->reportedScreenView()
+                && ($device->platform !== 'android' || \App\Models\DeviceSupportConsent::currentFor($device) !== null),
+            'remote_control_available' => false,
             'latest_command' => $latestCommand ? [
                 'id' => $latestCommand->id,
                 'type' => $latestCommand->type,
@@ -334,6 +338,17 @@ class DeviceController extends Controller
                 'assigned_at' => now(),
                 'notes' => $request->notes ?: 'Device reassigned by administrator.',
             ]);
+
+            if ($device->platform === 'android') {
+                $device->screenSessions()->whereIn('status', ['requested', 'active'])->lockForUpdate()->get()
+                    ->each(function (ScreenSession $session) use ($device) {
+                        $session->closeSession('ended', 'approval_scope_changed');
+                        AuditLogger::log('screen.end', $session, [
+                            'device_id' => $device->id,
+                            'reason' => 'approval_scope_changed',
+                        ]);
+                    });
+            }
 
             AuditLogger::log('device_reassigned', $device, [
                 'device_uid' => $device->device_uid,

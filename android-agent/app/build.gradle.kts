@@ -16,7 +16,7 @@ val releaseServerUrl: String = (project.findProperty("SERVER_URL_RELEASE") as St
     ?.takeIf { it.isNotBlank() }
     ?: System.getenv("ANDROID_SERVER_URL_RELEASE")?.takeIf { it.isNotBlank() }
     ?: System.getenv("SERVER_URL")?.takeIf { it.isNotBlank() }
-    ?: "http://52.66.178.114"
+    ?: "https://52.66.178.114"
 
 android {
     namespace = "com.company.deviceagent"
@@ -26,8 +26,8 @@ android {
         applicationId = "com.company.deviceagent"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 5
+        versionName = "1.0.4"
     }
     buildFeatures {
         buildConfig = true

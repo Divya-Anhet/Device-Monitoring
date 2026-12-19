@@ -26,6 +26,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
@@ -110,6 +111,7 @@ class AgentService : Service() {
             TAG,
             "AgentService.onDestroy enrolled=${Store.enrolled} adminLocked=${Store.adminLocked} graceLocked=${Store.graceLocked}"
         )
+        ScreenShareRequests.update(this, null)
         LockController.onLockStateChanged = null
         if (screenReceiverRegistered) {
             runCatching { unregisterReceiver(screenReceiver) }
@@ -189,8 +191,8 @@ class AgentService : Service() {
         }
         Events.login(this)
         while (currentCoroutineContext().isActive) {
-            if (!Store.enrolled) {
-                Log.i(TAG, "Not enrolled -> stopping AgentService")
+            if (!Store.enrolled || (!BuildConfig.DEBUG && !Api.isHttps(Store.serverUrl))) {
+                Log.i(TAG, "No usable enrollment -> stopping AgentService")
                 stopSelf()
                 return
             }
@@ -218,6 +220,14 @@ class AgentService : Service() {
                         Log.i(TAG, "OfflineUnlockQueue still has pending events; deferring heartbeat admin_locked sync")
                         interval = maxOf(30, json.optInt("heartbeat_interval", 30))
                         updateOfflineGraceFromHeartbeat(json)
+                    }
+                    Store.supportConsentVersion = json.optInt("support_consent_version")
+                    val session = json.optJSONObject("screen_session")
+                    val notified = withContext(Dispatchers.Main) {
+                        ScreenShareRequests.update(this@AgentService, session)
+                    }
+                    if (notified && session?.optString("status") == "requested") {
+                        runCatching { Api.acknowledgeScreenShare(session.getLong("id")) }
                     }
                     LockController.refreshUi()
                 } else {
@@ -373,9 +383,12 @@ class AgentService : Service() {
         override fun onReceive(c: Context, i: Intent) {
             if (Store.effectiveLocked) return
             when (i.action) {
-                Intent.ACTION_SCREEN_OFF -> if (Store.idleStart == 0L) {
-                    Store.idleStart = System.currentTimeMillis()
-                    Events.enqueue("idle_start")
+                Intent.ACTION_SCREEN_OFF -> {
+                    ScreenShareRequests.update(this@AgentService, null)
+                    if (Store.idleStart == 0L) {
+                        Store.idleStart = System.currentTimeMillis()
+                        Events.enqueue("idle_start")
+                    }
                 }
                 Intent.ACTION_USER_PRESENT -> unlocked()
                 Intent.ACTION_SCREEN_ON ->

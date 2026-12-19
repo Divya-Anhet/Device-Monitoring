@@ -78,24 +78,10 @@
                             Restart
                         </button>
 
-                        @if ($device->platform === 'android')
-                            <button
-                                type="button"
-                                disabled
-                                title="Not supported on Android yet (Phase B)"
-                                class="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2 text-sm font-semibold text-sky-800 shadow-xs opacity-50 cursor-not-allowed"
-                            >
-                                <svg class="h-4 w-4 text-sky-600" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                                </svg>
-                                Request Screen View
-                            </button>
-                        @else
                             <form method="POST" action="{{ route('admin.devices.screen-sessions.store', $device) }}" class="inline-flex items-center gap-2">
                                 @csrf
                                 <input type="hidden" name="requires_consent" value="1">
-                                @if (auth()->user()?->isSuperAdmin())
+                                @if ($device->platform !== 'android' && auth()->user()?->isSuperAdmin())
                                     <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer select-none" title="Start screen viewing without showing the employee consent prompt">
                                         <input type="checkbox" name="requires_consent" value="0" class="rounded border-slate-300 text-sky-600 focus:ring-sky-500">
                                         <span>Skip consent</span>
@@ -103,15 +89,17 @@
                                 @endif
                                 <button
                                     type="submit"
-                                    :disabled="!live.is_online || live.admin_locked || (live.screen_session && ['requested', 'active'].includes(live.screen_session.status))"
+                                    :disabled="!live.screen_view_available || !live.is_online || live.admin_locked || (live.screen_session && ['requested', 'awaiting_consent', 'active'].includes(live.screen_session.status))"
                                     :title="!live.is_online
                                         ? 'Device is offline. Screen viewing requires an online device.'
-                                        : (live.admin_locked
+                                        : (!live.screen_view_available
+                                            ? 'Android agent readiness and employee enrollment consent are required.'
+                                            : (live.admin_locked
                                             ? 'Device is currently locked by an administrator.'
-                                            : ((live.screen_session && ['requested', 'active'].includes(live.screen_session.status))
+                                            : ((live.screen_session && ['requested', 'awaiting_consent', 'active'].includes(live.screen_session.status))
                                                 ? 'A screen viewing session is already pending or active.'
-                                                : 'Request view-only screen access with employee consent'))"
-                                    :class="(!live.is_online || live.admin_locked || (live.screen_session && ['requested', 'active'].includes(live.screen_session.status))) ? 'opacity-50 cursor-not-allowed' : 'hover:bg-sky-100'"
+                                                : 'Request view-only screen access with employee consent')))"
+                                    :class="(!live.screen_view_available || !live.is_online || live.admin_locked || (live.screen_session && ['requested', 'awaiting_consent', 'active'].includes(live.screen_session.status))) ? 'opacity-50 cursor-not-allowed' : 'hover:bg-sky-100'"
                                     class="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2 text-sm font-semibold text-sky-800 shadow-xs transition"
                                     onclick="return confirm('Request view-only screen access? The employee will see a consent prompt before sharing.');"
                                 >
@@ -121,8 +109,11 @@
                                     </svg>
                                     Request Screen View
                                 </button>
+                                @if ($device->platform === 'android')
+                                    <span class="text-xs text-slate-600">Requires employee consent</span>
+                                    <button type="button" disabled class="text-sm text-slate-500" title="RustDesk must be configured and verified before remote support is available.">Start Remote Support</button>
+                                @endif
                             </form>
-                        @endif
 
                         <button
                             type="button"
@@ -141,7 +132,7 @@
                             @if (empty($liveSnapshot['screen_session'])) style="display: none;" @endif
                             class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset"
                             :class="{
-                                'bg-amber-50 text-amber-800 ring-amber-600/20': live.screen_session?.status === 'requested',
+                                'bg-amber-50 text-amber-800 ring-amber-600/20': ['requested', 'awaiting_consent'].includes(live.screen_session?.status),
                                 'bg-emerald-50 text-emerald-800 ring-emerald-600/20': live.screen_session?.status === 'active',
                                 'bg-rose-50 text-rose-800 ring-rose-600/20': live.screen_session?.status === 'denied',
                                 'bg-orange-50 text-orange-800 ring-orange-600/20': live.screen_session?.status === 'expired',
@@ -149,8 +140,8 @@
                         >
                             <span x-text="live.screen_session?.status_label || ''">{{ $liveSnapshot['screen_session']['status_label'] ?? '' }}</span>
                             <a
-                                x-show="live.screen_session && ['requested', 'active'].includes(live.screen_session.status) && live.screen_session.viewer_url"
-                                @if (empty($liveSnapshot['screen_session']) || ! in_array($liveSnapshot['screen_session']['status'] ?? '', ['requested', 'active'], true)) style="display: none;" @endif
+                                x-show="live.screen_session && ['requested', 'awaiting_consent', 'active'].includes(live.screen_session.status) && live.screen_session.viewer_url"
+                                @if (empty($liveSnapshot['screen_session']) || ! in_array($liveSnapshot['screen_session']['status'] ?? '', ['requested', 'awaiting_consent', 'active'], true)) style="display: none;" @endif
                                 :href="live.screen_session?.viewer_url || '#'"
                                 href="{{ $liveSnapshot['screen_session']['viewer_url'] ?? '#' }}"
                                 class="underline font-bold ml-1"

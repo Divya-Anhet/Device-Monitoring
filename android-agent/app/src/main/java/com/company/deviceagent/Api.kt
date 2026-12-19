@@ -7,6 +7,8 @@ import android.util.Log
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
@@ -16,8 +18,11 @@ import java.util.concurrent.TimeUnit
 object Api {
     private const val TAG = "DeviceAgent"
     private val http = OkHttpClient.Builder()
+        .followSslRedirects(false)
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
+    private val screenHttp = http.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()
     private val probeHttp = OkHttpClient.Builder()
+        .followSslRedirects(false)
         .connectTimeout(3, TimeUnit.SECONDS).readTimeout(3, TimeUnit.SECONDS).build()
     private val JSON = "application/json; charset=utf-8".toMediaType()
 
@@ -26,18 +31,26 @@ object Api {
         val message get() = json?.optString("message").takeUnless { it.isNullOrEmpty() } ?: "HTTP $code"
     }
 
-    private fun base(server: String = Store.serverUrl) = server.trim().trimEnd('/') + "/api/v1/devices"
+    fun isHttps(server: String): Boolean = runCatching { server.toHttpUrl().isHttps }.getOrDefault(false)
 
-    private fun post(url: String, pathLabel: String, body: JSONObject, auth: Boolean): Res {
+    private fun base(server: String = Store.serverUrl): String {
+        check(BuildConfig.DEBUG || isHttps(server)) { "Android release enrollment and monitoring require an HTTPS server." }
+        return server.trim().trimEnd('/') + "/api/v1/devices"
+    }
+
+    private fun post(url: String, pathLabel: String, body: JSONObject, auth: Boolean): Res =
+        send(url, pathLabel, body.toString().toRequestBody(JSON), if (auth) Store.deviceToken else null, http)
+
+    private fun send(url: String, pathLabel: String, body: RequestBody?, token: String?, client: OkHttpClient): Res {
         val b = Request.Builder().url(url).header("Accept", "application/json")
-            .post(body.toString().toRequestBody(JSON))
-        if (auth) b.header("Authorization", "Bearer ${Store.deviceToken}")
+        if (body != null) b.post(body)
+        if (token != null) b.header("Authorization", "Bearer $token")
         return try {
-            http.newCall(b.build()).execute().use { r ->
+            client.newCall(b.build()).execute().use { r ->
                 val txt = r.body?.string().orEmpty()
                 val j = try { JSONObject(txt) } catch (e: Exception) { null }
-                Log.i(TAG, "HTTP POST $pathLabel -> ${r.code}")
-                if (auth && r.code == 401) {
+                if (pathLabel != "/frame" || !r.isSuccessful) Log.i(TAG, "HTTP POST $pathLabel -> ${r.code}")
+                if (token != null && token == Store.deviceToken && r.code == 401) {
                     Log.e(TAG, "HTTP 401 on $pathLabel -> clearing enrollment and releasing lock UI")
                     Store.clearEnrollment()
                     OverlayLockManager.hideIfShowing()
@@ -53,6 +66,12 @@ object Api {
 
     fun enroll(server: String, body: JSONObject) =
         post(base(server) + "/enroll", "/enroll", body, false)
+
+    fun supportStatus() = send(base() + "/status", "/status", null, Store.deviceToken, http)
+
+    fun acceptSupportConsent() = post(
+        base() + "/support-consent", "/support-consent", JSONObject().put("version", Consent.VERSION), true
+    )
 
     fun heartbeat(body: JSONObject) =
         post(base() + "/heartbeat", "/heartbeat", body, true)
@@ -74,6 +93,28 @@ object Api {
     fun offlineUnlockEvent(body: JSONObject) =
         post(base() + "/offline-unlock-event", "/offline-unlock-event", body, true)
 
+    private fun screenPost(id: Long, action: String, body: RequestBody): Res {
+        val server = Store.serverUrl
+        val token = Store.deviceToken
+        check(isHttps(server) && token.isNotBlank()) { "Screen sharing requires active enrollment over HTTPS." }
+        return send(base(server) + "/screen-sessions/$id/$action", "/$action", body, token, screenHttp)
+    }
+
+    fun acknowledgeScreenShare(id: Long) =
+        screenPost(id, "acknowledge", "{}".toRequestBody(JSON))
+
+    fun respondToScreenShare(id: Long, approved: Boolean) = screenPost(
+        id, "respond", JSONObject().put("allow", approved).put("consent_mode", "interactive")
+            .toString().toRequestBody(JSON)
+    )
+
+    fun sendScreenFrame(id: Long, jpeg: ByteArray) =
+        screenPost(id, "frame", jpeg.toRequestBody("image/jpeg".toMediaType()))
+
+    fun endScreenShare(id: Long, reason: String) = screenPost(
+        id, "end", JSONObject().put("reason", reason).toString().toRequestBody(JSON)
+    )
+
     fun hasNetworkTransport(context: Context): Boolean {
         val cm = context.getSystemService(ConnectivityManager::class.java)
         val caps = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) } ?: return false
@@ -89,6 +130,7 @@ object Api {
      */
     fun canReachServer(context: Context): Boolean {
         if (Store.serverUrl.isBlank() || Store.deviceToken.isBlank()) return false
+        if (!BuildConfig.DEBUG && !isHttps(Store.serverUrl)) return false
         if (!hasNetworkTransport(context)) return false
 
         val req = Request.Builder()

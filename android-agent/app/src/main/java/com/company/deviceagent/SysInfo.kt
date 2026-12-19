@@ -29,6 +29,9 @@ object SysInfo {
         val fs = StatFs(Environment.getDataDirectory().path)
 
         return JSONObject()
+            .put("capabilities", JSONObject()
+                .put("screen_view", ScreenShareRequests.canNotify(c) && Api.isHttps(Store.serverUrl))
+                .put("remote_control", false))
             .put("model", "${Build.MANUFACTURER} ${Build.MODEL}")
             .put("battery_level", if (level in 0..100) level else JSONObject.NULL)
             .put("battery_status", status)

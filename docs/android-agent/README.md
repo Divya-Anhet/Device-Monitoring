@@ -5,7 +5,7 @@ Documentation for the Phase A Android (`com.company.deviceagent`) monitoring age
 > **Current Project Status:**
 > - **Provisioning Mode (Demo):** Manual APK install with **Device Admin** (`force-lock`). Factory-reset QR provisioning is implemented in the backend but currently hidden behind `ANDROID_SHOW_PROVISIONING_QR=false`.
 > - **Restart Command:** **TBD (pending Task A)** — graceful handling for non-Device-Owner tablets is in progress.
-> - **Screen Viewing (`MediaProjection`):** **Phase B: planned** (disabled on Android UI and rejected server-side).
+> - **Screen Viewing (`MediaProjection`):** Available with employee approval for each session. The device shows an ongoing notification with a stop action.
 
 ---
 

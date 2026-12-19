@@ -47,6 +47,7 @@ class Device extends Model
         'device_secret',
         'offline_grace_seconds',
         'fcm_token',
+        'capabilities',
         'status',
         'locked_state',
         'admin_locked',
@@ -73,6 +74,11 @@ class Device extends Model
         'device_secret',
     ];
 
+    public function reportedScreenView(): bool
+    {
+        return $this->platform !== 'android' || ($this->capabilities['screen_view'] ?? false) === true;
+    }
+
     public function hashBrowserToken(string $token): string
     {
         return hash_hmac('sha256', $token, $this->api_token_hash . ':' . $this->employee_id);
@@ -87,6 +93,7 @@ class Device extends Model
     {
         return [
             'battery_level' => 'integer',
+            'capabilities' => 'array',
             'offline_grace_seconds' => 'integer',
             'device_secret' => 'encrypted',
             'locked_state' => 'boolean',

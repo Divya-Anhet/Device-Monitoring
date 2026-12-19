@@ -26,6 +26,7 @@ class DeviceEnrollmentRequest extends FormRequest
     {
         return [
             'enrollment_token' => ['required', 'string'],
+            'support_consent_version' => ['sometimes', 'integer', 'in:'.\App\Models\DeviceSupportConsent::VERSION],
             'hardware_uuid' => ['required', 'string', 'max:255'],
             'platform' => ['required', 'string', 'in:windows,android'],
             'os_name' => ['required', 'string', 'max:100'],

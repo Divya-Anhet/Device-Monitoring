@@ -16,9 +16,15 @@ object Fmt {
 }
 
 object Consent {
+    const val VERSION = 1
+    const val SUPPORT_TEXT = "An authorized administrator may request to view your screen for support. " +
+        "You decide whether to share each time, and Android shows a sharing notification with a stop control.\n\n" +
+        "If your organization enables RustDesk remote support, its optional Android Accessibility permission lets the support technician interact with the screen during an approved session. " +
+        "You enable that permission separately in Android settings and can turn it off at any time. Accepting this notice authorizes neither screen capture nor input by itself."
+
     const val TEXT = "This device is company-owned and managed by your organization.\n\n" +
         "Collected: device info, battery/storage/RAM, installed apps, app usage and screen time.\n" +
         "Admin actions: lock, restart, and (with your approval) screen viewing.\n\n" +
         "Never collected: passwords, keystrokes, messages, camera or microphone data.\n" +
-        "Screen viewing always asks for your approval and shows an indicator while active."
+        "Screen viewing always asks for your approval and shows an indicator while active.\n\n" + SUPPORT_TEXT
 }

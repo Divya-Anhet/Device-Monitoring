@@ -4,19 +4,55 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Device;
+use App\Models\DeviceSupportConsent;
 use App\Models\ScreenSession;
 use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\Response;
 
 class DeviceScreenSessionController extends Controller
 {
+    public function acknowledge(Request $request, ScreenSession $session): JsonResponse
+    {
+        return DB::transaction(function () use ($request, $session) {
+            $device = $request->get('device');
+            $current = ScreenSession::lockForUpdate()->findOrFail($session->id);
+            abort_unless($current->device_id === $device->id, 403);
+            abort_unless(
+                $device->platform === 'android' && $current->status === 'requested'
+                && $current->approvalSecondsRemaining('android') > 0
+                && $this->hasCurrentConsent($device, $current),
+                422,
+                'This screen request is no longer available.'
+            );
+            if (! $current->awaiting_consent_at) {
+                $current->update(['awaiting_consent_at' => now()]);
+            }
+
+            return response()->json(['status' => $current->clientStatus()]);
+        });
+    }
+
+    private function hasCurrentConsent(Device $device, ScreenSession $session): bool
+    {
+        return $device->platform !== 'android'
+            || ($session->support_consent_id !== null && $session->support_consent_id === DeviceSupportConsent::currentFor($device->fresh())?->id);
+    }
+
     /**
      * Record the employee's Allow or Deny consent decision.
      */
     public function respond(Request $request, ScreenSession $session): JsonResponse
+    {
+        return DB::transaction(fn () => $this->recordResponse(
+            $request, ScreenSession::lockForUpdate()->findOrFail($session->id)
+        ));
+    }
+
+    private function recordResponse(Request $request, ScreenSession $session): JsonResponse
     {
         /** @var Device $device */
         $device = $request->get('device');
@@ -39,8 +75,22 @@ class DeviceScreenSessionController extends Controller
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        $session->loadMissing('requester');
         $allow = (bool) $validated['allow'];
+        if ($allow && $device->platform === 'android') {
+            abort_unless($this->hasCurrentConsent($device, $session), 422, 'The employee assignment or support consent changed.');
+            if (($validated['consent_mode'] ?? null) !== 'interactive') {
+                return response()->json([
+                    'message' => 'Android requires interactive approval for each screen sharing session.',
+                ], Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
+            if ($session->approvalSecondsRemaining('android') === 0) {
+                return response()->json([
+                    'message' => 'The screen sharing request has expired.',
+                ], Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
+        }
+
+        $session->loadMissing('requester');
 
         if ($allow && $device->admin_locked) {
             $session->closeSession('ended', 'lock_active');
@@ -100,6 +150,13 @@ class DeviceScreenSessionController extends Controller
      */
     public function frame(Request $request, ScreenSession $session): JsonResponse
     {
+        return DB::transaction(fn () => $this->storeFrame(
+            $request, ScreenSession::lockForUpdate()->findOrFail($session->id)
+        ));
+    }
+
+    private function storeFrame(Request $request, ScreenSession $session): JsonResponse
+    {
         /** @var Device $device */
         $device = $request->get('device');
 
@@ -125,6 +182,13 @@ class DeviceScreenSessionController extends Controller
                 'status' => 'ended',
                 'end_reason' => 'lock_active',
             ], Response::HTTP_OK);
+        }
+
+        if (! $this->hasCurrentConsent($device, $session)) {
+            $session->closeSession('ended', 'approval_scope_changed');
+            AuditLogger::log('screen.end', $session, ['device_id' => $device->id, 'reason' => 'approval_scope_changed']);
+
+            return response()->json(['continue' => false, 'status' => 'ended', 'end_reason' => 'approval_scope_changed']);
         }
 
         if ($session->secondsRemaining() === 0) {
@@ -189,6 +253,13 @@ class DeviceScreenSessionController extends Controller
      */
     public function end(Request $request, ScreenSession $session): JsonResponse
     {
+        return DB::transaction(fn () => $this->recordEnd(
+            $request, ScreenSession::lockForUpdate()->findOrFail($session->id)
+        ));
+    }
+
+    private function recordEnd(Request $request, ScreenSession $session): JsonResponse
+    {
         /** @var Device $device */
         $device = $request->get('device');
 
@@ -206,7 +277,8 @@ class DeviceScreenSessionController extends Controller
 
         if ($session->isOpen()) {
             $session->loadMissing('requester');
-            $session->closeSession('ended', $reason);
+            $status = $reason === 'capture_failed' && $device->platform === 'android' ? 'failed' : 'ended';
+            $session->closeSession($status, $reason);
 
             AuditLogger::log('screen.end', $session, [
                 'device_id' => $device->id,

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Device;
 use App\Models\ScreenSession;
+use App\Models\DeviceSupportConsent;
 use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -22,10 +23,6 @@ class ScreenSessionController extends Controller
      */
     public function store(Request $request, Device $device): RedirectResponse|JsonResponse
     {
-        if ($device->platform === 'android') {
-            return $this->errorResponse($request, 'Screen viewing is not supported on Android yet (Phase B).');
-        }
-
         if (! $device->isEnrolled()) {
             return $this->errorResponse($request, 'Screen viewing is only available for enrolled devices.');
         }
@@ -38,12 +35,21 @@ class ScreenSessionController extends Controller
             return $this->errorResponse($request, 'Device is currently locked by an administrator.');
         }
 
+        if (! $device->reportedScreenView()) {
+            return $this->errorResponse($request, 'Screen viewing is unavailable. The Android agent must report readiness.');
+        }
+        $consent = $device->platform === 'android' ? DeviceSupportConsent::currentFor($device) : null;
+        if ($device->platform === 'android' && ! $consent) {
+            return $this->errorResponse($request, 'The employee must accept the Android remote support notice first.');
+        }
+
         $admin = auth()->user();
-        $requiresConsent = $admin?->isSuperAdmin() && $request->has('requires_consent')
+        $requiresConsent = $device->platform !== 'android' && $admin?->isSuperAdmin() && $request->has('requires_consent')
             ? $request->boolean('requires_consent')
             : true;
 
-        $result = DB::transaction(function () use ($device, $admin, $requiresConsent) {
+        $result = DB::transaction(function () use ($device, $admin, $requiresConsent, $consent) {
+            Device::lockForUpdate()->findOrFail($device->id);
             $hasOpen = ScreenSession::where('device_id', $device->id)
                 ->whereIn('status', ['requested', 'active'])
                 ->lockForUpdate()
@@ -58,6 +64,7 @@ class ScreenSessionController extends Controller
                 'requested_by' => $admin?->id,
                 'status' => 'requested',
                 'requires_consent' => $requiresConsent,
+                'support_consent_id' => $consent?->id,
                 'requested_at' => now(),
             ]);
 
@@ -99,7 +106,7 @@ class ScreenSessionController extends Controller
         return view('admin.screen-sessions.show', [
             'session' => $session,
             'initialStatus' => $this->buildStatusPayload($session),
-            'frameIntervalMs' => max(1, (int) config('monitoring.screen_view.frame_interval', 2)) * 1000,
+            'frameIntervalMs' => ScreenSession::frameIntervalMs($session->device?->platform),
         ]);
     }
 
@@ -136,16 +143,20 @@ class ScreenSessionController extends Controller
      */
     public function stop(Request $request, ScreenSession $session): RedirectResponse|JsonResponse
     {
-        if ($session->isOpen()) {
-            $session->loadMissing('device');
-            $session->closeSession('ended', 'admin_stopped');
+        $session = DB::transaction(function () use ($session) {
+            $locked = ScreenSession::with('device')->lockForUpdate()->findOrFail($session->id);
+            if ($locked->isOpen()) {
+                $locked->closeSession('ended', 'admin_stopped');
 
-            AuditLogger::log('screen.stop', $session, [
-                'device_id' => $session->device_id,
-                'device_uid' => $session->device?->device_uid,
-                'admin_name' => auth()->user()?->name,
-            ]);
-        }
+                AuditLogger::log('screen.stop', $locked, [
+                    'device_id' => $locked->device_id,
+                    'device_uid' => $locked->device?->device_uid,
+                    'admin_name' => auth()->user()?->name,
+                ]);
+            }
+
+            return $locked;
+        });
 
         if ($request->expectsJson()) {
             return response()->json([
@@ -164,7 +175,7 @@ class ScreenSessionController extends Controller
 
         return [
             'id' => $session->id,
-            'status' => $session->status,
+            'status' => $session->clientStatus(),
             'status_label' => $session->status_label,
             'end_reason' => $session->end_reason,
             'end_reason_label' => $session->end_reason_label,

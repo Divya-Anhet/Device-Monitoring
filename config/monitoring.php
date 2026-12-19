@@ -22,6 +22,7 @@ return [
     'screen_view' => [
         'heartbeat_interval' => 3,
         'consent_timeout' => (int) env('SCREEN_VIEW_CONSENT_TIMEOUT', 30),
+        'android_frame_interval_ms' => (int) env('ANDROID_SCREEN_FRAME_INTERVAL_MS', 750),
         'frame_interval' => (int) env('SCREEN_VIEW_FRAME_INTERVAL', 2),
         'max_duration' => (int) env('SCREEN_VIEW_MAX_DURATION', 900),
         'frame_max_bytes' => (int) env('SCREEN_VIEW_FRAME_MAX_BYTES', 1500000),

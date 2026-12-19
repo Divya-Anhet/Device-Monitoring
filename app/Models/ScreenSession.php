@@ -14,6 +14,7 @@ class ScreenSession extends Model
 
     public const STATUS_LABELS = [
         'requested' => 'Waiting for employee approval',
+        'awaiting_consent' => 'Waiting for employee consent',
         'active' => 'Viewing',
         'denied' => 'Denied',
         'ended' => 'Ended',
@@ -30,6 +31,8 @@ class ScreenSession extends Model
         'lock_active' => 'Device locked by administrator',
         'agent_stopped' => 'Agent stopped',
         'indicator_unavailable' => 'Sharing indicator unavailable',
+        'capture_failed' => 'Android screen capture failed',
+        'frame_stream_lost' => 'The Android device stopped sending screen frames',
         'approval_scope_changed' => 'Device assignment or authorization changed',
     ];
 
@@ -40,6 +43,8 @@ class ScreenSession extends Model
         'requires_consent',
         'end_reason',
         'requested_at',
+        'awaiting_consent_at',
+        'support_consent_id',
         'responded_at',
         'started_at',
         'ended_at',
@@ -51,6 +56,8 @@ class ScreenSession extends Model
     {
         return [
             'requested_at' => 'datetime',
+            'awaiting_consent_at' => 'datetime',
+            'support_consent_id' => 'integer',
             'responded_at' => 'datetime',
             'started_at' => 'datetime',
             'ended_at' => 'datetime',
@@ -68,6 +75,18 @@ class ScreenSession extends Model
     public function requester(): BelongsTo
     {
         return $this->belongsTo(User::class, 'requested_by');
+    }
+
+    public function clientStatus(): string
+    {
+        return $this->status === 'requested' && $this->awaiting_consent_at ? 'awaiting_consent' : $this->status;
+    }
+
+    public static function frameIntervalMs(?string $platform): int
+    {
+        return $platform === 'android'
+            ? max(500, (int) config('monitoring.screen_view.android_frame_interval_ms', 750))
+            : max(1, (int) config('monitoring.screen_view.frame_interval', 2)) * 1000;
     }
 
     public function isOpen(): bool
@@ -99,6 +118,26 @@ class ScreenSession extends Model
         $this->deleteFrameFile();
     }
 
+    public static function consentTimeoutFor(?string $platform): int
+    {
+        $timeout = (int) config('monitoring.screen_view.consent_timeout', 30);
+
+        return $platform === 'android'
+            ? max($timeout, (int) config('monitoring.platform.android.heartbeat_interval', 30) + 60)
+            : $timeout;
+    }
+
+    public function approvalSecondsRemaining(?string $platform): ?int
+    {
+        if ($this->status !== 'requested' || ! $this->requested_at) {
+            return null;
+        }
+
+        $elapsed = max(0, now()->getTimestamp() - $this->requested_at->getTimestamp());
+
+        return max(0, self::consentTimeoutFor($platform) - $elapsed);
+    }
+
     public function secondsRemaining(): ?int
     {
         if ($this->status !== 'active' || ! $this->started_at) {
@@ -124,7 +163,7 @@ class ScreenSession extends Model
 
     protected function statusLabel(): Attribute
     {
-        return Attribute::get(fn () => self::STATUS_LABELS[$this->status] ?? ucfirst((string) $this->status));
+        return Attribute::get(fn () => self::STATUS_LABELS[$this->clientStatus()] ?? ucfirst($this->clientStatus()));
     }
 
     protected function endReasonLabel(): Attribute

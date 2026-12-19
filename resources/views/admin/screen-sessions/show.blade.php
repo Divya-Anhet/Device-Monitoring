@@ -70,7 +70,7 @@
                     <span
                         class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset"
                         :class="{
-                            'bg-amber-50 text-amber-700 ring-amber-600/20': state.status === 'requested',
+                            'bg-amber-50 text-amber-700 ring-amber-600/20': ['requested', 'awaiting_consent'].includes(state.status),
                             'bg-emerald-50 text-emerald-700 ring-emerald-600/20': state.status === 'active',
                             'bg-rose-50 text-rose-700 ring-rose-600/20': state.status === 'denied' || state.status === 'failed',
                             'bg-orange-50 text-orange-700 ring-orange-600/20': state.status === 'expired',
@@ -110,7 +110,7 @@
             </div>
 
             <div
-                x-show="state.status === 'requested'"
+                x-show="['requested', 'awaiting_consent'].includes(state.status)"
                 @if ($session->status !== 'requested') style="display: none;" @endif
                 class="p-10 text-center text-slate-200 space-y-3"
             >
@@ -159,7 +159,7 @@
                 frameTimer: null,
                 isLoadingFrame: false,
                 isOpen() {
-                    return this.state.status === 'requested' || this.state.status === 'active';
+                    return ['requested', 'awaiting_consent', 'active'].includes(this.state.status);
                 },
                 formatSeconds(sec) {
                     if (sec === null || sec === undefined) return '—';
@@ -204,7 +204,7 @@
                 start() {
                     if (!this.isOpen()) return;
                     this.statusTimer = setInterval(() => this.pollStatus(), 2000);
-                    this.frameTimer = setInterval(() => this.loadNextFrame(), Math.max(1000, frameIntervalMs || 2000));
+                    this.frameTimer = setInterval(() => this.loadNextFrame(), Math.max(500, frameIntervalMs || 2000));
                 },
                 stop() {
                     if (this.statusTimer) {

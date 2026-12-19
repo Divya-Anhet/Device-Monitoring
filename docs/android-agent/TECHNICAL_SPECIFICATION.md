@@ -11,8 +11,9 @@ The Android Device Agent (`android-agent/`, application ID `com.company.deviceag
 - Remote restart command: **TBD (pending Task A)**.
 - Keepalive resilience (`startForeground`, `START_STICKY`, `onTaskRemoved`, `AlarmManager`, `WorkManager`, `BOOT_COMPLETED` / `MY_PACKAGE_REPLACED`).
 
-**Out of Scope (Phase B: planned):**
-- **Screen viewing (`MediaProjection`)** is **Phase B: planned**. On Android devices, the `"Request Screen View"` button is disabled on the admin dashboard (`Not supported on Android yet (Phase B)`) and rejected server-side.
+- **Screen viewing** uses Android MediaProjection over HTTPS with approval for each session, a visible notification, and the existing dashboard viewer and audit log.
+
+**Planned features:**
 - Firebase Cloud Messaging (`FCM` push wakeups; `devices.fcm_token` column exists as nullable placeholder).
 - Remote wipe, silent APK install, geofencing/location, and custom policy payloads (`device_commands.payload` column exists as nullable placeholder).
 
@@ -101,12 +102,12 @@ All authenticated requests use header `Authorization: Bearer <device_token>` (ma
 | :--- | :--- | :--- | :--- | :--- |
 | `/enroll` | `POST` | None (one-time `ENROLL-*` token) | `enrollment_token`, `hardware_uuid`, `platform` (`"android"`), `os_name`, `os_version`, `device_name`, `serial_number` (optional) | `message`, `device_uid`, `name`, `platform`, `status`, `device_token`, `enrolled_at` |
 | `/status` | `GET` | Bearer token | *(none)* | `device_uid`, `name`, `platform`, `status`, `last_seen_at` |
-| `/heartbeat` | `POST` | Bearer token | `model`, `battery_level`, `battery_status`, `ram_total`, `ram_used`, `storage_total`, `storage_used`, `os_name`, `os_version`, `locked_state`, `current_username` | `status`, `device_uid`, `timestamp`, `server_time`, `heartbeat_interval` (`30` for Android), `admin_locked`, `lock_message`, `screen_session` (`null` / Phase B), `pending_commands` (`[{id, type, payload?}]`) |
+| `/heartbeat` | `POST` | Bearer token | `model`, `battery_level`, `battery_status`, `ram_total`, `ram_used`, `storage_total`, `storage_used`, `os_name`, `os_version`, `locked_state`, `current_username` | `status`, `device_uid`, `timestamp`, `server_time`, `heartbeat_interval` (`30` for Android), `admin_locked`, `lock_message`, `screen_session` (open request or active session), `pending_commands` (`[{id, type, payload?}]`) |
 | `/activities` | `POST` | Bearer token | `activities`: array (1–200 items) of `{client_event_id, type, windows_username, app_name?, process_name?, window_title?, started_at, ended_at?, duration_seconds?}` | `accepted`, `duplicates` |
 | `/applications` | `POST` | Bearer token | `applications`: array of `{name, version, publisher, installed_at, size}` | `message`, `device_uid`, `total_installed` |
 | `/commands/{command}/result` | `POST` | Bearer token | `status` (`"success"` \| `"failed"`), `message` (mode/notes) | `message`, `command_id`, `status` |
 
-*Screen session endpoints (`/screen-sessions/{session}/respond`, `/frame`, `/end`) are unused by the Android agent and reserved for **Phase B: planned**.*
+*Screen session endpoints (`/screen-sessions/{session}/respond`, `/frame`, `/end`) are used for Android consent, JPEG uploads, and ending the session.*
 
 ### Platform Timings (`config/monitoring.php`)
 | Setting | Windows | Android | Purpose |
@@ -131,7 +132,7 @@ All authenticated requests use header `Authorization: Bearer <device_token>` (ma
 - **Token Revocation**: Any `HTTP 401` on authenticated endpoints immediately invokes `Store.clearEnrollment()`, halting telemetry and stopping `AgentService`.
 - **Data Collection**:
   - **Collected**: Hardware/OS summary, battery, RAM, storage, installed package names/labels/versions/sizes, foreground app package/label duration (`app_focus`), screen idle periods (`idle_start`/`idle_end`), boot/shutdown (`login`/`logout`), and admin lock events.
-  - **Never Collected**: `window_title` (never collected on Android), passwords, keystrokes, SMS/chat messages, browser history, camera, microphone, or screen frames (Phase B: planned).
+  - **Never Collected**: `window_title` (never collected on Android), passwords, keystrokes, SMS/chat messages, browser history, camera, or microphone. Temporary screen frames are sent only during an approved live session.
 
 ## 9. Lock Modes (`LockController.kt`)
 Command execution reports the active mode inside the `/commands/{id}/result` `message` field:
@@ -147,4 +148,4 @@ Command execution reports the active mode inside the `/commands/{id}/result` `me
 - **Power Button / Hardware Keyguard**: Android apps without Device Owner cannot disable the physical power button or reboot silently. When `lockNow()` turns off the screen, pressing power wakes to the lock screen/overlay and `lockScreenReceiver` re-locks after ~1 second.
 - **Force Stop (`Settings -> Force Stop`) & OEM Task Killers**: On consumer Android (especially Honor MagicOS), if a user or OEM power manager triggers `force-stop`, Android cancels `AlarmManager` and `WorkManager` until manual launch unless Honor **Battery > App launch > Manage manually** is enabled. Swiping from Recents triggers `onTaskRemoved()` -> `1.5s` alarm recovery when allowed by OEM settings.
 - **Silent Restart**: Requires Device Owner (`DevicePolicyManager.reboot()`). Without Device Owner, behavior is **TBD (pending Task A)**.
-- **Screen View (`MediaProjection`)**: **Phase B: planned** — disabled in UI and rejected by backend for Android devices.
+- **Screen View (`MediaProjection`)**: Requires Android notifications and system capture approval for each request.

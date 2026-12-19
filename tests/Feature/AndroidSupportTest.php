@@ -6,9 +6,11 @@ use App\Models\Device;
 use App\Models\DeviceActivity;
 use App\Models\DeviceCommand;
 use App\Models\Employee;
+use App\Models\ScreenSession;
 use App\Models\User;
 use App\Services\AndroidProvisioningService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -206,51 +208,98 @@ class AndroidSupportTest extends TestCase
             ->assertDontSee('Scan on the factory-reset device welcome screen');
     }
 
-    public function test_screen_view_is_disabled_and_rejected_for_android_devices(): void
+    public function test_android_screen_view_requires_fresh_interactive_consent_and_discards_frames_on_stop(): void
     {
-        $androidDevice = Device::factory()->enrolled()->create([
+        Storage::fake('local');
+        $token = 'dvt_'.Str::random(48);
+        $device = Device::factory()->enrolled()->create([
             'employee_id' => $this->employee->id,
             'platform' => 'android',
+            'api_token_hash' => hash('sha256', $token),
             'last_seen_at' => now(),
             'admin_locked' => false,
-            'locked_state' => false,
         ]);
-
-        $showRes = $this->actingAs($this->admin)->get(route('admin.devices.show', $androidDevice));
-        $showRes->assertOk()
-            ->assertSee('title="Not supported on Android yet (Phase B)"', false)
-            ->assertDontSee('Request view-only screen access? The employee will see a consent prompt before sharing.');
-
-        $this->actingAs($this->admin)
-            ->post(route('admin.devices.screen-sessions.store', $androidDevice))
-            ->assertRedirect()
-            ->assertSessionHas('error', 'Screen viewing is not supported on Android yet (Phase B).');
-
-        $this->actingAs($this->admin)
-            ->postJson(route('admin.devices.screen-sessions.store', $androidDevice))
-            ->assertStatus(422)
-            ->assertJson(['message' => 'Screen viewing is not supported on Android yet (Phase B).']);
-
-        $this->assertDatabaseCount('screen_sessions', 0);
-
-        // Windows device still succeeds normally
-        $windowsDevice = Device::factory()->enrolled()->create([
+        $this->actingAs($this->admin)->get(route('admin.devices.show', $device))
+            ->assertOk()->assertSee('Request Screen View')->assertSee('Requires employee consent')->assertDontSee('Skip consent');
+        $screenRequest = route('admin.devices.screen-sessions.store', $device);
+        $this->postJson($screenRequest)->assertUnprocessable();
+        $this->withToken($token)->postJson('/api/v1/devices/heartbeat', [
+            'capabilities' => ['screen_view' => true, 'remote_control' => false],
+        ])->assertOk()->assertJsonPath('support_consent_version', null);
+        $this->postJson($screenRequest)->assertUnprocessable();
+        $this->postJson('/api/v1/devices/support-consent', ['version' => 999])->assertUnprocessable();
+        $this->postJson('/api/v1/devices/support-consent', ['version' => 1])
+            ->assertOk()->assertJsonPath('support_consent_version', 1);
+        $this->postJson('/api/v1/devices/support-consent', ['version' => 1])->assertOk();
+        $this->assertDatabaseCount('device_support_consents', 1);
+        $this->assertDatabaseHas('device_support_consents', [
+            'device_id' => $device->id,
             'employee_id' => $this->employee->id,
-            'platform' => 'windows',
-            'last_seen_at' => now(),
-            'admin_locked' => false,
-            'locked_state' => false,
+            'version' => 1,
         ]);
-
-        $this->actingAs($this->admin)
-            ->postJson(route('admin.devices.screen-sessions.store', $windowsDevice))
+        $created = $this->postJson(route('admin.devices.screen-sessions.store', $device), ['requires_consent' => false])
             ->assertCreated();
+        $session = ScreenSession::findOrFail($created->json('session_id'));
 
-        $this->assertDatabaseHas('screen_sessions', [
-            'device_id' => $windowsDevice->id,
-            'status' => 'requested',
-        ]);
+        // The regular Android heartbeat can arrive after the Windows approval deadline.
+        $this->travel(35)->seconds();
+        $this->artisan('monitoring:maintain-screen-sessions')->assertSuccessful();
+        $this->withToken($token)->postJson('/api/v1/devices/heartbeat', [
+            'capabilities' => ['screen_view' => true, 'remote_control' => false],
+        ])
+            ->assertOk()
+            ->assertJsonPath('screen_session.id', $session->id)
+            ->assertJsonPath('screen_session.status', 'requested')
+            ->assertJsonPath('screen_session.frame_interval_ms', 750)
+            ->assertJsonPath('screen_session.requires_consent', true)
+            ->assertJsonPath('screen_session.approval_scope', null)
+            ->assertJsonPath('screen_session.approval_seconds_remaining', 55);
+
+        $this->postJson("/api/v1/devices/screen-sessions/{$session->id}/acknowledge")
+            ->assertOk()->assertJsonPath('status', 'awaiting_consent');
+        $this->getJson(route('admin.screen-sessions.status', $session))
+            ->assertOk()->assertJsonPath('status', 'awaiting_consent');
+
+        $respond = route('api.v1.devices.screen-sessions.respond', $session);
+        foreach (['standing', 'admin_bypass'] as $mode) {
+            $this->postJson($respond, ['allow' => true, 'consent_mode' => $mode])->assertUnprocessable();
+        }
+        $frame = route('api.v1.devices.screen-sessions.frame', $session);
+        $upload = fn () => $this->call('POST', $frame, [], [], [], [
+            'HTTP_AUTHORIZATION' => 'Bearer '.$token,
+            'HTTP_ACCEPT' => 'application/json',
+            'CONTENT_TYPE' => 'image/jpeg',
+        ], "\xFF\xD8\xFFtest");
+
+        $upload()->assertUnprocessable();
+        $this->postJson($respond, ['allow' => true, 'consent_mode' => 'interactive'])
+            ->assertOk()->assertJsonPath('status', 'active');
+        $upload()->assertOk()->assertJsonPath('continue', true);
+        Storage::disk('local')->assertExists($session->frameStoragePath());
+
+        $this->postJson(route('api.v1.devices.screen-sessions.end', $session), ['reason' => 'employee_stopped'])
+            ->assertOk()->assertJsonPath('status', 'ended');
+        $upload()->assertUnprocessable();
+        Storage::disk('local')->assertMissing($session->frameStoragePath());
+        foreach (['device.support_consent', 'screen.request', 'screen.allow', 'screen.end'] as $action) {
+            $this->assertDatabaseHas('audit_logs', ['action' => $action]);
+        }
+
+        $stalled = ScreenSession::findOrFail($this->postJson($screenRequest)->assertCreated()->json('session_id'));
+        $stalled->update(['status' => 'active', 'started_at' => now()->subSeconds(20)]);
+        $this->artisan('monitoring:maintain-screen-sessions')->assertSuccessful();
+        $this->assertDatabaseHas('screen_sessions', ['id' => $stalled->id, 'status' => 'ended', 'end_reason' => 'frame_stream_lost']);
+
+        $nextSession = ScreenSession::findOrFail($this->postJson($screenRequest)->assertCreated()->json('session_id'));
+        $nextEmployee = Employee::factory()->create(['status' => 'active']);
+        $this->post(route('admin.devices.reassign', $device), ['employee_id' => $nextEmployee->id])->assertRedirect();
+        $this->postJson(route('api.v1.devices.screen-sessions.respond', $nextSession), [
+            'allow' => true, 'consent_mode' => 'interactive',
+        ])->assertUnprocessable();
+        $this->getJson('/api/v1/devices/status')->assertOk()->assertJsonPath('support_consent_version', null);
+        $this->postJson($screenRequest)->assertUnprocessable();
     }
+
 
     public function test_unlock_clears_locked_badge_when_agent_reports_unlocked_state(): void
     {

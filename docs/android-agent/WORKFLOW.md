@@ -131,4 +131,4 @@ The tablet securely saves whether it is locked inside encrypted storage on the d
 
 ---
 
-> **Planned Feature Notice:** Employee-consented live **Screen Viewing** is **Phase B: planned** and is disabled for Android devices.
+The employee opens the screen sharing notification and approves the Android prompt. The ongoing notification and the dashboard viewer both provide a stop action.

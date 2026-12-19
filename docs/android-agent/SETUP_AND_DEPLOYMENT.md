@@ -9,12 +9,21 @@
    ```
    Output: `android-agent/app/build/outputs/apk/debug/app-debug.apk`.
 3. **Signed Release APK** (enforces HTTPS only, `cleartext=false`):
+   - Set `ANDROID_SERVER_URL_RELEASE` or pass `-PSERVER_URL_RELEASE=https://your-dashboard.example.com` to Gradle. Use the same HTTPS dashboard that issues the Android enrollment token.
    - Configure a release signing keystore in Android Studio (**Build > Generate Signed Bundle / APK**) or Gradle signing config (`secrets` must never be committed).
    - Host the signed APK at an HTTPS URL reachable by target devices (for QR provisioning only).
    - Compute the URL-safe Base64 SHA-256 checksum of the signing certificate for `.env`:
      ```bash
      keytool -exportcert -alias <alias> -keystore <keystore.jks> | openssl dgst -binary -sha256 | openssl base64 | tr '+/' '-_' | tr -d '='
      ```
+
+### Verify screen sharing on a phone or tablet
+
+1. Deploy the matching Laravel dashboard and install the signed APK. For an existing HTTP enrollment, have the administrator re-enroll the device with a fresh token over HTTPS.
+2. Enable Device Agent notifications, enroll, and wait for the dashboard to show the device online.
+3. Click **Request Screen View** on the device detail page. On the device, tap the notification, continue to Android approval, and select what to share.
+4. Confirm the viewer shows the approved capture. Tap **Stop sharing** in the device notification and confirm the viewer ends and the session appears in the **Screen Sessions** report.
+5. Repeat once with **Deny** and once by stopping from the dashboard. Confirm the denied request displays no frames.
 
 ## 2. Backend Environment Keys (`.env`)
 | Key | Default | Purpose |

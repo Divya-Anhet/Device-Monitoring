@@ -2,6 +2,9 @@
 
 namespace App\Providers;
 
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -19,6 +22,13 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        RateLimiter::for('screen-frames', function (Request $request) {
+            $token = $request->bearerToken();
+
+            return [
+                Limit::perMinute(2000)->by('source:'.$request->ip()),
+                Limit::perMinute(130)->by($token ? 'device:'.hash('sha256', $token) : 'anonymous:'.$request->ip()),
+            ];
+        });
     }
 }

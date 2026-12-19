@@ -12,6 +12,7 @@ use App\Models\DeviceActivity;
 use App\Models\DeviceCommand;
 use App\Models\DeviceInstalledApplication;
 use App\Models\DeviceStatusLog;
+use App\Models\DeviceSupportConsent;
 use App\Models\ScreenSession;
 use App\Services\AuditLogger;
 use App\Services\OfflineUnlockService;
@@ -102,6 +103,7 @@ class DeviceEnrollmentController extends Controller
                     'enrollment_token_hash' => null, // Consume one-time enrollment token
                     'enrollment_token_expires_at' => null,
                     'api_token_hash' => hash('sha256', $plainApiToken),
+                    'capabilities' => null,
                     'device_secret' => $deviceSecret,
                     'offline_grace_seconds' => $lockedDevice->offline_grace_seconds ?: 120,
                     'ip_address' => $request->ip(),
@@ -110,6 +112,11 @@ class DeviceEnrollmentController extends Controller
                     'uninstalled_at' => null,
                     'uninstall_acknowledged_at' => null,
                 ]);
+
+                $consent = null;
+                if ($lockedDevice->platform === 'android' && $lockedDevice->employee_id && $request->filled('support_consent_version')) {
+                    $consent = DeviceSupportConsent::acceptFor($lockedDevice);
+                }
 
                 DeviceStatusLog::create([
                     'device_id' => $lockedDevice->id,
@@ -126,6 +133,7 @@ class DeviceEnrollmentController extends Controller
                     'status' => 'enrolled',
                     'device' => $lockedDevice,
                     'plain_api_token' => $plainApiToken,
+                    'support_consent_version' => $consent?->version,
                     'device_secret' => $deviceSecret,
                 ];
             });
@@ -168,6 +176,7 @@ class DeviceEnrollmentController extends Controller
         return response()->json([
             'message' => 'Device successfully enrolled.',
             'device_uid' => $enrolledDevice->device_uid,
+            'support_consent_version' => $outcome['support_consent_version'],
             'name' => $enrolledDevice->name,
             'platform' => $enrolledDevice->platform,
             'status' => 'enrolled',
@@ -224,8 +233,31 @@ class DeviceEnrollmentController extends Controller
             'name' => $device->name,
             'platform' => $device->platform,
             'status' => $device->status,
+            'support_consent_version' => $device->platform === 'android' ? DeviceSupportConsent::currentFor($device)?->version : null,
             'last_seen_at' => $device->last_seen_at ? $device->last_seen_at->toIso8601String() : null,
         ]);
+    }
+
+    public function acceptSupportConsent(Request $request): JsonResponse
+    {
+        $request->validate(['version' => ['required', 'integer', 'in:'.DeviceSupportConsent::VERSION]]);
+        $authenticated = $request->get('device');
+
+        return DB::transaction(function () use ($authenticated) {
+            $device = Device::lockForUpdate()->findOrFail($authenticated->id);
+            abort_unless($device->isEnrolled() && $device->api_token_hash === $authenticated->api_token_hash, 401);
+            abort_unless($device->platform === 'android' && $device->employee_id, 422, 'An active Android employee assignment is required.');
+
+            $consent = DeviceSupportConsent::acceptFor($device);
+            if ($consent->wasRecentlyCreated) {
+                AuditLogger::log('device.support_consent', $device, [
+                    'employee_id' => $consent->employee_id,
+                    'version' => $consent->version,
+                ]);
+            }
+
+            return response()->json(['support_consent_version' => $consent->version]);
+        });
     }
 
     /**
@@ -255,6 +287,17 @@ class DeviceEnrollmentController extends Controller
 
         $wasOffline = ! $device->isOnline();
 
+        if ($device->platform === 'android') {
+            $request->validate([
+                'capabilities' => ['sometimes', 'array'],
+                'capabilities.screen_view' => ['sometimes', 'boolean'],
+                'capabilities.remote_control' => ['sometimes', 'boolean'],
+            ]);
+            $telemetryData['capabilities'] = [
+                'screen_view' => $request->boolean('capabilities.screen_view'),
+                'remote_control' => $request->boolean('capabilities.remote_control'),
+            ];
+        }
         $telemetryData['last_seen_at'] = now();
         $telemetryData['ip_address'] = $request->ip();
 
@@ -300,7 +343,7 @@ class DeviceEnrollmentController extends Controller
             ->first();
 
         $approvalScope = null;
-        if ($openScreenSession?->requester?->isSuperAdmin() && $device->employee_id && $device->api_token_hash) {
+        if ($device->platform !== 'android' && $openScreenSession?->requester?->isSuperAdmin() && $device->employee_id && $device->api_token_hash) {
             $assignmentId = $device->assignments()->whereNull('ended_at')->value('id') ?? 0;
             $approvalScope = hash_hmac('sha256', implode(':', [
                 $device->id, $device->employee_id, $assignmentId, $openScreenSession->requested_by,
@@ -309,12 +352,14 @@ class DeviceEnrollmentController extends Controller
 
         $screenSessionPayload = $openScreenSession ? [
             'id' => $openScreenSession->id,
-            'status' => $openScreenSession->status,
+            'status' => $openScreenSession->clientStatus(),
             'requires_consent' => (bool) ($openScreenSession->requires_consent ?? true),
             'requested_by_name' => $openScreenSession->requester?->name ?? 'Administrator',
             'approval_scope' => $approvalScope,
-            'consent_timeout' => (int) config('monitoring.screen_view.consent_timeout', 30),
+            'consent_timeout' => ScreenSession::consentTimeoutFor($device->platform),
+            'approval_seconds_remaining' => $openScreenSession->approvalSecondsRemaining($device->platform),
             'frame_interval' => (int) config('monitoring.screen_view.frame_interval', 2),
+            'frame_interval_ms' => ScreenSession::frameIntervalMs($device->platform),
             'max_duration' => (int) config('monitoring.screen_view.max_duration', 900),
         ] : null;
 
@@ -327,6 +372,7 @@ class DeviceEnrollmentController extends Controller
         // Production upgrade note: pair polling heartbeat with WebSockets / push channel for sub-second lock sync
         return response()->json([
             'status' => 'acknowledged',
+            'support_consent_version' => $device->platform === 'android' ? DeviceSupportConsent::currentFor($device)?->version : null,
             'device_uid' => $device->device_uid,
             'timestamp' => now()->toIso8601String(),
             'server_time' => now()->toIso8601String(),

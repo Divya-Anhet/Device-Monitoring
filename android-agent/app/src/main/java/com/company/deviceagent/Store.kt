@@ -95,6 +95,10 @@ object Store {
         get() = sp.getBoolean("battery_prompt_shown", false)
         set(v) { sp.edit().putBoolean("battery_prompt_shown", v).commit() }
 
+    var supportConsentVersion: Int
+        get() = sp.getInt("support_consent_version", 0)
+        set(value) { sp.edit().putInt("support_consent_version", value).apply() }
+
     val enrolled: Boolean get() = deviceToken.isNotEmpty()
 
     /** Handled command ids (max 500) so a command never runs twice - same idea as executed_commands.json. */
@@ -107,6 +111,7 @@ object Store {
     fun clearEnrollment() {
         deviceToken = ""
         deviceUid = ""
+        supportConsentVersion = 0
         deviceSecret = ""
         adminLocked = false
         graceLocked = false

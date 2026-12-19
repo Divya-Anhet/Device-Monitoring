@@ -89,7 +89,7 @@ Artisan::command('monitoring:detect-offline-devices', function () {
 })->purpose('Detect enrolled devices transitioning to offline status');
 
 Artisan::command('monitoring:maintain-screen-sessions', function () {
-    $consentTimeout = (int) config('monitoring.screen_view.consent_timeout', 30);
+    $consentTimeout = ScreenSession::consentTimeoutFor('windows');
     $maxDuration = (int) config('monitoring.screen_view.max_duration', 900);
     $now = now();
     $closedCount = 0;
@@ -101,6 +101,10 @@ Artisan::command('monitoring:maintain-screen-sessions', function () {
         ->get();
 
     foreach ($expiredRequests as $session) {
+        if ($session->approvalSecondsRemaining($session->device?->platform) !== 0) {
+            continue;
+        }
+
         $session->closeSession('expired', 'timeout');
         AuditLogger::log('screen.end', $session, [
             'device_id' => $session->device_id,
@@ -129,7 +133,7 @@ Artisan::command('monitoring:maintain-screen-sessions', function () {
         $closedCount++;
     }
 
-    // 3. End active sessions only when device is offline (no heartbeat or frame within platform offline threshold)
+    // 3. End stalled Android capture or sessions whose devices are offline.
     $activeSessions = ScreenSession::with(['device', 'requester'])
         ->where('status', 'active')
         ->get();
@@ -149,6 +153,29 @@ Artisan::command('monitoring:maintain-screen-sessions', function () {
         }
 
         $platform = $device->platform ?: 'windows';
+        if ($platform === 'android') {
+            $frameCutoff = $now->copy()->subSeconds(max(
+                (int) config('monitoring.screen_view.frame_stale_seconds', 15),
+                (int) ceil(ScreenSession::frameIntervalMs('android') / 1000) * 3
+            ));
+            $lastFrame = $session->last_frame_at ?? $session->started_at;
+            if ($lastFrame?->lt($frameCutoff)) {
+                $closedCount += \Illuminate\Support\Facades\DB::transaction(function () use ($session, $frameCutoff) {
+                    $locked = ScreenSession::lockForUpdate()->find($session->id);
+                    if ($locked?->status !== 'active' || ! ($locked->last_frame_at ?? $locked->started_at)?->lt($frameCutoff)) {
+                        return 0;
+                    }
+                    $locked->closeSession('ended', 'frame_stream_lost');
+                    AuditLogger::log('screen.end', $locked, [
+                        'device_id' => $locked->device_id,
+                        'reason' => 'frame_stream_lost',
+                    ]);
+
+                    return 1;
+                });
+                continue;
+            }
+        }
         $offlineSeconds = (int) config(
             "monitoring.platform.{$platform}.offline_after_seconds",
             config('monitoring.offline_after_seconds', 60)

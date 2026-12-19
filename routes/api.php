@@ -25,6 +25,10 @@ Route::prefix('v1/devices')->group(function () {
         ->middleware('throttle:120,1')
         ->name('api.v1.devices.browser-activity');
 
+    Route::post('/screen-sessions/{session}/frame', [DeviceScreenSessionController::class, 'frame'])
+        ->middleware([AuthenticateDeviceToken::class, 'throttle:screen-frames'])
+        ->name('api.v1.devices.screen-sessions.frame');
+
     // Authenticated Device Agent Telemetry & Activity Routes (120 req / min throttle)
     Route::middleware([AuthenticateDeviceToken::class, 'throttle:120,1'])->group(function () {
         Route::get('/status', [DeviceEnrollmentController::class, 'status'])->name('api.v1.devices.status');
@@ -34,8 +38,9 @@ Route::prefix('v1/devices')->group(function () {
         Route::post('/uninstall', [DeviceEnrollmentController::class, 'uninstall'])->name('api.v1.devices.uninstall');
         Route::post('/commands/{command}/result', [DeviceEnrollmentController::class, 'updateCommandResult'])->name('api.v1.devices.commands.result');
         Route::post('/offline-unlock-event', [DeviceEnrollmentController::class, 'offlineUnlockEvent'])->name('api.v1.devices.offline-unlock-event');
+        Route::post('/support-consent', [DeviceEnrollmentController::class, 'acceptSupportConsent']);
+        Route::post('/screen-sessions/{session}/acknowledge', [DeviceScreenSessionController::class, 'acknowledge']);
         Route::post('/screen-sessions/{session}/respond', [DeviceScreenSessionController::class, 'respond'])->name('api.v1.devices.screen-sessions.respond');
-        Route::post('/screen-sessions/{session}/frame', [DeviceScreenSessionController::class, 'frame'])->name('api.v1.devices.screen-sessions.frame');
         Route::post('/screen-sessions/{session}/end', [DeviceScreenSessionController::class, 'end'])->name('api.v1.devices.screen-sessions.end');
     });
 });

@@ -33,6 +33,20 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         render()
+        if (Store.enrolled && Api.isHttps(Store.serverUrl)) {
+            Thread {
+                val response = runCatching { Api.supportStatus() }.getOrNull()
+                if (response?.ok == true) {
+                    val version = response.json?.optInt("support_consent_version") ?: 0
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed && Store.supportConsentVersion != version) {
+                            Store.supportConsentVersion = version
+                            render()
+                        }
+                    }
+                }
+            }.start()
+        }
     }
 
     private fun requestBatteryExemptionOnce() {
@@ -134,10 +148,39 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showSupportConsent() {
+        box.addView(Ui.text(this, "Remote support notice", 18f))
+        box.addView(Ui.text(this, Consent.SUPPORT_TEXT, 13f))
+        val status = Ui.text(this, "", 13f)
+        val accept = Ui.button(this, "Accept remote support notice") {
+            status.text = "Recording acceptance..."
+            Thread {
+                val result = runCatching { Api.acceptSupportConsent() }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    val response = result.getOrNull()
+                    val version = response?.json?.optInt("support_consent_version")
+                    if (response?.ok == true && version == Consent.VERSION) {
+                        Store.supportConsentVersion = version
+                        render()
+                    } else {
+                        status.text = response?.message ?: "Could not record acceptance. Try again."
+                    }
+                }
+            }.start()
+        }
+        box.addView(accept)
+        box.addView(status)
+    }
+
     private fun render() {
         box.removeAllViews()
         box.addView(Ui.text(this, "Device Agent", 24f))
         if (Store.enrolled) {
+            if (!BuildConfig.DEBUG && !Api.isHttps(Store.serverUrl)) {
+                box.addView(Ui.text(this, "This device was enrolled over HTTP. Ask your administrator for the HTTPS enrollment address and a fresh enrollment token."))
+                return
+            }
             Keepalive.startServiceSafe(this, "main_activity")
             Keepalive.ensure(this)
             val offlineUnlockStatus = if (OfflineUnlockManager.hasSecret()) {
@@ -154,6 +197,7 @@ class MainActivity : Activity() {
                         "Offline Unlock: $offlineUnlockStatus"
                 )
             )
+            if (Store.supportConsentVersion != Consent.VERSION) showSupportConsent()
             renderChecklist()
             box.addView(Ui.text(this, Consent.TEXT, 13f))
             return

@@ -200,6 +200,68 @@
                                         @endif
                                     </td>
                                     <td class="whitespace-nowrap px-6 py-4 text-right text-xs">
+                                        @if (in_array($device->platform, ['android', 'windows'], true) && ! $device->isRevoked())
+                                            @php
+                                                $openRemote = $device->remoteSessions->first();
+                                                $rcReady = $device->reportedRemoteControl() && $device->isOnline() && ! $device->admin_locked;
+                                            @endphp
+                                            <div
+                                                class="inline-flex items-center gap-1.5 mr-2"
+                                                x-data="{
+                                                    sess: @js($openRemote ? app(\App\Http\Controllers\Admin\RemoteSessionController::class)->buildStatusPayload($openRemote) : null),
+                                                    loading: false,
+                                                    timer: null,
+                                                    init() {
+                                                        if (this.sess && ['requested', 'awaiting_approval', 'active'].includes(this.sess.status)) {
+                                                            this.poll();
+                                                        }
+                                                    },
+                                                    async start() {
+                                                        this.loading = true;
+                                                        try {
+                                                            const r = await fetch('{{ route('admin.devices.remote-session.store', $device) }}', {
+                                                                method: 'POST',
+                                                                headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'X-Requested-With': 'XMLHttpRequest' },
+                                                                credentials: 'same-origin'
+                                                            });
+                                                            const d = await r.json().catch(() => ({}));
+                                                            if (r.ok && d.session) { this.sess = d.session; this.poll(); }
+                                                        } finally { this.loading = false; }
+                                                    },
+                                                    poll() {
+                                                        if (this.timer) clearInterval(this.timer);
+                                                        this.timer = setInterval(async () => {
+                                                            if (!this.sess || !this.sess.status_url || !['requested', 'awaiting_approval', 'active'].includes(this.sess.status)) {
+                                                                clearInterval(this.timer); this.timer = null; return;
+                                                            }
+                                                            const r = await fetch(this.sess.status_url, { headers: { 'Accept': 'application/json' }, credentials: 'same-origin' });
+                                                            if (r.ok) { this.sess = await r.json(); }
+                                                        }, 3000);
+                                                    },
+                                                    connect() {
+                                                        if (!this.sess?.rustdesk_id) return;
+                                                        const txt = this.sess.rustdesk_password ? `RustDesk ID: ${this.sess.rustdesk_id}\nPassword: ${this.sess.rustdesk_password}` : this.sess.rustdesk_id;
+                                                        navigator.clipboard?.writeText(txt).catch(() => {});
+                                                        window.location.href = `rustdesk://${encodeURIComponent(this.sess.rustdesk_id)}`;
+                                                    }
+                                                }"
+                                            >
+                                                <button
+                                                    type="button"
+                                                    x-show="!sess || !['requested', 'awaiting_approval', 'active'].includes(sess.status)"
+                                                    @click="start()"
+                                                    @if (! $rcReady) disabled title="Not available" @else title="Start Remote Support" @endif
+                                                    class="inline-flex items-center rounded-md border border-violet-200 bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-800 transition {{ $rcReady ? 'hover:bg-violet-100' : 'opacity-50 cursor-not-allowed' }}"
+                                                >
+                                                    <span x-text="loading ? 'Requesting...' : 'Start Remote Support'">Start Remote Support</span>
+                                                </button>
+                                                <span x-show="sess && ['requested', 'awaiting_approval'].includes(sess.status)" x-cloak class="rounded-md bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800 ring-1 ring-amber-600/20">Waiting for approval...</span>
+                                                <button type="button" x-show="sess && sess.status === 'active'" x-cloak @click="connect()" class="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700">
+                                                    Connect (<span x-text="sess?.rustdesk_id"></span>)
+                                                </button>
+                                                <span x-show="sess && ['denied', 'timeout'].includes(sess.status)" x-cloak class="rounded-md bg-rose-50 px-2 py-1 text-xs font-semibold text-rose-700 ring-1 ring-rose-600/20" x-text="sess?.status === 'denied' ? 'Denied' : 'Timed out'"></span>
+                                            </div>
+                                        @endif
                                         <div
                                             class="relative inline-block text-left"
                                             x-data="{ open: false, top: 0, right: 0 }"

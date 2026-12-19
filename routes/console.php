@@ -4,6 +4,7 @@ use App\Models\Device;
 use App\Models\DeviceCommand;
 use App\Models\DeviceStatusLog;
 use App\Models\ScreenSession;
+use App\Models\SecurityAlert;
 use App\Services\AuditLogger;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -79,6 +80,14 @@ Artisan::command('monitoring:detect-offline-devices', function () {
                     'name' => $device->name,
                     'last_seen_at' => $device->last_seen_at?->toIso8601String(),
                 ]);
+
+                SecurityAlert::raiseOnce(
+                    $device,
+                    'unexpected_offline',
+                    "Device [{$device->device_uid}] stopped sending heartbeats unexpectedly.",
+                    'medium',
+                    ['last_seen_at' => $device->last_seen_at?->toIso8601String()]
+                );
 
                 $offlineDetected++;
             }

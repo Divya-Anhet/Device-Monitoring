@@ -16,7 +16,7 @@ val releaseServerUrl: String = (project.findProperty("SERVER_URL_RELEASE") as St
     ?.takeIf { it.isNotBlank() }
     ?: System.getenv("ANDROID_SERVER_URL_RELEASE")?.takeIf { it.isNotBlank() }
     ?: System.getenv("SERVER_URL")?.takeIf { it.isNotBlank() }
-    ?: "https://52.66.178.114"
+    ?: "https://deicemonitoring.duckdns.org"
 
 android {
     namespace = "com.company.deviceagent"

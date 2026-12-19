@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\RemoteSessionController;
 use App\Http\Controllers\Api\BrowserActivityController;
 use App\Http\Controllers\Api\DeviceEnrollmentController;
 use App\Http\Controllers\Api\DeviceScreenSessionController;
@@ -39,8 +40,15 @@ Route::prefix('v1/devices')->group(function () {
         Route::post('/commands/{command}/result', [DeviceEnrollmentController::class, 'updateCommandResult'])->name('api.v1.devices.commands.result');
         Route::post('/offline-unlock-event', [DeviceEnrollmentController::class, 'offlineUnlockEvent'])->name('api.v1.devices.offline-unlock-event');
         Route::post('/support-consent', [DeviceEnrollmentController::class, 'acceptSupportConsent']);
+        Route::post('/consents', [DeviceEnrollmentController::class, 'acceptConsents'])->name('api.v1.devices.consents');
         Route::post('/screen-sessions/{session}/acknowledge', [DeviceScreenSessionController::class, 'acknowledge']);
         Route::post('/screen-sessions/{session}/respond', [DeviceScreenSessionController::class, 'respond'])->name('api.v1.devices.screen-sessions.respond');
         Route::post('/screen-sessions/{session}/end', [DeviceScreenSessionController::class, 'end'])->name('api.v1.devices.screen-sessions.end');
     });
+});
+
+// Agent Remote Control Session Endpoints (/api/agent/remote-session/...)
+Route::prefix('agent')->middleware([AuthenticateDeviceToken::class, 'throttle:120,1'])->group(function () {
+    Route::post('/remote-session/{remoteSession}/respond', [RemoteSessionController::class, 'respond'])->name('api.agent.remote-session.respond');
+    Route::post('/remote-session/{remoteSession}/credentials', [RemoteSessionController::class, 'credentials'])->name('api.agent.remote-session.credentials');
 });

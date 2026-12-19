@@ -79,6 +79,22 @@ class Device extends Model
         return $this->platform !== 'android' || ($this->capabilities['screen_view'] ?? false) === true;
     }
 
+    public function reportedRemoteControl(): bool
+    {
+        return ($this->capabilities['remote_control'] ?? false) === true;
+    }
+
+    public function hasValidConsent(string $type = 'remote_control'): bool
+    {
+        $currentVersion = (int) config('monitoring.consent_version', 1);
+
+        return $this->consents()
+            ->where('consent_type', $type)
+            ->where('version', $currentVersion)
+            ->whereNull('revoked_at')
+            ->exists();
+    }
+
     public function hashBrowserToken(string $token): string
     {
         return hash_hmac('sha256', $token, $this->api_token_hash . ':' . $this->employee_id);
@@ -180,6 +196,21 @@ class Device extends Model
     public function screenSessions(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(ScreenSession::class)->latest('requested_at');
+    }
+
+    public function remoteSessions(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(RemoteSession::class);
+    }
+
+    public function consents(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(DeviceConsent::class);
+    }
+
+    public function securityAlerts(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(SecurityAlert::class);
     }
 
     /**

@@ -32,6 +32,8 @@ class CommandExecutor {
   constructor(apiClient, options = {}) {
     this.api = apiClient;
     this.lockManager = options.lockManager || null;
+    this.rustdeskManager = options.rustdeskManager || null;
+    this.onServerUrlUpdated = typeof options.onServerUrlUpdated === 'function' ? options.onServerUrlUpdated : null;
     this.executedFile = options.executedFile || DEFAULT_EXECUTED_FILE;
     this.runRestartFn = options.runRestartFn || runSystemRestart;
     this.isMockMode = Boolean(options.isMockMode);
@@ -112,13 +114,61 @@ class CommandExecutor {
           await this.api.commandResult(cmd.id, 'success', 'Workstation restart initiated (30s countdown)');
           if (this.isMockMode) {
             logger.info(`[Mock] Simulated system restart for command #${cmd.id}`);
-          } else {
+          } else if (cmd.type === 'start_remote_session') {
+        try {
+          if (!this.rustdeskManager) {
+            throw new Error('RustDesk manager not initialized');
+          }
+          await this.api.commandResult(cmd.id, 'success', 'Remote control session initiated');
+          await this.rustdeskManager.startSession(cmd.payload || {});
+        } catch (err) {
+          logger.error(`Failed to start remote session for command #${cmd.id}`, err.message);
+          await this.api.commandResult(cmd.id, 'failed', `Remote control error: ${err.message}`).catch(() => {});
+        }
+      } else if (cmd.type === 'update_server_url') {
+        try {
+          const newUrl = String(cmd.payload?.server_url || '').trim().replace(/\/+$/, '');
+          if (!newUrl) throw new Error('Missing server_url in payload');
+          this.api.setServerUrl(newUrl);
+          if (this.onServerUrlUpdated) {
+            this.onServerUrlUpdated(newUrl);
+          }
+          await this.api.commandResult(cmd.id, 'success', `Server URL updated to ${newUrl}`);
+        } catch (err) {
+          logger.error(`Failed to update server_url for command #${cmd.id}`, err.message);
+          await this.api.commandResult(cmd.id, 'failed', `URL update error: ${err.message}`).catch(() => {});
+        }
+      } else {
             await this.runRestartFn();
             logger.info(`Initiated Windows restart (30s) for command #${cmd.id}`);
           }
         } catch (err) {
           logger.error(`Failed to restart workstation for command #${cmd.id}`, err.message);
           await this.api.commandResult(cmd.id, 'failed', `Restart error: ${err.message}`).catch(() => {});
+        }
+      } else if (cmd.type === 'start_remote_session') {
+        try {
+          if (!this.rustdeskManager) {
+            throw new Error('RustDesk manager not initialized');
+          }
+          await this.api.commandResult(cmd.id, 'success', 'Remote control session initiated');
+          await this.rustdeskManager.startSession(cmd.payload || {});
+        } catch (err) {
+          logger.error(`Failed to start remote session for command #${cmd.id}`, err.message);
+          await this.api.commandResult(cmd.id, 'failed', `Remote control error: ${err.message}`).catch(() => {});
+        }
+      } else if (cmd.type === 'update_server_url') {
+        try {
+          const newUrl = String(cmd.payload?.server_url || '').trim().replace(/\/+$/, '');
+          if (!newUrl) throw new Error('Missing server_url in payload');
+          this.api.setServerUrl(newUrl);
+          if (this.onServerUrlUpdated) {
+            this.onServerUrlUpdated(newUrl);
+          }
+          await this.api.commandResult(cmd.id, 'success', `Server URL updated to ${newUrl}`);
+        } catch (err) {
+          logger.error(`Failed to update server_url for command #${cmd.id}`, err.message);
+          await this.api.commandResult(cmd.id, 'failed', `URL update error: ${err.message}`).catch(() => {});
         }
       } else {
         logger.warn(`Unknown command type [${cmd.type}] rejected for command #${cmd.id}`);

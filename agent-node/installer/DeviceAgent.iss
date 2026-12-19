@@ -11,7 +11,7 @@
   #define OutputBaseFilename "DeviceAgent-Setup-" + MyAppVersion
 #endif
 #ifndef DefaultServerUrl
-  #define DefaultServerUrl "http://52.66.178.114"
+  #define DefaultServerUrl "https://deicemonitoring.duckdns.org"
 #endif
 
 [Setup]

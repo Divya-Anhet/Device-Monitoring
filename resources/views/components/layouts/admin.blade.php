@@ -115,6 +115,18 @@
                                 <span class="h-2 w-2 rounded-full bg-sky-400"></span>
                                 Screen Sessions
                             </a>
+                            <a href="{{ route('admin.reports.remote-sessions') }}" class="flex items-center gap-3 rounded-lg {{ request()->routeIs('admin.reports.remote-sessions') ? 'bg-slate-800 text-white font-semibold' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white' }} px-3 py-2 text-sm transition">
+                                <span class="h-2 w-2 rounded-full bg-violet-400"></span>
+                                Remote Control
+                            </a>
+                            <a href="{{ route('admin.reports.consents') }}" class="flex items-center gap-3 rounded-lg {{ request()->routeIs('admin.reports.consents') ? 'bg-slate-800 text-white font-semibold' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white' }} px-3 py-2 text-sm transition">
+                                <span class="h-2 w-2 rounded-full bg-emerald-400"></span>
+                                Consents
+                            </a>
+                            <a href="{{ route('admin.reports.tamper-alerts') }}" class="flex items-center gap-3 rounded-lg {{ request()->routeIs('admin.reports.tamper-alerts') ? 'bg-slate-800 text-white font-semibold' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white' }} px-3 py-2 text-sm transition">
+                                <span class="h-2 w-2 rounded-full bg-amber-400"></span>
+                                Tamper Alerts
+                            </a>
                         </div>
 
                         <a href="{{ route('admin.audit-logs.index') }}" class="flex items-center justify-between rounded-lg {{ request()->routeIs('admin.audit-logs*') ? 'bg-slate-800 text-white font-semibold shadow-xs' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white' }} px-3 py-2 text-sm transition">
@@ -222,6 +234,15 @@
                                 </a>
                                 <a href="{{ route('admin.reports.screen-sessions') }}" class="block rounded-md px-3 py-1.5 text-xs {{ request()->routeIs('admin.reports.screen-sessions') ? 'text-white font-semibold bg-slate-800' : 'text-slate-400 hover:text-white hover:bg-slate-800/50' }} transition">
                                     Screen Sessions
+                                </a>
+                                <a href="{{ route('admin.reports.remote-sessions') }}" class="block rounded-md px-3 py-1.5 text-xs {{ request()->routeIs('admin.reports.remote-sessions') ? 'text-white font-semibold bg-slate-800' : 'text-slate-400 hover:text-white hover:bg-slate-800/50' }} transition">
+                                    Remote Control
+                                </a>
+                                <a href="{{ route('admin.reports.consents') }}" class="block rounded-md px-3 py-1.5 text-xs {{ request()->routeIs('admin.reports.consents') ? 'text-white font-semibold bg-slate-800' : 'text-slate-400 hover:text-white hover:bg-slate-800/50' }} transition">
+                                    Consents
+                                </a>
+                                <a href="{{ route('admin.reports.tamper-alerts') }}" class="block rounded-md px-3 py-1.5 text-xs {{ request()->routeIs('admin.reports.tamper-alerts') ? 'text-white font-semibold bg-slate-800' : 'text-slate-400 hover:text-white hover:bg-slate-800/50' }} transition">
+                                    Tamper Alerts
                                 </a>
                             </div>
                         </div>

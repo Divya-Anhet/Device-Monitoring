@@ -2,6 +2,7 @@
 
 return [
     'heartbeat_interval' => env('MONITORING_HEARTBEAT_INTERVAL', 5),
+    'consent_version' => (int) env('MONITORING_CONSENT_VERSION', 1),
     'offline_after_seconds' => env('MONITORING_OFFLINE_AFTER_SECONDS', 60),
     'offline_grace_lock_enabled' => (bool) env('MONITORING_OFFLINE_GRACE_LOCK_ENABLED', false),
     'long_offline_hours' => (int) env('MONITORING_LONG_OFFLINE_HOURS', 24),
@@ -10,7 +11,12 @@ return [
         'lock',
         'unlock',
         'restart',
+        'update_server_url',
     ],
+    'allowed_server_domains' => array_values(array_filter(array_map(
+        'trim',
+        explode(',', (string) env('ALLOWED_SERVER_DOMAINS', 'deicemonitoring.duckdns.org'))
+    ))),
     'ignored_system_processes' => [
         'LockApp.exe',
         'LogonUI.exe',
@@ -33,6 +39,11 @@ return [
         'apk_url' => env('ANDROID_AGENT_APK_URL'),
         'signature_checksum' => env('ANDROID_AGENT_SIGNATURE_CHECKSUM'),
         'show_provisioning_qr' => (bool) env('ANDROID_SHOW_PROVISIONING_QR', false),
+    ],
+    'remote_control' => [
+        'approval_timeout' => (int) env('REMOTE_CONTROL_APPROVAL_TIMEOUT', 120),
+        'rustdesk_server_host' => env('RUSTDESK_SERVER_HOST', 'deicemonitoring.duckdns.org'),
+        'rustdesk_apk_url' => env('RUSTDESK_ANDROID_APK_URL', 'https://github.com/rustdesk/rustdesk/releases/latest'),
     ],
     'platform' => [
         'windows' => [

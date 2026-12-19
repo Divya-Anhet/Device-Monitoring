@@ -5,6 +5,7 @@ import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import android.os.Build
+import android.os.UserManager
 import android.util.Log
 
 object DeviceOwnerSetup {
@@ -58,6 +59,22 @@ object DeviceOwnerSetup {
             d.setLockTaskFeatures(a, DevicePolicyManager.LOCK_TASK_FEATURE_NONE)
         }
         runCatching { d.setUninstallBlocked(a, pkg, true) }          // employee cannot remove agent
+        runCatching { d.setUninstallBlocked(a, RustDeskHelper.RUSTDESK_PACKAGE, true) }
+
+        val restrictions = mutableListOf(
+            UserManager.DISALLOW_APPS_CONTROL,
+            UserManager.DISALLOW_UNINSTALL_APPS,
+            UserManager.DISALLOW_FACTORY_RESET,
+            UserManager.DISALLOW_SAFE_BOOT
+        )
+        if (!BuildConfig.DEBUG) {
+            restrictions += UserManager.DISALLOW_DEBUGGING_FEATURES
+        }
+        restrictions.forEach { r ->
+            runCatching { d.addUserRestriction(a, r) }
+                .onFailure { Log.w(TAG, "addUserRestriction($r) failed: ${it.message}") }
+        }
+
         val perms = mutableListOf("android.permission.PACKAGE_USAGE_STATS")
         if (Build.VERSION.SDK_INT >= 33) perms += Manifest.permission.POST_NOTIFICATIONS
         perms.forEach {

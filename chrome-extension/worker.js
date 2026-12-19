@@ -1,6 +1,17 @@
+const DEFAULT_SERVER_ORIGIN = 'https://deicemonitoring.duckdns.org';
 const alarmName = 'send-browser-activity';
 const maxPending = 1000;
 let pendingWork = Promise.resolve();
+
+function isAllowedServerOrigin(origin) {
+  try {
+    const parsed = new URL(origin);
+    if (parsed.protocol === 'https:') return true;
+    return parsed.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
 
 function serialize(work) {
   const result = pendingWork.then(work);
@@ -14,6 +25,9 @@ async function updateBadge(text, color) {
 }
 
 async function postEvents(settings, events) {
+  if (!isAllowedServerOrigin(settings.origin)) {
+    throw new Error('Refusing non-HTTPS server URL: ' + settings.origin);
+  }
   const endpoint = settings.origin + '/api/v1/devices/' + settings.uid + '/browser-activity';
 
   return fetch(endpoint, {
@@ -110,8 +124,26 @@ async function restoreReporting() {
   }
 }
 
-chrome.runtime.onStartup.addListener(() => serialize(restoreReporting));
-chrome.runtime.onInstalled.addListener(() => serialize(restoreReporting));
+async function applyManagedPolicy() {
+  if (!chrome.storage?.managed) return;
+  try {
+    const managed = await chrome.storage.managed.get(['server_url', 'device_uid', 'browser_key']);
+    if (!managed || !managed.device_uid || !managed.browser_key) return;
+    const origin = isAllowedServerOrigin(managed.server_url) ? new URL(managed.server_url).origin : DEFAULT_SERVER_ORIGIN;
+    const hostPattern = origin + '/*';
+    await chrome.storage.local.set({
+      settings: { origin, hostPattern, uid: managed.device_uid, token: managed.browser_key, enabledAt: Date.now(), managed: true },
+      problem: ''
+    });
+    if (!await chrome.alarms.get(alarmName)) {
+      await chrome.alarms.create(alarmName, { periodInMinutes: 0.5 });
+    }
+    await updateBadge('ON', '#166534');
+  } catch {}
+}
+
+chrome.runtime.onStartup.addListener(() => serialize(async () => { await applyManagedPolicy(); await restoreReporting(); }));
+chrome.runtime.onInstalled.addListener(() => serialize(async () => { await applyManagedPolicy(); await restoreReporting(); }));
 chrome.permissions.onRemoved.addListener(() => serialize(restoreReporting));
 chrome.alarms.onAlarm.addListener(alarm => {
   if (alarm.name === alarmName) serialize(flush);

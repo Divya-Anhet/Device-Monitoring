@@ -12,6 +12,7 @@ class BootReceiver : BroadcastReceiver() {
             "BootReceiver action=${i.action} enrolled=${Store.enrolled} locked=${Store.effectiveLocked}"
         )
         if (Store.enrolled) {
+            DeviceOwnerSetup.apply(c)
             if (Store.effectiveLocked) {
                 LockController.enforceIfLocked(c)
             }

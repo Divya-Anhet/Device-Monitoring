@@ -35,9 +35,9 @@ This agent enforces corporate compliance with strict non-invasive boundaries:
 ### Option A: Windows Installer (`DeviceAgent-Setup-<version>.exe`) — Recommended for Employee Laptops
 1. **Build the installer** on a dev machine with Node.js 18+ LTS and Inno Setup 6 (`ISCC.exe`):
    ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\agent-node\installer\build-installer.ps1 -ServerUrl "http://52.66.178.114"
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\agent-node\installer\build-installer.ps1 -ServerUrl "https://deicemonitoring.duckdns.org"
    ```
-   Output: `dist\DeviceAgent-Setup-<version>.exe` (bundles portable `node.exe`, production `node_modules`, build-time `build_config.json` defaulting to `http://52.66.178.114`, and hidden launcher `run-agent.vbs`).
+   Output: `dist\DeviceAgent-Setup-<version>.exe` (bundles portable `node.exe`, production `node_modules`, build-time `build_config.json` defaulting to `https://deicemonitoring.duckdns.org`, and hidden launcher `run-agent.vbs`).
 2. **Install (Interactive):** Double-click `DeviceAgent-Setup-<version>.exe`, review and accept the Transparency Notice (`I understand`), and finish. Installs per-user to `%LOCALAPPDATA%\DeviceAgent` (no admin rights required), registers per-user autostart, starts the agent hidden, and opens `http://127.0.0.1:7878/setup` if not yet enrolled. The Server URL is pre-configured (read-only), so employees only enter their `ENROLL-XXXX-XXXX-XXXX` token.
 3. **Install (Silent):**
    ```cmd

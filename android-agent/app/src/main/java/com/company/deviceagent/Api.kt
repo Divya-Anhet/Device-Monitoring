@@ -38,6 +38,11 @@ object Api {
         return server.trim().trimEnd('/') + "/api/v1/devices"
     }
 
+    private fun agentBase(server: String = Store.serverUrl): String {
+        check(BuildConfig.DEBUG || isHttps(server)) { "Android release enrollment and monitoring require an HTTPS server." }
+        return server.trim().trimEnd('/') + "/api/agent"
+    }
+
     private fun post(url: String, pathLabel: String, body: JSONObject, auth: Boolean): Res =
         send(url, pathLabel, body.toString().toRequestBody(JSON), if (auth) Store.deviceToken else null, http)
 
@@ -71,6 +76,10 @@ object Api {
 
     fun acceptSupportConsent() = post(
         base() + "/support-consent", "/support-consent", JSONObject().put("version", Consent.VERSION), true
+    )
+
+    fun acceptConsents(version: Int = Consent.VERSION) = post(
+        base() + "/consents", "/consents", JSONObject().put("version", version), true
     )
 
     fun heartbeat(body: JSONObject) =
@@ -114,6 +123,28 @@ object Api {
     fun endScreenShare(id: Long, reason: String) = screenPost(
         id, "end", JSONObject().put("reason", reason).toString().toRequestBody(JSON)
     )
+
+    fun respondRemoteSession(sessionId: Long, decision: String, reason: String? = null): Res {
+        val body = JSONObject().put("decision", decision)
+        if (!reason.isNullOrBlank()) body.put("reason", reason)
+        return post(
+            agentBase() + "/remote-session/$sessionId/respond",
+            "/agent/remote-session/$sessionId/respond",
+            body,
+            true
+        )
+    }
+
+    fun sendRemoteSessionCredentials(sessionId: Long, rustdeskId: String, rustdeskPassword: String?): Res {
+        val body = JSONObject().put("rustdesk_id", rustdeskId)
+        if (!rustdeskPassword.isNullOrBlank()) body.put("rustdesk_password", rustdeskPassword)
+        return post(
+            agentBase() + "/remote-session/$sessionId/credentials",
+            "/agent/remote-session/$sessionId/credentials",
+            body,
+            true
+        )
+    }
 
     fun hasNetworkTransport(context: Context): Boolean {
         val cm = context.getSystemService(ConnectivityManager::class.java)

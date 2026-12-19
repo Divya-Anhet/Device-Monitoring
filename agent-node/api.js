@@ -1,4 +1,5 @@
 const logger = require('./logger');
+const { isAllowedServerUrl } = require('./server_config');
 
 class ApiClient {
   constructor(config) {
@@ -6,6 +7,14 @@ class ApiClient {
     this.apiToken = config.api_token || null;
     this.deviceUid = config.device_uid || null;
     this.onUnauthorized = typeof config.onUnauthorized === 'function' ? config.onUnauthorized : null;
+  }
+
+  setServerUrl(url) {
+    const normalized = String(url || '').trim().replace(/\/+$/, '');
+    if (!isAllowedServerUrl(normalized)) {
+      throw new Error(`Refusing non-HTTPS server URL: ${normalized}`);
+    }
+    this.serverUrl = normalized;
   }
 
   setOnUnauthorized(handler) {
@@ -18,7 +27,12 @@ class ApiClient {
   }
 
   async request(endpoint, options = {}) {
-    const url = `${this.serverUrl}/api/v1/devices${endpoint}`;
+    if (!isAllowedServerUrl(this.serverUrl)) {
+      throw new Error(`Refusing non-HTTPS server URL: ${this.serverUrl}`);
+    }
+    const url = endpoint.startsWith('/api/')
+      ? `${this.serverUrl}${endpoint}`
+      : `${this.serverUrl}/api/v1/devices${endpoint}`;
     const headers = {
       'Content-Type': 'application/json',
       'Accept': 'application/json',
@@ -121,6 +135,24 @@ class ApiClient {
     return this.request(`/screen-sessions/${sessionId}/respond`, {
       method: 'POST',
       body: JSON.stringify({ allow: Boolean(allow), consent_mode: consentMode }),
+    });
+  }
+
+  async respondRemoteSession(sessionId, decision, reason = null) {
+    const body = { decision };
+    if (reason) body.reason = reason;
+    return this.request(`/api/agent/remote-session/${sessionId}/respond`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
+  async sendRemoteSessionCredentials(sessionId, rustdeskId, rustdeskPassword = null) {
+    const body = { rustdesk_id: rustdeskId };
+    if (rustdeskPassword) body.rustdesk_password = rustdeskPassword;
+    return this.request(`/api/agent/remote-session/${sessionId}/credentials`, {
+      method: 'POST',
+      body: JSON.stringify(body),
     });
   }
 

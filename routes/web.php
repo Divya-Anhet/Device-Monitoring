@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\DeviceCommandController;
 use App\Http\Controllers\Admin\DeviceController;
 use App\Http\Controllers\Admin\EmployeeController;
 use App\Http\Controllers\Admin\PlacementMasterController;
+use App\Http\Controllers\Admin\RemoteSessionController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\ScreenSessionController;
 use Illuminate\Support\Facades\Route;
@@ -53,6 +54,11 @@ Route::prefix('admin')->name('admin.')->group(function () {
             ->middleware('throttle:20,1')
             ->name('devices.unlock-code');
         Route::post('/devices/{device}/screen-sessions', [ScreenSessionController::class, 'store'])->name('devices.screen-sessions.store');
+        Route::post('/devices/{device}/remote-session', [RemoteSessionController::class, 'store'])->name('devices.remote-session.store');
+        Route::post('/remote-session/{remoteSession}/end', [RemoteSessionController::class, 'end'])->name('remote-session.end');
+        Route::get('/remote-session/{remoteSession}/status', [RemoteSessionController::class, 'status'])->name('remote-session.status');
+        Route::post('/consents/{deviceConsent}/revoke', [DeviceController::class, 'revokeConsent'])->name('consents.revoke');
+        Route::post('/security-alerts/{securityAlert}/acknowledge', [DeviceController::class, 'acknowledgeSecurityAlert'])->name('security-alerts.acknowledge');
         Route::get('/devices/{device}/browser', [DeviceBrowserController::class, 'show'])->name('devices.browser');
         Route::post('/devices/{device}/browser/token', [DeviceBrowserController::class, 'issueToken'])->name('devices.browser.issue-token');
         Route::delete('/devices/{device}/browser/token', [DeviceBrowserController::class, 'revokeToken'])->name('devices.browser.revoke-token');
@@ -75,6 +81,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('/online-offline', [ReportController::class, 'onlineOffline'])->name('online-offline');
             Route::get('/command-history', [ReportController::class, 'commandHistory'])->name('command-history');
             Route::get('/screen-sessions', [ReportController::class, 'screenSessions'])->name('screen-sessions');
+            Route::get('/remote-sessions', [ReportController::class, 'remoteSessions'])->name('remote-sessions');
+            Route::get('/consents', [ReportController::class, 'consents'])->name('consents');
+            Route::get('/tamper-alerts', [ReportController::class, 'tamperAlerts'])->name('tamper-alerts');
         });
 
         // Audit Logs

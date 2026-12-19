@@ -99,6 +99,14 @@ object Store {
         get() = sp.getInt("support_consent_version", 0)
         set(value) { sp.edit().putInt("support_consent_version", value).apply() }
 
+    var consentVersion: Int
+        get() = sp.getInt("consent_version", 0)
+        set(value) { sp.edit().putInt("consent_version", value).commit() }
+
+    var consentValid: Boolean
+        get() = sp.getBoolean("consent_valid", false)
+        set(value) { sp.edit().putBoolean("consent_valid", value).commit() }
+
     val enrolled: Boolean get() = deviceToken.isNotEmpty()
 
     /** Handled command ids (max 500) so a command never runs twice - same idea as executed_commands.json. */

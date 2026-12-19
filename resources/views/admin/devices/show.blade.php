@@ -111,9 +111,79 @@
                                 </button>
                                 @if ($device->platform === 'android')
                                     <span class="text-xs text-slate-600">Requires employee consent</span>
-                                    <button type="button" disabled class="text-sm text-slate-500" title="RustDesk must be configured and verified before remote support is available.">Start Remote Support</button>
                                 @endif
                             </form>
+
+                        @if (in_array($device->platform, ['android', 'windows'], true))
+                            <div class="inline-flex items-center gap-2">
+                                <!-- Default / Disabled Start Remote Support button -->
+                                <button
+                                    type="button"
+                                    x-show="!live.remote_session || !['requested', 'awaiting_approval', 'active'].includes(live.remote_session.status)"
+                                    @click="startRemoteSession()"
+                                    :disabled="remoteLoading || !live.remote_control_available || !live.is_online || live.admin_locked"
+                                    :title="!live.remote_control_available
+                                        ? 'Not available (RustDesk or AccessibilityService is not ready)'
+                                        : (!live.is_online
+                                            ? 'Device is offline. Remote control requires an online device.'
+                                            : (live.admin_locked
+                                                ? 'Device is currently locked by an administrator.'
+                                                : 'Start Remote Support (employee must approve)'))"
+                                    :class="(remoteLoading || !live.remote_control_available || !live.is_online || live.admin_locked) ? 'opacity-50 cursor-not-allowed' : 'hover:bg-violet-100'"
+                                    class="inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-violet-50 px-3.5 py-2 text-sm font-semibold text-violet-800 shadow-xs transition"
+                                >
+                                    <svg class="h-4 w-4 text-violet-600" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 17.25v1.007a3 3 0 01-.879 2.122L7.5 21h9l-.621-.621A3 3 0 0115 18.257V17.25m6-12V15a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 15V5.25m18 0A2.25 2.25 0 0018.75 3H5.25A2.25 2.25 0 003 5.25m18 0V12a2.25 2.25 0 01-2.25 2.25H5.25A2.25 2.25 0 013 12V5.25" />
+                                    </svg>
+                                    <span x-text="remoteLoading ? 'Requesting...' : 'Start Remote Support'">Start Remote Support</span>
+                                </button>
+
+                                <!-- Waiting for approval state -->
+                                <span
+                                    x-show="live.remote_session && ['requested', 'awaiting_approval'].includes(live.remote_session.status)"
+                                    x-cloak
+                                    class="inline-flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2 text-sm font-semibold text-amber-800"
+                                >
+                                    <span class="h-2 w-2 rounded-full bg-amber-500 animate-pulse"></span>
+                                    <span>Waiting for approval...</span>
+                                    <button type="button" @click="endRemoteSession()" class="ml-1 text-xs underline text-amber-900 hover:text-rose-700">Cancel</button>
+                                </span>
+
+                                <!-- Active state: Connect button showing RustDesk ID + End -->
+                                <div
+                                    x-show="live.remote_session && live.remote_session.status === 'active'"
+                                    x-cloak
+                                    class="inline-flex items-center gap-1.5"
+                                >
+                                    <button
+                                        type="button"
+                                        @click="connectRustDesk()"
+                                        class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-emerald-700 shadow-xs transition"
+                                        title="Copy connection info and open RustDesk client"
+                                    >
+                                        <span>Connect</span>
+                                        <span class="font-mono text-xs bg-emerald-800/40 px-1.5 py-0.5 rounded" x-text="live.remote_session?.rustdesk_id || ''"></span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="endRemoteSession()"
+                                        class="inline-flex items-center rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition"
+                                    >
+                                        End
+                                    </button>
+                                    <span x-show="remoteCopied" x-cloak class="text-xs font-medium text-emerald-700">Copied!</span>
+                                </div>
+
+                                <!-- Terminal states: Denied / Timed out / Failed -->
+                                <span
+                                    x-show="live.remote_session && ['denied', 'timeout', 'failed'].includes(live.remote_session.status)"
+                                    x-cloak
+                                    class="inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset bg-rose-50 text-rose-700 ring-rose-600/20"
+                                    x-text="live.remote_session?.status === 'denied' ? 'Denied' : (live.remote_session?.status === 'timeout' ? 'Timed out' : 'Failed')"
+                                ></span>
+                                <span x-show="remoteError" x-cloak class="text-xs text-rose-600" x-text="remoteError"></span>
+                            </div>
+                        @endif
 
                         <button
                             type="button"
@@ -207,6 +277,42 @@
                 @endif
             </div>
         </div>
+
+        <!-- Consent & Tamper Protection Status Bar -->
+        @if ($device->isEnrolled())
+            <div class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs shadow-xs">
+                <span class="font-semibold text-slate-600">Security &amp; Consent:</span>
+                <span
+                    class="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold ring-1 ring-inset"
+                    :class="live.tamper_protection === 'full' ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/20' : 'bg-amber-50 text-amber-800 ring-amber-600/20'"
+                >
+                    Tamper Protection: <span class="capitalize" x-text="live.tamper_protection || 'limited'"></span>
+                </span>
+                @if ($device->platform === 'android')
+                    <span
+                        x-show="!live.device_owner"
+                        x-cloak
+                        class="text-amber-700 font-medium"
+                    >
+                        Warning: Device Owner not active (limited tamper protection)
+                    </span>
+                @endif
+                @if ($device->platform === 'windows')
+                    <span
+                        class="inline-flex items-center rounded-full px-2.5 py-0.5 font-semibold ring-1 ring-inset"
+                        :class="live.extension_policy_enforced ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/20' : 'bg-slate-100 text-slate-600 ring-slate-500/20'"
+                    >
+                        Extension Policy: <span x-text="live.extension_policy_enforced ? 'Enforced' : 'Not Enforced'"></span>
+                    </span>
+                @endif
+                <span
+                    class="inline-flex items-center rounded-full px-2.5 py-0.5 font-semibold ring-1 ring-inset"
+                    :class="live.consent_valid ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/20' : 'bg-amber-50 text-amber-800 ring-amber-600/20'"
+                >
+                    Remote Consent: <span x-text="live.consent_valid ? 'Valid (One-Time)' : 'Per-Session Approval'"></span>
+                </span>
+            </div>
+        @endif
 
         <!-- One-Time Token Generation Banner -->
         @if (session('plain_enrollment_token'))
@@ -1114,7 +1220,100 @@
                 unlockCodeLoading: false,
                 live: initialData,
                 timer: null,
+                remoteTimer: null,
+                remoteLoading: false,
+                remoteError: null,
+                remoteCopied: false,
                 visibilityHandler: null,
+                async startRemoteSession() {
+                    this.remoteError = null;
+                    this.remoteLoading = true;
+                    try {
+                        const res = await fetch('{{ route('admin.devices.remote-session.store', $device) }}', {
+                            method: 'POST',
+                            headers: {
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                                'X-Requested-With': 'XMLHttpRequest',
+                            },
+                            credentials: 'same-origin',
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (!res.ok) {
+                            this.remoteError = data.message || 'Unable to start remote session.';
+                        } else if (data.session) {
+                            this.live.remote_session = data.session;
+                            this.startRemotePolling();
+                        }
+                    } catch (e) {
+                        this.remoteError = 'Network error starting remote session.';
+                    } finally {
+                        this.remoteLoading = false;
+                    }
+                },
+                async pollRemoteSession() {
+                    const sess = this.live.remote_session;
+                    if (!sess || !sess.status_url || !['requested', 'awaiting_approval', 'active'].includes(sess.status)) {
+                        this.stopRemotePolling();
+                        return;
+                    }
+                    try {
+                        const res = await fetch(sess.status_url, {
+                            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                            credentials: 'same-origin',
+                        });
+                        if (res.ok) {
+                            this.live.remote_session = await res.json();
+                            if (!['requested', 'awaiting_approval', 'active'].includes(this.live.remote_session.status)) {
+                                this.stopRemotePolling();
+                            }
+                        }
+                    } catch (e) {}
+                },
+                async endRemoteSession() {
+                    const sess = this.live.remote_session;
+                    if (!sess || !sess.end_url) return;
+                    try {
+                        const res = await fetch(sess.end_url, {
+                            method: 'POST',
+                            headers: {
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                                'X-Requested-With': 'XMLHttpRequest',
+                            },
+                            credentials: 'same-origin',
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (res.ok && data.session) {
+                            this.live.remote_session = data.session;
+                            this.stopRemotePolling();
+                        }
+                    } catch (e) {}
+                },
+                connectRustDesk() {
+                    const sess = this.live.remote_session;
+                    if (!sess || !sess.rustdesk_id) return;
+                    const text = sess.rustdesk_password
+                        ? `RustDesk ID: ${sess.rustdesk_id}\nPassword: ${sess.rustdesk_password}`
+                        : sess.rustdesk_id;
+                    if (navigator.clipboard) {
+                        navigator.clipboard.writeText(text).then(() => {
+                            this.remoteCopied = true;
+                            setTimeout(() => { this.remoteCopied = false; }, 2500);
+                        }).catch(() => {});
+                    }
+                    window.location.href = `rustdesk://${encodeURIComponent(sess.rustdesk_id)}`;
+                },
+                startRemotePolling() {
+                    if (this.remoteTimer) clearInterval(this.remoteTimer);
+                    this.remoteTimer = setInterval(() => this.pollRemoteSession(), 3000);
+                },
+                stopRemotePolling() {
+                    if (this.remoteTimer) {
+                        clearInterval(this.remoteTimer);
+                        this.remoteTimer = null;
+                    }
+                },
                 async generateOfflineUnlockCode() {
                     this.unlockCodeError = null;
                     this.unlockCodeResult = null;
@@ -1170,6 +1369,9 @@
                 startPolling() {
                     if (!document.hidden) {
                         this.startLoop();
+                        if (this.live.remote_session && ['requested', 'awaiting_approval', 'active'].includes(this.live.remote_session.status)) {
+                            this.startRemotePolling();
+                        }
                     }
                     this.visibilityHandler = () => {
                         if (document.hidden) {
@@ -1183,6 +1385,7 @@
                 },
                 destroy() {
                     this.stopLoop();
+                    this.stopRemotePolling();
                     if (this.visibilityHandler) {
                         document.removeEventListener('visibilitychange', this.visibilityHandler);
                     }

@@ -3,7 +3,7 @@
   "minimum_chrome_version": "120",
   "name": "Device Monitoring Chrome Activity",
   "description": "Shares work-profile site visits and completed download names with your organization's Device Monitoring dashboard when you enable reporting.",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "incognito": "not_allowed",
   "permissions": ["storage", "alarms"],
   "optional_permissions": ["history", "downloads"],

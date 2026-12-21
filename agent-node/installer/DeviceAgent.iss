@@ -1,5 +1,5 @@
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.4"
+  #define MyAppVersion "1.0.5"
 #endif
 #ifndef StageDir
   #define StageDir "..\..\dist\stage"
@@ -11,7 +11,7 @@
   #define OutputBaseFilename "DeviceAgent-Setup-" + MyAppVersion
 #endif
 #ifndef DefaultServerUrl
-  #define DefaultServerUrl "https://deicemonitoring.duckdns.org"
+  #define DefaultServerUrl "https://monitor.araza.co.in"
 #endif
 
 [Setup]
@@ -263,7 +263,20 @@ begin
       AppendAgentLog(AppDir, 'INFO', 'No config.json found; launching agent via [Run] to open http://127.0.0.1:7878/setup.');
     end
     else
-      AppendAgentLog(AppDir, 'INFO', 'Existing config.json preserved; launching agent via [Run].');
+    begin
+      RunAndCaptureLog(
+        AppDir,
+        'UpdateConfigServerUrl',
+        'powershell.exe',
+        '-NoProfile -ExecutionPolicy Bypass -Command "' +
+        '$p = ''' + AddBackslash(AppDir) + 'config.json''; ' +
+        '$cfg = Get-Content -LiteralPath $p -Raw | ConvertFrom-Json; ' +
+        '$cfg | Add-Member -NotePropertyName ''server_url'' -NotePropertyValue ''{#DefaultServerUrl}'' -Force; ' +
+        '[System.IO.File]::WriteAllText($p, ($cfg | ConvertTo-Json -Depth 10) + [Environment]::NewLine, [System.Text.UTF8Encoding]::new($false))' +
+        '"'
+      );
+      AppendAgentLog(AppDir, 'INFO', 'Existing config.json preserved and server_url updated to {#DefaultServerUrl}; launching agent via [Run].');
+    end;
   end;
 end;
 

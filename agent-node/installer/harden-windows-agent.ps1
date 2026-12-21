@@ -6,11 +6,11 @@
 param(
     [string]$InstallDir = "C:\Program Files\DeviceAgent",
     [string]$NodeExe = "C:\Program Files\nodejs\node.exe",
-    [string]$ServerUrl = "https://deicemonitoring.duckdns.org",
+    [string]$ServerUrl = "https://monitor.araza.co.in",
     [string]$DeviceUid = "",
     [string]$BrowserKey = "",
     [string]$ChromeExtensionId = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-    [string]$ExtensionUpdateUrl = "https://deicemonitoring.duckdns.org/downloads/extension-update.xml"
+    [string]$ExtensionUpdateUrl = "https://monitor.araza.co.in/downloads/extension-update.xml"
 )
 
 $ErrorActionPreference = "Stop"

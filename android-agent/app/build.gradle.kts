@@ -10,13 +10,13 @@ val debugServerUrl: String = (project.findProperty("SERVER_URL_DEBUG") as String
     ?.takeIf { it.isNotBlank() }
     ?: System.getenv("ANDROID_SERVER_URL_DEBUG")?.takeIf { it.isNotBlank() }
     ?: System.getenv("SERVER_URL")?.takeIf { it.isNotBlank() }
-    ?: "http://10.0.2.2:8000"
+    ?: "https://monitor.araza.co.in"
 
 val releaseServerUrl: String = (project.findProperty("SERVER_URL_RELEASE") as String?)
     ?.takeIf { it.isNotBlank() }
     ?: System.getenv("ANDROID_SERVER_URL_RELEASE")?.takeIf { it.isNotBlank() }
     ?: System.getenv("SERVER_URL")?.takeIf { it.isNotBlank() }
-    ?: "https://deicemonitoring.duckdns.org"
+    ?: "https://monitor.araza.co.in"
 
 android {
     namespace = "com.company.deviceagent"
@@ -26,8 +26,8 @@ android {
         applicationId = "com.company.deviceagent"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "1.0.4"
+        versionCode = 6
+        versionName = "1.0.5"
     }
     buildFeatures {
         buildConfig = true

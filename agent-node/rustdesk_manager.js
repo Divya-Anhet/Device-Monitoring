@@ -10,7 +10,7 @@ class RustDeskManager {
   constructor(options = {}) {
     this.api = options.apiClient;
     this.baseDir = options.baseDir || __dirname;
-    this.serverHost = options.serverHost || 'deicemonitoring.duckdns.org';
+    this.serverHost = options.serverHost || 'monitor.araza.co.in';
     this.publicKey = options.publicKey || '';
     this.bannerScript = options.bannerScript || path.join(this.baseDir, 'remote_banner.ps1');
     this.consentScript = options.consentScript || path.join(this.baseDir, 'remote_consent.ps1');

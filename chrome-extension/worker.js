@@ -1,4 +1,4 @@
-const DEFAULT_SERVER_ORIGIN = 'https://deicemonitoring.duckdns.org';
+const DEFAULT_SERVER_ORIGIN = 'https://monitor.araza.co.in';
 const alarmName = 'send-browser-activity';
 const maxPending = 1000;
 let pendingWork = Promise.resolve();

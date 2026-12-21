@@ -15,7 +15,7 @@ return [
     ],
     'allowed_server_domains' => array_values(array_filter(array_map(
         'trim',
-        explode(',', (string) env('ALLOWED_SERVER_DOMAINS', 'deicemonitoring.duckdns.org'))
+        explode(',', (string) env('ALLOWED_SERVER_DOMAINS', 'monitor.araza.co.in,deicemonitoring.duckdns.org'))
     ))),
     'ignored_system_processes' => [
         'LockApp.exe',
@@ -42,7 +42,7 @@ return [
     ],
     'remote_control' => [
         'approval_timeout' => (int) env('REMOTE_CONTROL_APPROVAL_TIMEOUT', 120),
-        'rustdesk_server_host' => env('RUSTDESK_SERVER_HOST', 'deicemonitoring.duckdns.org'),
+        'rustdesk_server_host' => env('RUSTDESK_SERVER_HOST', 'monitor.araza.co.in'),
         'rustdesk_apk_url' => env('RUSTDESK_ANDROID_APK_URL', 'https://github.com/rustdesk/rustdesk/releases/latest'),
     ],
     'platform' => [

@@ -17,6 +17,19 @@ object Store {
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
         )
+        migrateLegacyServerUrl()
+    }
+
+    private fun migrateLegacyServerUrl() {
+        val current = serverUrl.trim()
+        val target = BuildConfig.SERVER_URL.trim().trimEnd('/')
+        if (enrolled && target.startsWith("https://", ignoreCase = true) &&
+            (current.contains("52.66.178.114") ||
+                current.contains("deicemonitoring.duckdns.org") ||
+                !current.startsWith("https://", ignoreCase = true))
+        ) {
+            serverUrl = target
+        }
     }
 
     private fun s(k: String) = sp.getString(k, "") ?: ""

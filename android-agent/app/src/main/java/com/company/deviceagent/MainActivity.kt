@@ -2,6 +2,7 @@ package com.company.deviceagent
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.NotificationManager
 import android.app.admin.DevicePolicyManager
 import android.content.Intent
@@ -17,6 +18,8 @@ import android.widget.ScrollView
 
 class MainActivity : Activity() {
     private lateinit var box: android.widget.LinearLayout
+
+    private var removingAgent = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -173,6 +176,53 @@ class MainActivity : Activity() {
         box.addView(status)
     }
 
+    private fun confirmRemoval() {
+        if (removingAgent || !Store.enrolled || Store.effectiveLocked || DeviceOwnerSetup.isOwner(this)) return
+        AlertDialog.Builder(this)
+            .setTitle("End monitoring and remove Device Agent?")
+            .setMessage("Device Agent will notify IT and end enrollment. Android will then ask you to confirm app removal. Canceling that final prompt leaves the app unenrolled.")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Notify IT and continue") { _, _ ->
+                removingAgent = true
+                val token = Store.deviceToken
+                Thread {
+                    val result = runCatching { Api.notifyRemoval() }
+                    runOnUiThread {
+                        removingAgent = false
+                        if (result.getOrNull()?.ok != true) {
+                            if (!isFinishing && !isDestroyed) {
+                                render()
+                                AlertDialog.Builder(this).setMessage("Removal could not be confirmed. Check your connection and contact IT if the problem continues.")
+                                    .setPositiveButton("OK", null).show()
+                            }
+                            return@runOnUiThread
+                        }
+                        if (Store.deviceToken != token) return@runOnUiThread
+                        Store.clearEnrollment()
+                        stopService(Intent(this, AgentService::class.java))
+                        stopService(Intent(this, ScreenShareService::class.java))
+                        runCatching {
+                            if (DeviceOwnerSetup.isAdminActive(this)) {
+                                DeviceOwnerSetup.dpm(this).removeActiveAdmin(DeviceOwnerSetup.admin(this))
+                            }
+                        }
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        render()
+                        AlertDialog.Builder(this)
+                            .setMessage("IT was notified. Confirm Uninstall in Android. If Android still lists Device Agent under Device admin apps, deactivate it there before uninstalling.")
+                            .setPositiveButton("Continue") { _, _ ->
+                                val uninstall = Intent(Intent.ACTION_DELETE, Uri.parse("package:$packageName"))
+                                runCatching { startActivity(uninstall) }.onFailure {
+                                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                                }
+                            }
+                            .show()
+                    }
+                }.start()
+            }
+            .show()
+    }
+
     private fun render() {
         box.removeAllViews()
         box.addView(Ui.text(this, "Device Agent", 24f))
@@ -197,6 +247,14 @@ class MainActivity : Activity() {
                         "Offline Unlock: $offlineUnlockStatus"
                 )
             )
+            if (!Store.effectiveLocked && Api.isHttps(Store.serverUrl)) {
+                box.addView(Ui.button(this, "Work Browser") {
+                    startActivity(Intent(this, WorkBrowserActivity::class.java))
+                })
+                if (!DeviceOwnerSetup.isOwner(this)) {
+                    box.addView(Ui.button(this, "Notify IT and remove Device Agent", ::confirmRemoval))
+                }
+            }
             if (Store.supportConsentVersion != Consent.VERSION) showSupportConsent()
             renderChecklist()
             box.addView(Ui.text(this, Consent.TEXT, 13f))

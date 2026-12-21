@@ -79,6 +79,11 @@ class Device extends Model
         return $this->platform !== 'android' || ($this->capabilities['screen_view'] ?? false) === true;
     }
 
+    public function supportsRestart(): bool
+    {
+        return $this->platform !== 'android' || ($this->capabilities['restart'] ?? false) === true;
+    }
+
     public function hashBrowserToken(string $token): string
     {
         return hash_hmac('sha256', $token, $this->api_token_hash . ':' . $this->employee_id);
@@ -234,6 +239,10 @@ class Device extends Model
      */
     public function isOnline(): bool
     {
+        if ($this->platform === 'android' && $this->uninstalled_at !== null) {
+            return false;
+        }
+
         $platform = $this->platform ?: 'windows';
         $offlineSeconds = (int) config(
             "monitoring.platform.{$platform}.offline_after_seconds",

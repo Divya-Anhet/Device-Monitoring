@@ -211,6 +211,8 @@ class AgentService : Service() {
                 val r = Api.heartbeat(SysInfo.build(this))
                 if (r.ok && r.json != null) {
                     val json = r.json
+                    runCatching { CommandHandler.reportRestart(this) }
+                        .onFailure { Log.w(TAG, "Restart result will retry", it) }
                     Store.lastSuccessfulHeartbeatAt = System.currentTimeMillis()
                     recordReachability(succeeded = true)
                     // Heartbeat success clears ONLY the local offline-grace lock, never adminLocked.
@@ -247,6 +249,8 @@ class AgentService : Service() {
                 }
                 UsageCollector.collect(this)
                 ActivityQueue.flush()
+                runCatching { BrowserEventQueue.flush(this) }
+                    .onFailure { Log.w(TAG, "Work Browser reporting will retry", it) }
             } catch (e: Exception) {
                 Log.e(TAG, "heartbeat cycle failed: ${e.message}", e)
                 recordReachability(succeeded = false)
@@ -333,16 +337,23 @@ class AgentService : Service() {
             "heartbeat parsed admin_locked=$adminLocked pending_commands=$cmdCount grace=${Store.offlineGraceSeconds}s next_interval=${interval}s"
         )
 
+        var restartId: Long? = null
         if (cmds != null) {
             for (i in 0 until cmds.length()) {
                 val c = cmds.getJSONObject(i)
-                CommandHandler.run(this, c.getLong("id"), c.getString("type"), c.optJSONObject("payload"))
+                val type = c.getString("type")
+                if (type == "restart") {
+                    restartId = c.getLong("id")
+                } else {
+                    CommandHandler.run(this, c.getLong("id"), type, c.optJSONObject("payload"))
+                }
             }
         }
 
-        // Server's admin_locked flag remains authoritative even if no pending command arrived
+        // Apply the server lock state before a restart can interrupt the agent.
         LockController.apply(this, adminLocked, lockMessage, fromCommand = false)
         syncLockReceiver(Store.effectiveLocked)
+        restartId?.let { CommandHandler.run(this, it, "restart", null) }
 
         return interval
     }

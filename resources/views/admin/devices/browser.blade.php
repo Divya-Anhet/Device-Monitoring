@@ -14,7 +14,7 @@
             <section class="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
                 <h2 class="font-semibold text-slate-900">Browser extension setup</h2>
                 @if ($device->platform === 'android')
-                    <p class="text-sm text-slate-600">Use a separate work browser profile with an Android browser that supports both extension history and download APIs. Install the reporting extension in that browser, then enable it with the server URL, device ID, and browser key below. Standard Chrome for Android uses a desktop-only extension flow.</p>
+                    <p class="text-sm text-slate-600">In Device Agent, open Work Browser and enter the browser key below to enable reporting. Use Work Browser for the visits and downloads you want reported. Compatible external work browsers can also use the reporting extension. Generate a fresh key when switching reporting clients.</p>
                 @else
                     <p class="text-sm text-slate-600">Share the server URL, device ID and key with the assigned employee to enable Chrome reporting on their work profile.</p>
                 @endif

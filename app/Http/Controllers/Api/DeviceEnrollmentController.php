@@ -293,10 +293,12 @@ class DeviceEnrollmentController extends Controller
                 'capabilities' => ['sometimes', 'array'],
                 'capabilities.screen_view' => ['sometimes', 'boolean'],
                 'capabilities.remote_control' => ['sometimes', 'boolean'],
+                'capabilities.restart' => ['sometimes', 'boolean'],
             ]);
             $telemetryData['capabilities'] = [
                 'screen_view' => $request->boolean('capabilities.screen_view'),
                 'remote_control' => $request->boolean('capabilities.remote_control'),
+                'restart' => $request->boolean('capabilities.restart'),
             ];
         }
         if ($device->platform === 'windows' && (RemoteSupport::enabled() || $request->has('capabilities.remote_control'))) {
@@ -677,11 +679,21 @@ class DeviceEnrollmentController extends Controller
         /** @var \App\Models\Device $device */
         $device = $request->get('device');
 
-        $device->update([
+        $attributes = [
             'uninstalled_at' => now(),
             'uninstall_acknowledged_at' => null,
             'api_token_hash' => null,
-        ]);
+        ];
+
+        if ($device->platform === 'android') {
+            $updated = Device::whereKey($device->id)
+                ->where('api_token_hash', $device->api_token_hash)
+                ->where('admin_locked', false)
+                ->update($attributes + ['browser_token_hash' => null]);
+            abort_unless($updated === 1, 409, 'Device is locked or its enrollment changed. Contact IT.');
+        } else {
+            $device->update($attributes);
+        }
 
         ScreenSession::where('device_id', $device->id)
             ->whereIn('status', ['requested', 'active'])

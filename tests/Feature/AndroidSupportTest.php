@@ -90,6 +90,65 @@ class AndroidSupportTest extends TestCase
         $this->assertSame(['reason' => 'lost_device'], $androidPending[0]['payload']);
     }
 
+    public function test_android_restart_requires_the_agent_to_report_device_owner_support(): void
+    {
+        $token = 'dvt_' . Str::random(48);
+        $device = Device::factory()->enrolled()->create([
+            'employee_id' => $this->employee->id,
+            'platform' => 'android',
+            'api_token_hash' => hash('sha256', $token),
+            'last_seen_at' => now(),
+        ]);
+
+        $this->actingAs($this->admin)
+            ->getJson(route('admin.devices.live', $device))
+            ->assertOk()->assertJsonPath('restart_available', false);
+
+        $this->post(route('admin.devices.commands.store', $device), ['type' => 'restart'])
+            ->assertRedirect()->assertSessionHas('error');
+        $this->assertDatabaseMissing('device_commands', ['device_id' => $device->id, 'type' => 'restart']);
+
+        $this->withToken($token)->postJson(route('api.v1.devices.heartbeat'), [
+            'capabilities' => ['restart' => true],
+        ])->assertOk();
+
+        $this->getJson(route('admin.devices.live', $device))
+            ->assertOk()->assertJsonPath('restart_available', true);
+        $this->post(route('admin.devices.commands.store', $device), ['type' => 'restart'])->assertRedirect();
+        $this->assertDatabaseHas('device_commands', [
+            'device_id' => $device->id,
+            'type' => 'restart',
+            'status' => 'pending',
+        ]);
+    }
+
+    public function test_android_removal_revokes_reporting_and_immediately_marks_the_device_offline(): void
+    {
+        $token = 'dvt_' . Str::random(48);
+        $device = Device::factory()->enrolled()->create([
+            'employee_id' => $this->employee->id,
+            'platform' => 'android',
+            'api_token_hash' => hash('sha256', $token),
+            'browser_token_hash' => Str::random(64),
+            'admin_locked' => true,
+            'last_seen_at' => now(),
+        ]);
+
+        $this->withToken($token)->postJson(route('api.v1.devices.uninstall'))->assertConflict();
+        $this->assertNull($device->refresh()->uninstalled_at);
+
+        $device->update(['admin_locked' => false]);
+        $this->postJson(route('api.v1.devices.uninstall'))->assertOk();
+
+        $device->refresh();
+        $this->assertNotNull($device->uninstalled_at);
+        $this->assertNull($device->api_token_hash);
+        $this->assertNull($device->browser_token_hash);
+        $this->assertFalse($device->isOnline());
+        $this->actingAs($this->admin)->get(route('admin.dashboard'))
+            ->assertOk()->assertSee('ended Android monitoring and started removal');
+    }
+
     public function test_android_device_stays_online_longer_and_scheduler_respects_platform_thresholds(): void
     {
         $windowsDevice = Device::factory()->enrolled()->create([

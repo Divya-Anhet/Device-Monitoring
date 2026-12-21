@@ -28,6 +28,10 @@ class DeviceCommandController extends Controller
 
         $type = $request->validated('type');
 
+        if ($type === 'restart' && ! $device->supportsRestart()) {
+            return back()->with('error', 'Remote restart requires an updated Android agent provisioned as Device Owner.');
+        }
+
         if ($type === 'lock' && $device->admin_locked) {
             return back()->with('error', 'Device is already locked by an administrator.');
         }

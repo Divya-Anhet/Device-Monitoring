@@ -29,7 +29,11 @@
                                             {{ $alertDevice->name }} ({{ $alertDevice->device_uid }})
                                         </a>
                                         — assigned to <span class="font-medium">{{ $alertDevice->employee?->name ?? 'Unassigned' }}</span>
-                                        uninstalled the monitoring agent {{ $alertDevice->uninstalled_at?->diffForHumans() }}.
+                                        @if ($alertDevice->platform === 'android')
+                                            ended Android monitoring and started removal {{ $alertDevice->uninstalled_at?->diffForHumans() }}.
+                                        @else
+                                            uninstalled the monitoring agent {{ $alertDevice->uninstalled_at?->diffForHumans() }}.
+                                        @endif
                                     </div>
                                     <form method="POST" action="{{ route('admin.devices.acknowledge-uninstall', $alertDevice) }}" class="shrink-0">
                                         @csrf

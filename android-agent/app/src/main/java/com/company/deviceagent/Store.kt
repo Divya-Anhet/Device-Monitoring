@@ -36,9 +36,16 @@ object Store {
     var openStart: Long get() = l("open_start"); set(v) = l("open_start", v)
     var usageCursor: Long get() = l("usage_cursor"); set(v) = l("usage_cursor", v)
     var idleStart: Long get() = l("idle_start"); set(v) = l("idle_start", v)
-    var browserToken: String get() = s("browser_token"); set(v) = s("browser_token", v)
+    var browserToken: String get() = s("work_browser_token"); set(v) = s("work_browser_token", v)
     var downloadCursorMs: Long get() = l("download_cursor_ms"); set(v) = l("download_cursor_ms", v)
-    var browserQueueJson: String get() = s("browser_queue"); set(v) = s("browser_queue", v)
+    var browserQueueJson: String get() = s("work_browser_queue"); set(v) = s("work_browser_queue", v)
+    var workDownloadsJson: String get() = s("work_downloads"); set(v) = s("work_downloads", v)
+    var pendingRestart: String
+        get() = s("pending_restart")
+        set(v) { sp.edit().putString("pending_restart", v).commit() }
+
+    fun rememberRestart(value: String): Boolean =
+        sp.edit().putString("pending_restart", value).commit()
 
     /** Server-reconciled admin lock (never set by local grace timeout). */
     var adminLocked: Boolean
@@ -113,7 +120,8 @@ object Store {
     fun clearEnrollment() {
         deviceToken = ""
         deviceUid = ""
-        browserToken = ""
+        BrowserEventQueue.clear()
+        pendingRestart = ""
         supportConsentVersion = 0
         deviceSecret = ""
         adminLocked = false

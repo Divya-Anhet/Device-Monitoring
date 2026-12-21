@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Device;
 use App\Models\Employee;
+use App\Models\SecurityAlert;
 use App\Models\Zone;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -96,6 +97,12 @@ class DashboardController extends Controller
             ->latest('uninstalled_at')
             ->get();
 
-        return view('admin.dashboard', compact('stats', 'recentActivities', 'devices', 'zones', 'filters', 'uninstallAlerts'));
+        $securityAlerts = SecurityAlert::with('device.employee')
+            ->whereNull('acknowledged_at')
+            ->latest('detected_at')
+            ->take(10)
+            ->get();
+
+        return view('admin.dashboard', compact('stats', 'recentActivities', 'devices', 'zones', 'filters', 'uninstallAlerts', 'securityAlerts'));
     }
 }

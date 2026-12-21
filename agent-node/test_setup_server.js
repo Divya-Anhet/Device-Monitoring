@@ -43,19 +43,19 @@ function makeRawRequest({ hostHeader, originHeader, method = 'GET', path = '/set
 async function runTests() {
   console.log('--- Testing Agent Local Setup Server & Fixed Server URL ---');
 
-  // 0. Server URL precedence: env override > config.json > build_config.json > fallback (http://52.66.178.114)
+  // 0. Server URL precedence: env override > config.json > build_config.json > fallback (https://monitor.araza.co.in)
   const tmpCfgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'server-cfg-test-'));
   try {
-    assert.strictEqual(FALLBACK_SERVER_URL, 'http://52.66.178.114');
-    assert.strictEqual(resolveServerUrl({ baseDir: tmpCfgDir, env: {} }).url, 'http://52.66.178.114');
+    assert.strictEqual(FALLBACK_SERVER_URL, 'https://monitor.araza.co.in');
+    assert.strictEqual(resolveServerUrl({ baseDir: tmpCfgDir, env: {} }).url, 'https://monitor.araza.co.in');
 
     fs.writeFileSync(
       path.join(tmpCfgDir, 'build_config.json'),
-      JSON.stringify({ server_url: 'http://52.66.178.114///' }),
+      JSON.stringify({ server_url: 'https://monitor.araza.co.in///' }),
       'utf8'
     );
     const fromBuild = resolveServerUrl({ baseDir: tmpCfgDir, env: {} });
-    assert.strictEqual(fromBuild.url, 'http://52.66.178.114');
+    assert.strictEqual(fromBuild.url, 'https://monitor.araza.co.in');
     assert.strictEqual(fromBuild.source, 'build_config');
 
     const fromConfig = resolveServerUrl({
@@ -80,10 +80,10 @@ async function runTests() {
 
   let enrolledCalled = false;
   let enrolledPayload = null;
-  const fixedUrl = 'http://52.66.178.114';
+  const fixedUrl = 'https://monitor.araza.co.in';
 
   const handle = await startSetupServer({
-    serverUrl: 'http://52.66.178.114/',
+    serverUrl: 'https://monitor.araza.co.in/',
     onEnroll: async ({ serverUrl, enrollmentToken }) => {
       enrolledCalled = true;
       enrolledPayload = { serverUrl, enrollmentToken };

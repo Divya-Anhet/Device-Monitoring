@@ -187,6 +187,7 @@ class AgentService : Service() {
 
     private suspend fun loop() {
         var interval = 30
+        DeviceOwnerSetup.apply(this)
         var nextInventorySyncAt = 0L
         if (Store.effectiveLocked) {
             LockController.enforceIfLocked(this)
@@ -227,6 +228,12 @@ class AgentService : Service() {
                         updateOfflineGraceFromHeartbeat(json)
                     }
                     Store.supportConsentVersion = json.optInt("support_consent_version")
+                    if (json.has("consent_valid")) {
+                        Store.consentValid = json.optBoolean("consent_valid", false)
+                    }
+                    if (json.has("consent_version")) {
+                        Store.consentVersion = json.optInt("consent_version", Store.consentVersion)
+                    }
                     val session = json.optJSONObject("screen_session")
                     val notified = withContext(Dispatchers.Main) {
                         RemoteSupportActivity.update(this@AgentService, json.optJSONObject("remote_support"))

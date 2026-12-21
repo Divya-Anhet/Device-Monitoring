@@ -6,9 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\Device;
 use App\Models\DeviceActivity;
 use App\Models\DeviceCommand;
+use App\Models\DeviceConsent;
 use App\Models\DeviceStatusLog;
 use App\Models\Employee;
+use App\Models\RemoteSession;
 use App\Models\ScreenSession;
+use App\Models\SecurityAlert;
 use App\Services\CsvExportService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -310,5 +313,152 @@ class ReportController extends Controller
         $records = $query->paginate(20)->withQueryString();
 
         return view('admin.reports.screen-sessions', compact('records', 'devices', 'employees'));
+    }
+
+    /**
+     * Report 6: Android Remote Control Sessions (RustDesk).
+     */
+    public function remoteSessions(Request $request): View|StreamedResponse
+    {
+        $devices = Device::where('platform', 'android')->orderBy('name')->get();
+        $employees = Employee::orderBy('name')->get();
+        $timezone = config('app.timezone', 'UTC');
+
+        $query = RemoteSession::with(['device.employee', 'admin'])
+            ->when($request->filled('device_id'), fn ($q) => $q->where('device_id', $request->device_id))
+            ->when($request->filled('employee_id'), function ($q) use ($request) {
+                $q->whereHas('device', fn ($dq) => $dq->where('employee_id', $request->employee_id));
+            })
+            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
+            ->when($request->filled('start_date'), fn ($q) => $q->where('requested_at', '>=', Carbon::parse($request->start_date, $timezone)->startOfDay()))
+            ->when($request->filled('end_date'), fn ($q) => $q->where('requested_at', '<=', Carbon::parse($request->end_date, $timezone)->endOfDay()))
+            ->latest('requested_at')
+            ->latest('id');
+
+        if ($request->input('export') === 'csv') {
+            return CsvExportService::stream(
+                'remote_sessions_report_' . now()->format('Ymd_His') . '.csv',
+                ['ID', 'Device Name', 'Device UID', 'Employee', 'Admin', 'RustDesk ID', 'Requested At', 'Approved At', 'Ended At', 'Duration', 'Status'],
+                function ($writer) use ($query, $timezone) {
+                    $query->chunk(500, function ($records) use ($writer, $timezone) {
+                        foreach ($records as $item) {
+                            $dur = $item->durationSeconds();
+                            $writer([
+                                $item->id,
+                                $item->device?->name,
+                                $item->device?->device_uid,
+                                $item->device?->employee?->name ?? 'Unassigned',
+                                $item->admin?->name ?? 'System',
+                                $item->rustdesk_id ?? '—',
+                                $item->requested_at?->copy()->timezone($timezone)->toIso8601String(),
+                                $item->approved_at?->copy()->timezone($timezone)->toIso8601String(),
+                                $item->ended_at?->copy()->timezone($timezone)->toIso8601String(),
+                                $dur !== null ? DeviceActivity::formatDurationHms($dur) : '—',
+                                $item->status_label,
+                            ]);
+                        }
+                    });
+                }
+            );
+        }
+
+        $records = $query->paginate(20)->withQueryString();
+
+        return view('admin.reports.remote-sessions', compact('records', 'devices', 'employees'));
+    }
+
+    /**
+     * Report 7: Employee One-Time Consents.
+     */
+    public function consents(Request $request): View|StreamedResponse
+    {
+        $devices = Device::orderBy('name')->get();
+        $employees = Employee::orderBy('name')->get();
+        $timezone = config('app.timezone', 'UTC');
+
+        $query = DeviceConsent::with(['device', 'employee'])
+            ->when($request->filled('device_id'), fn ($q) => $q->where('device_id', $request->device_id))
+            ->when($request->filled('employee_id'), fn ($q) => $q->where('employee_id', $request->employee_id))
+            ->when($request->filled('consent_type'), fn ($q) => $q->where('consent_type', $request->consent_type))
+            ->latest('accepted_at')
+            ->latest('id');
+
+        if ($request->input('export') === 'csv') {
+            return CsvExportService::stream(
+                'device_consents_report_' . now()->format('Ymd_His') . '.csv',
+                ['ID', 'Device', 'Device UID', 'Employee', 'Type', 'Version', 'Accepted At', 'IP', 'Revoked At'],
+                function ($writer) use ($query, $timezone) {
+                    $query->chunk(500, function ($records) use ($writer, $timezone) {
+                        foreach ($records as $item) {
+                            $writer([
+                                $item->id,
+                                $item->device?->name,
+                                $item->device?->device_uid,
+                                $item->employee?->name ?? 'Unassigned',
+                                DeviceConsent::TYPES[$item->consent_type] ?? $item->consent_type,
+                                $item->version,
+                                $item->accepted_at?->copy()->timezone($timezone)->toIso8601String(),
+                                $item->ip,
+                                $item->revoked_at?->copy()->timezone($timezone)->toIso8601String() ?? 'Active',
+                            ]);
+                        }
+                    });
+                }
+            );
+        }
+
+        $records = $query->paginate(20)->withQueryString();
+
+        return view('admin.reports.consents', compact('records', 'devices', 'employees'));
+    }
+
+    /**
+     * Report 8: Tamper & Security Alerts.
+     */
+    public function tamperAlerts(Request $request): View|StreamedResponse
+    {
+        $devices = Device::orderBy('name')->get();
+        $timezone = config('app.timezone', 'UTC');
+
+        $query = SecurityAlert::with(['device.employee', 'acknowledger'])
+            ->when($request->filled('device_id'), fn ($q) => $q->where('device_id', $request->device_id))
+            ->when($request->filled('alert_type'), fn ($q) => $q->where('alert_type', $request->alert_type))
+            ->when($request->filled('state'), function ($q) use ($request) {
+                if ($request->state === 'open') {
+                    $q->whereNull('acknowledged_at');
+                } elseif ($request->state === 'acknowledged') {
+                    $q->whereNotNull('acknowledged_at');
+                }
+            })
+            ->latest('detected_at')
+            ->latest('id');
+
+        if ($request->input('export') === 'csv') {
+            return CsvExportService::stream(
+                'tamper_alerts_report_' . now()->format('Ymd_His') . '.csv',
+                ['ID', 'Device', 'Device UID', 'Type', 'Severity', 'Message', 'Detected At', 'Acknowledged At', 'Acknowledged By'],
+                function ($writer) use ($query, $timezone) {
+                    $query->chunk(500, function ($records) use ($writer, $timezone) {
+                        foreach ($records as $item) {
+                            $writer([
+                                $item->id,
+                                $item->device?->name,
+                                $item->device?->device_uid,
+                                SecurityAlert::TYPE_LABELS[$item->alert_type] ?? $item->alert_type,
+                                ucfirst($item->severity),
+                                $item->message,
+                                $item->detected_at?->copy()->timezone($timezone)->toIso8601String(),
+                                $item->acknowledged_at?->copy()->timezone($timezone)->toIso8601String() ?? 'Open',
+                                $item->acknowledger?->name ?? '—',
+                            ]);
+                        }
+                    });
+                }
+            );
+        }
+
+        $records = $query->paginate(20)->withQueryString();
+
+        return view('admin.reports.tamper-alerts', compact('records', 'devices'));
     }
 }

@@ -3,7 +3,7 @@ const path = require('path');
 const readline = require('readline');
 const os = require('os');
 const { v4: uuidv4 } = require('uuid');
-const { spawn } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
 
 const logger = require('./logger');
 const queue = require('./queue');
@@ -12,6 +12,7 @@ const { getEnrollmentData, getHeartbeatTelemetry } = require('./sysinfo');
 const CommandExecutor = require('./commands');
 const { LockManager } = require('./lock_manager');
 const { ScreenManager } = require('./screen_manager');
+const RustDeskManager = require('./rustdesk_manager');
 const { RemoteSupport } = require('./remote_support');
 const { DpapiSecretStore } = require('./secret_store');
 const { OfflineUnlockQueue } = require('./offline_unlock_queue');
@@ -144,6 +145,7 @@ async function performEnrollment(apiClient, enrollmentToken, config, secretStore
       }
     : await getEnrollmentData(enrollmentToken);
 
+  enrollmentPayload.accepted_consent = true;
   logger.info('Sending enrollment request to server...');
   const enrollResult = await apiClient.enroll(enrollmentPayload);
 
@@ -335,9 +337,20 @@ async function main() {
     logger.warn('Offline unlock disabled: no DPAPI device_secret stored (re-enroll required).');
   }
 
+  const rustdeskManager = new RustDeskManager({
+    apiClient,
+    baseDir: __dirname,
+    isMockMode,
+  });
+
   const commandExecutor = new CommandExecutor(apiClient, {
     lockManager,
+    rustdeskManager,
     isMockMode,
+    onServerUrlUpdated: (newUrl) => {
+      config.server_url = newUrl;
+      saveConfig(config);
+    },
   });
 
   // Restore saved lock state immediately before first heartbeat (even if offline)
@@ -437,6 +450,7 @@ async function main() {
         appScanner.stop();
       }
       await screenManager.shutdown();
+      rustdeskManager.endActiveSession();
 
       lockManager.stopWatchdog();
       lockManager.closeIpcServer();
@@ -506,6 +520,31 @@ async function main() {
             current_username: currentUsername,
           }
         : await getHeartbeatTelemetry(currentLockedState, currentUsername, overlayRunning);
+
+      telemetry.capabilities = {
+        device_owner: false,
+        remote_control: rustdeskManager.isReady(),
+        screen_view: true,
+        screen_view_requires_consent: true,
+        tamper_protection: (() => {
+          if (isMockMode || process.platform !== 'win32') return 'limited';
+          try {
+            const svc = execFileSync('sc.exe', ['query', 'DeviceMonitoringAgent'], { encoding: 'utf8', windowsHide: true });
+            return /RUNNING/i.test(svc) ? 'full' : 'limited';
+          } catch {
+            return 'limited';
+          }
+        })(),
+        extension_policy_enforced: (() => {
+          if (isMockMode || process.platform !== 'win32') return false;
+          try {
+            execFileSync('reg.exe', ['query', 'HKLM\\SOFTWARE\\Policies\\Google\\Chrome\\ExtensionInstallForcelist'], { stdio: 'ignore', windowsHide: true });
+            return true;
+          } catch {
+            return false;
+          }
+        })(),
+      };
 
       // Production upgrade note: pair polling heartbeat with WebSockets push channel for sub-second sync.
       if (!isMockMode && remoteSupport.rustDeskPath) {

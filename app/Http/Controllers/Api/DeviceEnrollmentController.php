@@ -10,10 +10,12 @@ use App\Http\Requests\Api\UpdateCommandResultRequest;
 use App\Models\Device;
 use App\Models\DeviceActivity;
 use App\Models\DeviceCommand;
+use App\Models\DeviceConsent;
 use App\Models\DeviceInstalledApplication;
 use App\Models\DeviceStatusLog;
 use App\Models\DeviceSupportConsent;
 use App\Models\ScreenSession;
+use App\Models\SecurityAlert;
 use App\Services\AuditLogger;
 use App\Services\OfflineUnlockService;
 use App\Services\RemoteSupport;
@@ -117,6 +119,25 @@ class DeviceEnrollmentController extends Controller
                 $consent = null;
                 if ($lockedDevice->platform === 'android' && $lockedDevice->employee_id && $request->filled('support_consent_version')) {
                     $consent = DeviceSupportConsent::acceptFor($lockedDevice);
+                }
+
+                if ($request->boolean('accepted_consent')) {
+                    $consentVersion = max(1, (int) ($request->input('consent_version') ?: config('monitoring.consent_version', 1)));
+                    $types = $request->input('consent_types');
+                    $validTypes = is_array($types) && count($types) > 0
+                        ? array_intersect($types, array_keys(DeviceConsent::TYPES))
+                        : array_keys(DeviceConsent::TYPES);
+
+                    foreach ($validTypes as $cType) {
+                        DeviceConsent::create([
+                            'device_id' => $lockedDevice->id,
+                            'employee_id' => $lockedDevice->employee_id,
+                            'consent_type' => $cType,
+                            'version' => $consentVersion,
+                            'accepted_at' => now(),
+                            'ip' => $request->ip(),
+                        ]);
+                    }
                 }
 
                 DeviceStatusLog::create([
@@ -288,18 +309,37 @@ class DeviceEnrollmentController extends Controller
 
         $wasOffline = ! $device->isOnline();
 
-        if ($device->platform === 'android') {
+        if ($request->has('capabilities') && is_array($request->input('capabilities'))) {
             $request->validate([
                 'capabilities' => ['sometimes', 'array'],
-                'capabilities.screen_view' => ['sometimes', 'boolean'],
+                'capabilities.device_owner' => ['sometimes', 'boolean'],
                 'capabilities.remote_control' => ['sometimes', 'boolean'],
+                'capabilities.screen_view' => ['sometimes', 'boolean'],
+                'capabilities.screen_view_requires_consent' => ['sometimes', 'boolean'],
+                'capabilities.tamper_protection' => ['sometimes', 'string', 'in:full,limited'],
+                'capabilities.consent_valid' => ['sometimes', 'boolean'],
+                'capabilities.extension_policy_enforced' => ['sometimes', 'boolean'],
                 'capabilities.restart' => ['sometimes', 'boolean'],
             ]);
-            $telemetryData['capabilities'] = [
-                'screen_view' => $request->boolean('capabilities.screen_view'),
-                'remote_control' => $request->boolean('capabilities.remote_control'),
-                'restart' => $request->boolean('capabilities.restart'),
-            ];
+
+            $caps = $request->input('capabilities');
+            $telemetryData['capabilities'] = array_merge($device->capabilities ?? [], [
+                'device_owner' => array_key_exists('device_owner', $caps) ? (bool) $caps['device_owner'] : ($device->capabilities['device_owner'] ?? false),
+                'remote_control' => array_key_exists('remote_control', $caps) ? (bool) $caps['remote_control'] : ($device->capabilities['remote_control'] ?? false),
+                'screen_view' => array_key_exists('screen_view', $caps) ? (bool) $caps['screen_view'] : ($device->capabilities['screen_view'] ?? ($device->platform !== 'android')),
+                'screen_view_requires_consent' => array_key_exists('screen_view_requires_consent', $caps) ? (bool) $caps['screen_view_requires_consent'] : ($device->capabilities['screen_view_requires_consent'] ?? true),
+                'tamper_protection' => $caps['tamper_protection'] ?? ($device->capabilities['tamper_protection'] ?? 'limited'),
+                'consent_valid' => $device->hasValidConsent('remote_control'),
+                'extension_policy_enforced' => array_key_exists('extension_policy_enforced', $caps) ? (bool) $caps['extension_policy_enforced'] : ($device->capabilities['extension_policy_enforced'] ?? false),
+                'restart' => array_key_exists('restart', $caps) ? (bool) $caps['restart'] : ($device->capabilities['restart'] ?? false),
+            ]);
+
+            if (($device->capabilities['tamper_protection'] ?? null) === 'full' && ($telemetryData['capabilities']['tamper_protection'] ?? null) === 'limited') {
+                SecurityAlert::raiseOnce($device, 'policy_drift', "Tamper protection dropped from full to limited on [{$device->device_uid}].", 'high');
+            }
+            if ($device->platform === 'windows' && $device->browser_token_hash && ($telemetryData['capabilities']['extension_policy_enforced'] ?? true) === false) {
+                SecurityAlert::raiseOnce($device, 'extension_stopped', "Browser extension enterprise policy is not enforced on [{$device->device_uid}].", 'medium');
+            }
         }
         if ($device->platform === 'windows' && (RemoteSupport::enabled() || $request->has('capabilities.remote_control'))) {
             $request->validate(['capabilities.remote_control' => ['sometimes', 'boolean']]);
@@ -380,6 +420,8 @@ class DeviceEnrollmentController extends Controller
         return response()->json([
             'status' => 'acknowledged',
             'support_consent_version' => $device->platform === 'android' ? DeviceSupportConsent::currentFor($device)?->version : null,
+            'consent_version' => (int) config('monitoring.consent_version', 1),
+            'consent_valid' => $device->hasValidConsent('remote_control'),
             'device_uid' => $device->device_uid,
             'timestamp' => now()->toIso8601String(),
             'server_time' => now()->toIso8601String(),
@@ -393,6 +435,49 @@ class DeviceEnrollmentController extends Controller
             'screen_session' => $screenSessionPayload,
             ...(RemoteSupport::enabled() ? ['remote_support' => RemoteSupport::invitation($device)] : []),
             'pending_commands' => $pendingCommands,
+        ]);
+    }
+
+    /**
+     * Record employee acceptance of one-time monitoring/screen/remote_control consents.
+     */
+    public function acceptConsents(Request $request): JsonResponse
+    {
+        /** @var \App\Models\Device $device */
+        $device = $request->get('device');
+
+        $validated = $request->validate([
+            'consent_types' => ['sometimes', 'array', 'min:1'],
+            'consent_types.*' => ['string', 'in:monitoring,screen_view,remote_control'],
+            'version' => ['sometimes', 'integer', 'min:1'],
+        ]);
+
+        $version = (int) ($validated['version'] ?? config('monitoring.consent_version', 1));
+        $types = $validated['consent_types'] ?? array_keys(DeviceConsent::TYPES);
+
+        foreach ($types as $type) {
+            DeviceConsent::create([
+                'device_id' => $device->id,
+                'employee_id' => $device->employee_id,
+                'consent_type' => $type,
+                'version' => $version,
+                'accepted_at' => now(),
+                'ip' => $request->ip(),
+            ]);
+        }
+
+        AuditLogger::log('consent.accepted', $device, [
+            'device_id' => $device->id,
+            'device_uid' => $device->device_uid,
+            'employee_id' => $device->employee_id,
+            'consent_types' => $types,
+            'version' => $version,
+        ]);
+
+        return response()->json([
+            'status' => 'accepted',
+            'consent_version' => $version,
+            'consent_valid' => $device->hasValidConsent('remote_control'),
         ]);
     }
 

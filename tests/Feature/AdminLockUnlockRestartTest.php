@@ -36,6 +36,7 @@ class AdminLockUnlockRestartTest extends TestCase
 
         $this->plainToken = 'dvt_lock_test_token_123456';
         $this->onlineDevice = Device::factory()->enrolled()->create([
+            'platform' => 'windows',
             'api_token_hash' => hash('sha256', $this->plainToken),
             'last_seen_at' => now(),
             'locked_state' => false,

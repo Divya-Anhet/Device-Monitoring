@@ -21,6 +21,8 @@ object Enroller {
                 .put("hardware_uuid", "android-$id")
                 .put("platform", "android")
                 .put("support_consent_version", Consent.VERSION)
+                .put("accepted_consent", true)
+                .put("consent_version", Consent.VERSION)
                 .put("os_name", "Android")
                 .put("os_version", Build.VERSION.RELEASE)
                 .put("device_name", name)
@@ -30,6 +32,8 @@ object Enroller {
             Store.deviceToken = res.json.getString("device_token")
             Store.deviceUid = res.json.optString("device_uid")
             Store.supportConsentVersion = res.json.optInt("support_consent_version")
+            Store.consentVersion = Consent.VERSION
+            Store.consentValid = true
             // Never log device_secret; empty on pre-Phase-1 servers/devices (offline unlock stays disabled safely)
             Store.deviceSecret = res.json.optString("device_secret", "")
             val grace = res.json.optInt("offline_grace_seconds", OfflineUnlockPolicy.DEFAULT_OFFLINE_GRACE_SECONDS)

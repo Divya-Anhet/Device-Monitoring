@@ -88,6 +88,8 @@ class MainActivity : Activity() {
         val usageOk = UsageCollector.hasAccess(this)
         val batteryOk = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
         val notifOk = notificationsEnabled()
+        val rustDeskInstalled = RustDeskHelper.isInstalled(this)
+        val rustDeskA11yOk = RustDeskHelper.isAccessibilityEnabled(this)
 
         box.addView(Ui.text(this, "Device Permissions Checklist", 18f))
 
@@ -121,6 +123,14 @@ class MainActivity : Activity() {
                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
             )
+        }
+
+        addCheckRow("RustDesk app (remote control)", rustDeskInstalled) {
+            RustDeskHelper.openDownloadPage(this)
+        }
+
+        addCheckRow("RustDesk Accessibility Service (Settings > Accessibility)", rustDeskA11yOk) {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
 
         box.addView(

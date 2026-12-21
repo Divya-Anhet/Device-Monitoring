@@ -17,6 +17,19 @@ object Store {
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
         )
+        migrateLegacyServerUrl()
+    }
+
+    private fun migrateLegacyServerUrl() {
+        val current = serverUrl.trim()
+        val target = BuildConfig.SERVER_URL.trim().trimEnd('/')
+        if (enrolled && target.startsWith("https://", ignoreCase = true) &&
+            (current.contains("52.66.178.114") ||
+                current.contains("deicemonitoring.duckdns.org") ||
+                !current.startsWith("https://", ignoreCase = true))
+        ) {
+            serverUrl = target
+        }
     }
 
     private fun s(k: String) = sp.getString(k, "") ?: ""
@@ -107,6 +120,14 @@ object Store {
     var supportConsentVersion: Int
         get() = sp.getInt("support_consent_version", 0)
         set(value) { sp.edit().putInt("support_consent_version", value).apply() }
+
+    var consentVersion: Int
+        get() = sp.getInt("consent_version", 0)
+        set(value) { sp.edit().putInt("consent_version", value).commit() }
+
+    var consentValid: Boolean
+        get() = sp.getBoolean("consent_valid", false)
+        set(value) { sp.edit().putBoolean("consent_valid", value).commit() }
 
     val enrolled: Boolean get() = deviceToken.isNotEmpty()
 

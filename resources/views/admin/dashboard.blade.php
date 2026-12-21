@@ -11,6 +11,36 @@
             <div class="absolute -right-10 -bottom-10 h-64 w-64 rounded-full bg-indigo-500/10 blur-3xl pointer-events-none"></div>
         </div>
 
+        @if (!empty($securityAlerts) && $securityAlerts->isNotEmpty())
+            <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 shadow-xs">
+                <div class="flex items-start gap-3">
+                    <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m0 3.75h.008v.008H12v-.008zM10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                        </svg>
+                    </div>
+                    <div class="flex-1 space-y-2">
+                        <h3 class="text-sm font-semibold text-amber-900">Tamper &amp; Security Alerts ({{ $securityAlerts->count() }})</h3>
+                        <ul class="space-y-2">
+                            @foreach ($securityAlerts as $secAlert)
+                                <li class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-lg bg-white/80 px-3 py-2 border border-amber-200/70 text-xs">
+                                    <div class="text-amber-900">
+                                        <span class="font-semibold">{{ \App\Models\SecurityAlert::TYPE_LABELS[$secAlert->alert_type] ?? $secAlert->alert_type }}</span>
+                                        — {{ $secAlert->message }}
+                                        <span class="text-amber-700">({{ $secAlert->detected_at?->diffForHumans() }})</span>
+                                    </div>
+                                    <form method="POST" action="{{ route('admin.security-alerts.acknowledge', $secAlert) }}" class="shrink-0">
+                                        @csrf
+                                        <button type="submit" class="rounded-md bg-amber-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-amber-700">Acknowledge</button>
+                                    </form>
+                                </li>
+                            @endforeach
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        @endif
+
         @if (!empty($uninstallAlerts) && $uninstallAlerts->isNotEmpty())
             <div class="rounded-xl border border-rose-200 bg-rose-50 p-4 shadow-xs">
                 <div class="flex items-start gap-3">

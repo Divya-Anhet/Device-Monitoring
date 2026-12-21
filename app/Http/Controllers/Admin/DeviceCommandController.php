@@ -51,8 +51,11 @@ class DeviceCommandController extends Controller
         }
 
         $admin = auth()->user();
+        $payload = $type === 'update_server_url'
+            ? ['server_url' => rtrim((string) $request->validated('server_url'), '/')]
+            : null;
 
-        DB::transaction(function () use ($device, $type, $admin) {
+        DB::transaction(function () use ($device, $type, $admin, $payload) {
             if ($type === 'lock') {
                 $device->update([
                     'admin_locked' => true,
@@ -87,6 +90,7 @@ class DeviceCommandController extends Controller
             $command = DeviceCommand::create([
                 'device_id' => $device->id,
                 'type' => $type,
+                'payload' => $payload,
                 'status' => 'pending',
                 'issued_by' => $admin?->id,
             ]);

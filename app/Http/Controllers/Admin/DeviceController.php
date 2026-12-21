@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ReassignDeviceRequest;
 use App\Http\Requests\Admin\StoreDeviceRequest;
 use App\Models\Device;
+use App\Models\DeviceConsent;
 use App\Models\ScreenSession;
+use App\Models\SecurityAlert;
 use App\Models\DeviceActivity;
 use App\Models\Employee;
 use App\Models\Zone;
@@ -32,7 +34,10 @@ class DeviceController extends Controller
         $platform = $request->input('platform');
         $status = $request->input('status');
 
-        $devices = Device::with('employee')
+        $devices = Device::with([
+            'employee',
+            'remoteSessions' => fn ($q) => $q->whereIn('status', \App\Models\RemoteSession::OPEN_STATUSES)->latest('id'),
+        ])
             ->when(filled($search), function ($query) use ($search) {
                 $query->where(function ($q) use ($search) {
                     $q->where('devices.name', 'like', "%{$search}%")
@@ -259,6 +264,17 @@ class DeviceController extends Controller
             }
         }
 
+        $latestRemoteSession = $device->remoteSessions()->with('admin')->latest('id')->first();
+        $visibleRemoteSession = null;
+        if ($latestRemoteSession) {
+            $isRecentRemoteTerminal = in_array($latestRemoteSession->status, ['denied', 'timeout', 'failed'], true)
+                && ($latestRemoteSession->ended_at ?? $latestRemoteSession->updated_at)?->isAfter(now()->subMinutes(5));
+
+            if ($latestRemoteSession->isOpen() || $isRecentRemoteTerminal) {
+                $visibleRemoteSession = app(RemoteSessionController::class)->buildStatusPayload($latestRemoteSession);
+            }
+        }
+
         $currentApp = $this->buildCurrentActivityPayload($device);
         $timezone = config('app.timezone', 'UTC');
 
@@ -275,7 +291,12 @@ class DeviceController extends Controller
             'restart_available' => $device->supportsRestart(),
             'screen_view_available' => $device->reportedScreenView()
                 && ($device->platform !== 'android' || \App\Models\DeviceSupportConsent::currentFor($device) !== null),
-            'remote_control_available' => \App\Services\RemoteSupport::unavailableReason($device) === null,
+            'remote_control_available' => $device->reportedRemoteControl() || \App\Services\RemoteSupport::unavailableReason($device) === null,
+            'remote_session' => $visibleRemoteSession,
+            'tamper_protection' => $device->capabilities['tamper_protection'] ?? 'limited',
+            'device_owner' => (bool) ($device->capabilities['device_owner'] ?? false),
+            'consent_valid' => $device->hasValidConsent('remote_control'),
+            'extension_policy_enforced' => (bool) ($device->capabilities['extension_policy_enforced'] ?? false),
             'latest_command' => $latestCommand ? [
                 'id' => $latestCommand->id,
                 'type' => $latestCommand->type,
@@ -461,5 +482,47 @@ class DeviceController extends Controller
         ]);
 
         return back()->with('status', "Uninstall alert acknowledged for [{$device->device_uid}].");
+    }
+
+    /**
+     * Revoke a device consent so per-session approval is required again.
+     */
+    public function revokeConsent(DeviceConsent $deviceConsent): RedirectResponse
+    {
+        if ($deviceConsent->revoked_at === null) {
+            $deviceConsent->update(['revoked_at' => now()]);
+            $deviceConsent->loadMissing('device');
+
+            AuditLogger::log('consent.revoked', $deviceConsent->device, [
+                'consent_id' => $deviceConsent->id,
+                'consent_type' => $deviceConsent->consent_type,
+                'version' => $deviceConsent->version,
+                'admin_name' => auth()->user()?->name,
+            ]);
+        }
+
+        return back()->with('status', 'Consent revoked. Per-session approval will be required for future sessions.');
+    }
+
+    /**
+     * Acknowledge a tamper/security alert.
+     */
+    public function acknowledgeSecurityAlert(SecurityAlert $securityAlert): RedirectResponse
+    {
+        if ($securityAlert->acknowledged_at === null) {
+            $securityAlert->update([
+                'acknowledged_at' => now(),
+                'acknowledged_by' => auth()->id(),
+            ]);
+            $securityAlert->loadMissing('device');
+
+            AuditLogger::log('tamper.acknowledged', $securityAlert->device, [
+                'alert_id' => $securityAlert->id,
+                'alert_type' => $securityAlert->alert_type,
+                'admin_name' => auth()->user()?->name,
+            ]);
+        }
+
+        return back()->with('status', 'Security alert acknowledged.');
     }
 }

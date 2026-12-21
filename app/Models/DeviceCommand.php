@@ -17,6 +17,8 @@ class DeviceCommand extends Model
         'lock' => 'Lock Device',
         'unlock' => 'Unlock Device',
         'restart' => 'Restart Device',
+        'start_remote_session' => 'Start Remote Control',
+        'update_server_url' => 'Update Server URL',
     ];
 
     protected $fillable = [

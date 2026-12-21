@@ -10,13 +10,13 @@ val debugServerUrl: String = (project.findProperty("SERVER_URL_DEBUG") as String
     ?.takeIf { it.isNotBlank() }
     ?: System.getenv("ANDROID_SERVER_URL_DEBUG")?.takeIf { it.isNotBlank() }
     ?: System.getenv("SERVER_URL")?.takeIf { it.isNotBlank() }
-    ?: "http://10.0.2.2:8000"
+    ?: "https://monitor.araza.co.in"
 
 val releaseServerUrl: String = (project.findProperty("SERVER_URL_RELEASE") as String?)
     ?.takeIf { it.isNotBlank() }
     ?: System.getenv("ANDROID_SERVER_URL_RELEASE")?.takeIf { it.isNotBlank() }
     ?: System.getenv("SERVER_URL")?.takeIf { it.isNotBlank() }
-    ?: "https://52.66.178.114"
+    ?: "https://monitor.araza.co.in"
 
 android {
     namespace = "com.company.deviceagent"

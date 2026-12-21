@@ -332,6 +332,29 @@ class DeviceManagementTest extends TestCase
         $this->assertCount(2, $device->installedApplications);
     }
 
+    public function test_android_inventory_replaces_the_previous_snapshot_across_batches(): void
+    {
+        $token = 'dvt_android_inventory_test';
+        $device = Device::factory()->enrolled()->create([
+            'platform' => 'android',
+            'api_token_hash' => hash('sha256', $token),
+        ]);
+        DeviceInstalledApplication::factory()->create(['device_id' => $device->id, 'name' => 'Old app']);
+
+        $apps = array_map(fn ($number) => [
+            'name' => "Android app $number",
+            'publisher' => "com.example.app$number",
+            'installed_at' => '2026-12-01',
+        ], range(1, 205));
+
+        $this->withToken($token)->postJson('/api/v1/devices/applications', ['applications' => $apps])
+            ->assertOk()->assertJsonPath('total_installed', 205);
+
+        $this->assertSame(205, $device->installedApplications()->count());
+        $this->assertDatabaseMissing('device_installed_applications', ['device_id' => $device->id, 'name' => 'Old app']);
+        $this->assertDatabaseHas('device_installed_applications', ['device_id' => $device->id, 'publisher' => 'com.example.app205']);
+    }
+
     public function test_device_details_displays_installed_applications_list(): void
     {
         $device = Device::factory()->enrolled()->create();

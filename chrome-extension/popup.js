@@ -42,12 +42,12 @@ form.addEventListener('submit', async event => {
   const permissions = { permissions: ['history', 'downloads'], origins: [hostPattern] };
   const submit = form.querySelector('button');
   submit.disabled = true;
-  status.textContent = 'Waiting for Chrome permissions…';
+  status.textContent = 'Waiting for browser permissions…';
 
-  let stage = 'Chrome permission request';
+  let stage = 'Browser permission request';
   try {
     if (!await chrome.permissions.request(permissions)) {
-      status.textContent = 'Chrome permissions are required to enable reporting.';
+      status.textContent = 'Allow both browser history and download permissions to enable reporting.';
       return;
     }
 
@@ -58,7 +58,7 @@ form.addEventListener('submit', async event => {
       settings: { origin: address.origin, hostPattern, uid, token }
     });
     if (!result?.ok) {
-      status.textContent = result?.problem || 'The Chrome extension did not respond. Reload it from chrome://extensions.';
+      status.textContent = result?.problem || 'The extension did not respond. Reload it from the Extensions page.';
       return;
     }
 

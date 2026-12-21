@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\DeviceCommandController;
 use App\Http\Controllers\Admin\DeviceController;
 use App\Http\Controllers\Admin\EmployeeController;
 use App\Http\Controllers\Admin\PlacementMasterController;
+use App\Http\Controllers\Admin\RemoteSupportController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\ScreenSessionController;
 use Illuminate\Support\Facades\Route;
@@ -57,6 +58,14 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/devices/{device}/browser/token', [DeviceBrowserController::class, 'issueToken'])->name('devices.browser.issue-token');
         Route::delete('/devices/{device}/browser/token', [DeviceBrowserController::class, 'revokeToken'])->name('devices.browser.revoke-token');
         Route::resource('devices', DeviceController::class)->only(['index', 'create', 'store', 'show']);
+
+        Route::get('/devices/{device}/remote-support', [RemoteSupportController::class, 'index'])->name('devices.remote-support');
+        Route::patch('/devices/{device}/remote-support/peer', [RemoteSupportController::class, 'register'])->name('devices.remote-support.register');
+        Route::post('/devices/{device}/remote-support', [RemoteSupportController::class, 'store'])->name('devices.remote-support.store');
+        Route::post('/devices/{device}/remote-support/{session}/launch', [RemoteSupportController::class, 'launch'])->name('devices.remote-support.launch');
+        Route::post('/devices/{device}/remote-support/{session}/verify', [RemoteSupportController::class, 'verify'])
+            ->middleware('throttle:20,1')->name('devices.remote-support.verify');
+        Route::post('/devices/{device}/remote-support/{session}/close', [RemoteSupportController::class, 'close'])->name('devices.remote-support.close');
 
         // Authorized Screen Viewing Sessions
         Route::get('/screen-sessions/{session}', [ScreenSessionController::class, 'show'])->name('screen-sessions.show');

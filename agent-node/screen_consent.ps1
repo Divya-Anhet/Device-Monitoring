@@ -1,8 +1,15 @@
 param(
     [string]$AdminName = "Administrator",
     [int]$TimeoutSeconds = 30,
-    [switch]$CanRemember
+    [switch]$CanRemember,
+    [switch]$RemoteSupport
 )
+
+if ($RemoteSupport) {
+    $CanRemember = $false
+    $AdminName = $env:DEVICE_AGENT_SUPPORT_REQUESTER
+    if ([string]::IsNullOrWhiteSpace($AdminName)) { $AdminName = "Administrator" }
+}
 
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
@@ -67,7 +74,7 @@ $script:decided = $false
 $script:remaining = [Math]::Max(1, $TimeoutSeconds)
 
 $form = New-Object System.Windows.Forms.Form
-$form.Text = "DeviceMonitoringScreenConsent"
+$form.Text = if ($RemoteSupport) { "Device Monitoring Remote Support" } else { "DeviceMonitoringScreenConsent" }
 $form.ClientSize = New-Object System.Drawing.Size(440, 215)
 $form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedDialog
 $form.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen
@@ -79,14 +86,18 @@ $form.BackColor = [System.Drawing.Color]::FromArgb(15, 23, 42)
 $form.ForeColor = [System.Drawing.Color]::White
 
 $msgLabel = New-Object System.Windows.Forms.Label
-$msgLabel.Text = "$AdminName is requesting to view your screen. Allow?"
+$msgLabel.Text = if ($RemoteSupport) {
+    "$AdminName is requesting remote control through RustDesk. Approve?"
+} else { "$AdminName is requesting to view your screen. Allow?" }
 $msgLabel.Font = New-Object System.Drawing.Font("Segoe UI", 11, [System.Drawing.FontStyle]::Bold)
 $msgLabel.Location = New-Object System.Drawing.Point(22, 20)
 $msgLabel.Size = New-Object System.Drawing.Size(390, 48)
 $msgLabel.ForeColor = [System.Drawing.Color]::FromArgb(248, 250, 252)
 
 $subLabel = New-Object System.Windows.Forms.Label
-$subLabel.Text = "View-only screen session. No remote control, audio, or clipboard access."
+$subLabel.Text = if ($RemoteSupport) {
+    "Confirm the incoming connection in RustDesk as well. You can disconnect in RustDesk."
+} else { "View-only screen session. No remote control, audio, or clipboard access." }
 $subLabel.Font = New-Object System.Drawing.Font("Segoe UI", 8.5)
 $subLabel.Location = New-Object System.Drawing.Point(22, 72)
 $subLabel.Size = New-Object System.Drawing.Size(390, 24)
@@ -145,7 +156,7 @@ $timer.Add_Tick({
     $script:remaining--
     if ($script:remaining -le 0) {
         $timer.Stop()
-        $script:decision = "DENY"
+        $script:decision = if ($RemoteSupport) { "TIMEOUT" } else { "DENY" }
         $script:decided = $true
         $form.Close()
         return

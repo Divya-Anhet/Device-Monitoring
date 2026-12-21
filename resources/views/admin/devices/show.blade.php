@@ -111,9 +111,23 @@
                                 </button>
                                 @if ($device->platform === 'android')
                                     <span class="text-xs text-slate-600">Requires employee consent</span>
-                                    <button type="button" disabled class="text-sm text-slate-500" title="RustDesk must be configured and verified before remote support is available.">Start Remote Support</button>
                                 @endif
                             </form>
+
+                            @if (config('monitoring.remote_support.enabled'))
+                                <form method="POST" action="{{ route('admin.devices.remote-support.store', $device) }}">
+                                    @csrf
+                                    <button type="submit" :disabled="!live.remote_control_available"
+                                        class="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50">
+                                        Start Remote Support
+                                    </button>
+                                </form>
+                                <a href="{{ route('admin.devices.remote-support', $device) }}" class="text-sm font-semibold text-indigo-700">
+                                    Remote Support setup and history
+                                </a>
+                            @elseif ($device->platform === 'android')
+                                <button type="button" disabled class="text-sm text-slate-500" title="RustDesk support is disabled on this server.">Start Remote Support</button>
+                            @endif
 
                         <button
                             type="button"

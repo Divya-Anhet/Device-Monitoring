@@ -274,7 +274,7 @@ class DeviceController extends Controller
             'screen_session' => $visibleSession,
             'screen_view_available' => $device->reportedScreenView()
                 && ($device->platform !== 'android' || \App\Models\DeviceSupportConsent::currentFor($device) !== null),
-            'remote_control_available' => false,
+            'remote_control_available' => \App\Services\RemoteSupport::unavailableReason($device) === null,
             'latest_command' => $latestCommand ? [
                 'id' => $latestCommand->id,
                 'type' => $latestCommand->type,

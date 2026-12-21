@@ -28,6 +28,11 @@ return [
         'frame_max_bytes' => (int) env('SCREEN_VIEW_FRAME_MAX_BYTES', 1500000),
         'frame_stale_seconds' => (int) env('SCREEN_VIEW_FRAME_STALE_SECONDS', 15),
     ],
+    'remote_support' => [
+        'enabled' => (bool) env('RUSTDESK_SUPPORT_ENABLED', false),
+        'audit_url' => env('RUSTDESK_AUDIT_URL'),
+        'audit_token' => env('RUSTDESK_AUDIT_TOKEN'),
+    ],
     'android' => [
         'package' => 'com.company.deviceagent',
         'apk_url' => env('ANDROID_AGENT_APK_URL'),

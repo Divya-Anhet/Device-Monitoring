@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
@@ -112,6 +113,7 @@ class AgentService : Service() {
             "AgentService.onDestroy enrolled=${Store.enrolled} adminLocked=${Store.adminLocked} graceLocked=${Store.graceLocked}"
         )
         ScreenShareRequests.update(this, null)
+        RemoteSupportActivity.update(this, null)
         LockController.onLockStateChanged = null
         if (screenReceiverRegistered) {
             runCatching { unregisterReceiver(screenReceiver) }
@@ -185,6 +187,7 @@ class AgentService : Service() {
 
     private suspend fun loop() {
         var interval = 30
+        var nextInventorySyncAt = 0L
         if (Store.effectiveLocked) {
             LockController.enforceIfLocked(this)
             syncLockReceiver(true)
@@ -224,12 +227,16 @@ class AgentService : Service() {
                     Store.supportConsentVersion = json.optInt("support_consent_version")
                     val session = json.optJSONObject("screen_session")
                     val notified = withContext(Dispatchers.Main) {
+                        RemoteSupportActivity.update(this@AgentService, json.optJSONObject("remote_support"))
                         ScreenShareRequests.update(this@AgentService, session)
                     }
                     if (notified && session?.optString("status") == "requested") {
                         runCatching { Api.acknowledgeScreenShare(session.getLong("id")) }
                     }
                     LockController.refreshUi()
+                    if (SystemClock.elapsedRealtime() >= nextInventorySyncAt && syncInstalledApps()) {
+                        nextInventorySyncAt = SystemClock.elapsedRealtime() + 6 * 3600_000L
+                    }
                 } else {
                     Log.e(TAG, "heartbeat non-OK status=${r.code} msg=${r.message}")
                     if (r.code != 401) {
@@ -240,11 +247,6 @@ class AgentService : Service() {
                 }
                 UsageCollector.collect(this)
                 ActivityQueue.flush()
-                if (System.currentTimeMillis() - Store.lastAppsSync > 6 * 3600_000L) {
-                    val appRes = Api.applications(AppInventory.collect(this))
-                    Log.i(TAG, "applications sync status=${appRes.code}")
-                    if (appRes.ok) Store.lastAppsSync = System.currentTimeMillis()
-                }
             } catch (e: Exception) {
                 Log.e(TAG, "heartbeat cycle failed: ${e.message}", e)
                 recordReachability(succeeded = false)
@@ -254,6 +256,22 @@ class AgentService : Service() {
             withTimeoutOrNull(interval * 1000L) {
                 wakeupChannel.receive()
             }
+        }
+    }
+
+    private fun syncInstalledApps(): Boolean {
+        return try {
+            val apps = AppInventory.collect(this)
+            if (apps.length() == 0) {
+                Log.w(TAG, "Installed applications not available; will retry")
+                return false
+            }
+            val response = Api.applications(apps)
+            Log.i(TAG, "Applications sync HTTP ${response.code}, entries=${apps.length()}")
+            response.ok
+        } catch (e: Exception) {
+            Log.w(TAG, "Applications sync failed (${e.javaClass.simpleName}); will retry")
+            false
         }
     }
 

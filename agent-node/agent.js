@@ -12,6 +12,7 @@ const { getEnrollmentData, getHeartbeatTelemetry } = require('./sysinfo');
 const CommandExecutor = require('./commands');
 const { LockManager } = require('./lock_manager');
 const { ScreenManager } = require('./screen_manager');
+const { RemoteSupport } = require('./remote_support');
 const { DpapiSecretStore } = require('./secret_store');
 const { OfflineUnlockQueue } = require('./offline_unlock_queue');
 const WindowTracker = require('./window_tracker');
@@ -346,6 +347,7 @@ async function main() {
   }
   lockManager.startWatchdog();
 
+  const remoteSupport = new RemoteSupport(apiClient);
   const screenManager = new ScreenManager({
     baseDir: __dirname,
     apiClient,
@@ -506,6 +508,9 @@ async function main() {
         : await getHeartbeatTelemetry(currentLockedState, currentUsername, overlayRunning);
 
       // Production upgrade note: pair polling heartbeat with WebSockets push channel for sub-second sync.
+      if (!isMockMode && remoteSupport.rustDeskPath) {
+        telemetry.capabilities = { remote_control: true };
+      }
       const res = await apiClient.heartbeat(telemetry);
       const hbDurationMs = Date.now() - hbStartedAt;
 
@@ -556,6 +561,11 @@ async function main() {
         }
       } else {
         logger.warn('Deferring heartbeat admin_locked sync until pending offline unlock events are acknowledged');
+      }
+
+      if (!isMockMode) {
+        remoteSupport.update(res.admin_locked || !readyForAdminReconcile ? null : res.remote_support)
+          .catch(err => logger.warn(`Remote support request failed (HTTP ${err.status || 'unavailable'})`));
       }
 
       // Run screen viewing consent/streaming asynchronously without blocking heartbeat loop

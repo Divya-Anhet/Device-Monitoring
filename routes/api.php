@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\BrowserActivityController;
 use App\Http\Controllers\Api\DeviceEnrollmentController;
+use App\Http\Controllers\Api\DeviceRemoteSupportController;
 use App\Http\Controllers\Api\DeviceScreenSessionController;
 use App\Http\Middleware\AuthenticateDeviceToken;
 use Illuminate\Support\Facades\Route;
@@ -38,6 +39,7 @@ Route::prefix('v1/devices')->group(function () {
         Route::post('/uninstall', [DeviceEnrollmentController::class, 'uninstall'])->name('api.v1.devices.uninstall');
         Route::post('/commands/{command}/result', [DeviceEnrollmentController::class, 'updateCommandResult'])->name('api.v1.devices.commands.result');
         Route::post('/offline-unlock-event', [DeviceEnrollmentController::class, 'offlineUnlockEvent'])->name('api.v1.devices.offline-unlock-event');
+        Route::post('/remote-support/{session}/respond', [DeviceRemoteSupportController::class, 'respond']);
         Route::post('/support-consent', [DeviceEnrollmentController::class, 'acceptSupportConsent']);
         Route::post('/screen-sessions/{session}/acknowledge', [DeviceScreenSessionController::class, 'acknowledge']);
         Route::post('/screen-sessions/{session}/respond', [DeviceScreenSessionController::class, 'respond'])->name('api.v1.devices.screen-sessions.respond');

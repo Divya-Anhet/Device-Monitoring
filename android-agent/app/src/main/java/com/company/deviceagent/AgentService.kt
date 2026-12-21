@@ -113,6 +113,7 @@ class AgentService : Service() {
             "AgentService.onDestroy enrolled=${Store.enrolled} adminLocked=${Store.adminLocked} graceLocked=${Store.graceLocked}"
         )
         ScreenShareRequests.update(this, null)
+        RemoteSupportActivity.update(this, null)
         LockController.onLockStateChanged = null
         if (screenReceiverRegistered) {
             runCatching { unregisterReceiver(screenReceiver) }
@@ -226,6 +227,7 @@ class AgentService : Service() {
                     Store.supportConsentVersion = json.optInt("support_consent_version")
                     val session = json.optJSONObject("screen_session")
                     val notified = withContext(Dispatchers.Main) {
+                        RemoteSupportActivity.update(this@AgentService, json.optJSONObject("remote_support"))
                         ScreenShareRequests.update(this@AgentService, session)
                     }
                     if (notified && session?.optString("status") == "requested") {

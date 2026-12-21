@@ -73,6 +73,11 @@ object Api {
         base() + "/support-consent", "/support-consent", JSONObject().put("version", Consent.VERSION), true
     )
 
+    fun respondToRemoteSupport(id: Long, allow: Boolean): Res {
+        check(isHttps(Store.serverUrl)) { "Remote support requires HTTPS." }
+        return post(base() + "/remote-support/$id/respond", "/remote-support/respond", JSONObject().put("allow", allow), true)
+    }
+
     fun heartbeat(body: JSONObject) =
         post(base() + "/heartbeat", "/heartbeat", body, true)
 

@@ -31,7 +31,7 @@ object SysInfo {
         return JSONObject()
             .put("capabilities", JSONObject()
                 .put("screen_view", ScreenShareRequests.canNotify(c) && Api.isHttps(Store.serverUrl))
-                .put("remote_control", false))
+                .put("remote_control", RemoteSupportActivity.canReceive(c)))
             .put("model", "${Build.MANUFACTURER} ${Build.MODEL}")
             .put("battery_level", if (level in 0..100) level else JSONObject.NULL)
             .put("battery_status", status)

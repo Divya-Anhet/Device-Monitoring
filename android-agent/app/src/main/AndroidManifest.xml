@@ -50,6 +50,9 @@
             </intent-filter>
         </activity>
 
+        <activity android:name=".RemoteSupportActivity" android:exported="false"
+            android:excludeFromRecents="true" />
+
         <activity android:name=".ScreenShareActivity" android:exported="false"
             android:excludeFromRecents="true" />
 

@@ -16,6 +16,7 @@ use App\Models\DeviceSupportConsent;
 use App\Models\ScreenSession;
 use App\Services\AuditLogger;
 use App\Services\OfflineUnlockService;
+use App\Services\RemoteSupport;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -298,6 +299,10 @@ class DeviceEnrollmentController extends Controller
                 'remote_control' => $request->boolean('capabilities.remote_control'),
             ];
         }
+        if ($device->platform === 'windows' && (RemoteSupport::enabled() || $request->has('capabilities.remote_control'))) {
+            $request->validate(['capabilities.remote_control' => ['sometimes', 'boolean']]);
+            $telemetryData['capabilities'] = ['remote_control' => $request->boolean('capabilities.remote_control')];
+        }
         $telemetryData['last_seen_at'] = now();
         $telemetryData['ip_address'] = $request->ip();
 
@@ -384,6 +389,7 @@ class DeviceEnrollmentController extends Controller
             'admin_locked' => (bool) $device->admin_locked,
             'lock_message' => 'This device has been locked by your administrator',
             'screen_session' => $screenSessionPayload,
+            ...(RemoteSupport::enabled() ? ['remote_support' => RemoteSupport::invitation($device)] : []),
             'pending_commands' => $pendingCommands,
         ]);
     }

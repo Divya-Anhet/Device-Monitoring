@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
@@ -112,6 +113,7 @@ class AgentService : Service() {
             "AgentService.onDestroy enrolled=${Store.enrolled} adminLocked=${Store.adminLocked} graceLocked=${Store.graceLocked}"
         )
         ScreenShareRequests.update(this, null)
+        RemoteSupportActivity.update(this, null)
         LockController.onLockStateChanged = null
         if (screenReceiverRegistered) {
             runCatching { unregisterReceiver(screenReceiver) }
@@ -186,6 +188,7 @@ class AgentService : Service() {
     private suspend fun loop() {
         var interval = 30
         DeviceOwnerSetup.apply(this)
+        var nextInventorySyncAt = 0L
         if (Store.effectiveLocked) {
             LockController.enforceIfLocked(this)
             syncLockReceiver(true)
@@ -209,6 +212,8 @@ class AgentService : Service() {
                 val r = Api.heartbeat(SysInfo.build(this))
                 if (r.ok && r.json != null) {
                     val json = r.json
+                    runCatching { CommandHandler.reportRestart(this) }
+                        .onFailure { Log.w(TAG, "Restart result will retry", it) }
                     Store.lastSuccessfulHeartbeatAt = System.currentTimeMillis()
                     recordReachability(succeeded = true)
                     // Heartbeat success clears ONLY the local offline-grace lock, never adminLocked.
@@ -231,12 +236,16 @@ class AgentService : Service() {
                     }
                     val session = json.optJSONObject("screen_session")
                     val notified = withContext(Dispatchers.Main) {
+                        RemoteSupportActivity.update(this@AgentService, json.optJSONObject("remote_support"))
                         ScreenShareRequests.update(this@AgentService, session)
                     }
                     if (notified && session?.optString("status") == "requested") {
                         runCatching { Api.acknowledgeScreenShare(session.getLong("id")) }
                     }
                     LockController.refreshUi()
+                    if (SystemClock.elapsedRealtime() >= nextInventorySyncAt && syncInstalledApps()) {
+                        nextInventorySyncAt = SystemClock.elapsedRealtime() + 6 * 3600_000L
+                    }
                 } else {
                     Log.e(TAG, "heartbeat non-OK status=${r.code} msg=${r.message}")
                     if (r.code != 401) {
@@ -247,11 +256,8 @@ class AgentService : Service() {
                 }
                 UsageCollector.collect(this)
                 ActivityQueue.flush()
-                if (System.currentTimeMillis() - Store.lastAppsSync > 6 * 3600_000L) {
-                    val appRes = Api.applications(AppInventory.collect(this))
-                    Log.i(TAG, "applications sync status=${appRes.code}")
-                    if (appRes.ok) Store.lastAppsSync = System.currentTimeMillis()
-                }
+                runCatching { BrowserEventQueue.flush(this) }
+                    .onFailure { Log.w(TAG, "Work Browser reporting will retry", it) }
             } catch (e: Exception) {
                 Log.e(TAG, "heartbeat cycle failed: ${e.message}", e)
                 recordReachability(succeeded = false)
@@ -261,6 +267,22 @@ class AgentService : Service() {
             withTimeoutOrNull(interval * 1000L) {
                 wakeupChannel.receive()
             }
+        }
+    }
+
+    private fun syncInstalledApps(): Boolean {
+        return try {
+            val apps = AppInventory.collect(this)
+            if (apps.length() == 0) {
+                Log.w(TAG, "Installed applications not available; will retry")
+                return false
+            }
+            val response = Api.applications(apps)
+            Log.i(TAG, "Applications sync HTTP ${response.code}, entries=${apps.length()}")
+            response.ok
+        } catch (e: Exception) {
+            Log.w(TAG, "Applications sync failed (${e.javaClass.simpleName}); will retry")
+            false
         }
     }
 
@@ -322,16 +344,23 @@ class AgentService : Service() {
             "heartbeat parsed admin_locked=$adminLocked pending_commands=$cmdCount grace=${Store.offlineGraceSeconds}s next_interval=${interval}s"
         )
 
+        var restartId: Long? = null
         if (cmds != null) {
             for (i in 0 until cmds.length()) {
                 val c = cmds.getJSONObject(i)
-                CommandHandler.run(this, c.getLong("id"), c.getString("type"), c.optJSONObject("payload"))
+                val type = c.getString("type")
+                if (type == "restart") {
+                    restartId = c.getLong("id")
+                } else {
+                    CommandHandler.run(this, c.getLong("id"), type, c.optJSONObject("payload"))
+                }
             }
         }
 
-        // Server's admin_locked flag remains authoritative even if no pending command arrived
+        // Apply the server lock state before a restart can interrupt the agent.
         LockController.apply(this, adminLocked, lockMessage, fromCommand = false)
         syncLockReceiver(Store.effectiveLocked)
+        restartId?.let { CommandHandler.run(this, it, "restart", null) }
 
         return interval
     }

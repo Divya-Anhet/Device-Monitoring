@@ -1,6 +1,7 @@
 const DEFAULT_SERVER_ORIGIN = 'https://monitor.araza.co.in';
 const alarmName = 'send-browser-activity';
 const maxPending = 1000;
+const unsupportedBrowser = 'This browser does not provide both the browser history and completed download APIs required for reporting.';
 let pendingWork = Promise.resolve();
 
 function isAllowedServerOrigin(origin) {
@@ -45,6 +46,8 @@ async function postEvents(settings, events) {
 }
 
 async function enable(settings) {
+  if (!registerActivityListeners()) return { ok: false, problem: unsupportedBrowser };
+
   let response;
   try {
     response = await postEvents(settings, []);
@@ -60,7 +63,6 @@ async function enable(settings) {
     return { ok: false, problem: 'The server could not verify the browser key (HTTP ' + response.status + ').' };
   }
 
-  registerActivityListeners();
   await chrome.storage.local.set({ settings: { ...settings, enabledAt: Date.now() }, queue: [], problem: '' });
   await chrome.alarms.create(alarmName, { periodInMinutes: 0.5 });
   await updateBadge('ON', '#166534');
@@ -112,15 +114,21 @@ async function flush() {
 
 async function restoreReporting() {
   const { settings, problem } = await chrome.storage.local.get(['settings', 'problem']);
-  if (settings && await chrome.permissions.contains({
+  if (!settings) return;
+
+  if (await chrome.permissions.contains({
     permissions: ['history', 'downloads'], origins: [settings.hostPattern]
   })) {
+    if (!registerActivityListeners()) {
+      await disable(unsupportedBrowser);
+      return;
+    }
     if (!await chrome.alarms.get(alarmName)) {
       await chrome.alarms.create(alarmName, { periodInMinutes: 0.5 });
     }
     await updateBadge(problem ? '!' : 'ON', problem ? '#b91c1c' : '#166534');
-  } else if (settings) {
-    await disable('Chrome permissions were removed. Enable reporting again to resume.');
+  } else {
+    await disable('Browser permissions were removed. Enable reporting again to resume.');
   }
 }
 
@@ -170,8 +178,13 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
 });
 
 function handleVisit(item) {
-  if (!item.url || !Number.isFinite(item.lastVisitTime)) return;
-  const url = new URL(item.url);
+  if (!item.url || item.incognito || !Number.isFinite(item.lastVisitTime)) return;
+  let url;
+  try {
+    url = new URL(item.url);
+  } catch {
+    return;
+  }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return;
   const page = url.origin + url.pathname;
   if (page.length <= 4096) enqueue({ type: 'visit', url: page }, item.lastVisitTime);
@@ -192,8 +205,11 @@ function handleDownload(change) {
 function registerActivityListeners() {
   const visited = chrome.history?.onVisited;
   const changed = chrome.downloads?.onChanged;
-  if (visited && !visited.hasListener(handleVisit)) visited.addListener(handleVisit);
-  if (changed && !changed.hasListener(handleDownload)) changed.addListener(handleDownload);
+  if (!visited?.addListener || !changed?.addListener || typeof chrome.downloads.search !== 'function') return false;
+
+  if (!visited.hasListener(handleVisit)) visited.addListener(handleVisit);
+  if (!changed.hasListener(handleDownload)) changed.addListener(handleDownload);
+  return true;
 }
 
 chrome.permissions.onAdded.addListener(registerActivityListeners);

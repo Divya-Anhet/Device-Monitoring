@@ -5,6 +5,8 @@ import android.content.pm.ApplicationInfo
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.time.Instant
+import java.time.ZoneOffset
 
 object AppInventory {
     /** name=label, version=versionName, publisher=package id (more useful than vendor on Android). */
@@ -17,17 +19,26 @@ object AppInventory {
             val isSystem = ai.flags and ApplicationInfo.FLAG_SYSTEM != 0 &&
                 ai.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP == 0
             if (isSystem && pm.getLaunchIntentForPackage(pi.packageName) == null) continue
+            val name = field(pm.getApplicationLabel(ai).toString(), 255) ?: pi.packageName
+            val installedAt = pi.firstInstallTime.takeIf { it > 0 }?.let {
+                Instant.ofEpochMilli(it).atOffset(ZoneOffset.UTC).toLocalDate()
+            }?.takeIf { it.year in 1000..9999 }
+            val apkSize = ai.sourceDir?.let { File(it).length() }?.takeIf { it > 0 }
             arr.put(
                 JSONObject()
-                    .put("name", pm.getApplicationLabel(ai).toString())
-                    .put("version", pi.versionName ?: "")
-                    .put("publisher", pi.packageName)
-                    .put("installed_at", Fmt.date(pi.firstInstallTime))
-                    .put("size", sizeLabel(File(ai.sourceDir).length()))
+                    .put("name", name)
+                    .put("version", field(pi.versionName, 100) ?: JSONObject.NULL)
+                    .put("publisher", field(pi.packageName, 255) ?: JSONObject.NULL)
+                    .put("installed_at", installedAt?.toString() ?: JSONObject.NULL)
+                    .put("size", apkSize?.let(::sizeLabel) ?: JSONObject.NULL)
             )
         }
         return arr
     }
+
+    private fun field(value: String?, maxLength: Int): String? =
+        value?.trim()?.take(maxLength)?.trimEnd { Character.isHighSurrogate(it) || it.isWhitespace() }
+            ?.takeIf { it.isNotEmpty() }
 
     private fun sizeLabel(b: Long) = if (b >= 1024L * 1024 * 1024) Fmt.gb(b) else "%.0f MB".format(b / 1024.0 / 1024.0)
 }

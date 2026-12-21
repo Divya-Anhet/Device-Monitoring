@@ -25,6 +25,37 @@
 4. Confirm the viewer shows the approved capture. Tap **Stop sharing** in the device notification and confirm the viewer ends and the session appears in the **Screen Sessions** report.
 5. Repeat once with **Deny** and once by stopping from the dashboard. Confirm the denied request displays no frames.
 
+### Test Android restart, work browsing, and removal on the live server
+
+Use a spare company-owned Android phone or tablet. Deploy the matching Laravel changes to the live dashboard through your normal release process, then install Device Agent **1.0.7** as a signed release APK built for that dashboard's **HTTPS** URL. Use the same signing key as the installed APK for an in-place update. Open Device Agent, verify the displayed server, and confirm the dashboard shows the test device **Online**. Keep enrollment codes and browser keys out of screenshots and logs.
+
+**Remote restart**
+
+1. On a manually enrolled Device Admin device, check that the dashboard's **Restart** button is disabled after a fresh heartbeat.
+2. For the positive test, use a spare device already provisioned as **Device Owner**, or provision a factory-new test device through your approved QR setup using the live server. Check that Device Agent shows **Device Owner: true**.
+3. Save open work. From the live dashboard, open that device, choose **Restart**, and confirm.
+4. Verify Android actually reboots. Unlock the device normally, then wait for its next check-in. Under **Command History**, verify **Success** with **Android restarted and checked in**. If the system rejects the restart, verify the command reports **Failed** instead.
+
+**Work Browser visits and downloads**
+
+1. On the live dashboard, open the test device's **Chrome Activity** page and generate a browser key. Generating a key replaces any existing extension key for that device.
+2. In Device Agent, tap **Work Browser**, then **Enable reporting**. Review the notice, enter that device's browser key, and verify the page shows **Reporting is on for this browser**.
+3. Open a benign HTTPS test page in Work Browser. If available, include a harmless query string in the URL. Download a small public HTTPS file from the page and wait for Android's download-completed notification.
+4. Wait for the next heartbeat, then check the dashboard's **Browser History** for the page without the query string, and **Download History** for the completed file name. Start a download and cancel it before completion to verify no completion entry appears.
+5. Tap **Stop reporting** and repeat with a different page and file. Verify neither is added after another check-in. Visits in standalone Chrome are outside this flow.
+6. To test remote revocation, enable reporting with a valid key again, revoke the key in the dashboard, and visit a new page. Verify it is rejected on upload. Reopen Work Browser and verify that reporting is off.
+
+Use direct HTTPS downloads for this test. Work Browser transfers public files through Android Download Manager. Browser-session cookies and blob downloads are outside this flow.
+
+**Removal alert** (run last on the manually enrolled test device)
+
+1. With the device online and unlocked, open Device Agent and tap **Notify IT and remove Device Agent**. Review the notice and tap **Notify IT and continue**.
+2. Verify the live dashboard immediately shows an **Agent Uninstall Alert** for the device and shows it offline. Then tap **Continue** on the device and confirm **Uninstall** in Android.
+3. Verify Device Agent is gone from the device. Dismiss the alert in the dashboard. If you cancel the Android uninstall prompt, the app remains installed with enrollment already ended and requires a fresh enrollment token.
+4. To check error handling, temporarily disconnect a separate test device, start the in-app removal flow, and verify Android's uninstall prompt only appears after the server acknowledges the removal request.
+
+Android delivers its own uninstall confirmation after the app alerts the dashboard. A direct removal from Android Settings bypasses that in-app reporting flow. Device Owner removal remains an IT-managed offboarding operation.
+
 ## 2. Backend Environment Keys (`.env`)
 | Key | Default | Purpose |
 | :--- | :--- | :--- |

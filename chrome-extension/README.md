@@ -8,4 +8,10 @@ After enabling reporting, visit a website and complete a download. Allow up to a
 
 Reporting starts at opt-in. Visits include the website and path, with credentials, query strings, and fragments stripped. Completed downloads include the base file name and its final extension. Reporting excludes incognito and retains a local queue of up to 1,000 events during temporary connection failures. Events already uploaded remain visible after reporting stops.
 
+## Android work-browser pilot
+
+The Device Agent app does not collect Chrome history or scan shared Downloads. On Android, pilot this extension in a separate, authorized work browser. Vivaldi 8.2 or newer supports loading unpacked extensions. Consult [Vivaldi's Android instructions](https://help.vivaldi.com/android/android-tools/extensions-on-android/) and verify both event APIs on the exact browser build before rollout.
+
+Enroll the Android device, open **Chrome Activity** for that device, and generate a browser key. In the work browser on the phone, load this extension, open setup, and enter the dashboard's HTTPS origin, device ID and key. Enable reporting. If the browser cannot supply both visit and completed-download APIs, setup shows a compatibility error. Test a fresh page visit and complete a small download after opting in, then check both history tabs. Capture proof after navigating away from the one-time key display.
+
 Zone and location can be assigned in **Device Details**. For screen viewing, open an online Windows device and request screen access. The employee approves the session on the endpoint and can stop it there at any time.

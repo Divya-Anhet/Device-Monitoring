@@ -18,6 +18,7 @@ use App\Models\ScreenSession;
 use App\Models\SecurityAlert;
 use App\Services\AuditLogger;
 use App\Services\OfflineUnlockService;
+use App\Services\RemoteSupport;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -318,6 +319,7 @@ class DeviceEnrollmentController extends Controller
                 'capabilities.tamper_protection' => ['sometimes', 'string', 'in:full,limited'],
                 'capabilities.consent_valid' => ['sometimes', 'boolean'],
                 'capabilities.extension_policy_enforced' => ['sometimes', 'boolean'],
+                'capabilities.restart' => ['sometimes', 'boolean'],
             ]);
 
             $caps = $request->input('capabilities');
@@ -329,6 +331,7 @@ class DeviceEnrollmentController extends Controller
                 'tamper_protection' => $caps['tamper_protection'] ?? ($device->capabilities['tamper_protection'] ?? 'limited'),
                 'consent_valid' => $device->hasValidConsent('remote_control'),
                 'extension_policy_enforced' => array_key_exists('extension_policy_enforced', $caps) ? (bool) $caps['extension_policy_enforced'] : ($device->capabilities['extension_policy_enforced'] ?? false),
+                'restart' => array_key_exists('restart', $caps) ? (bool) $caps['restart'] : ($device->capabilities['restart'] ?? false),
             ]);
 
             if (($device->capabilities['tamper_protection'] ?? null) === 'full' && ($telemetryData['capabilities']['tamper_protection'] ?? null) === 'limited') {
@@ -337,6 +340,10 @@ class DeviceEnrollmentController extends Controller
             if ($device->platform === 'windows' && $device->browser_token_hash && ($telemetryData['capabilities']['extension_policy_enforced'] ?? true) === false) {
                 SecurityAlert::raiseOnce($device, 'extension_stopped', "Browser extension enterprise policy is not enforced on [{$device->device_uid}].", 'medium');
             }
+        }
+        if ($device->platform === 'windows' && (RemoteSupport::enabled() || $request->has('capabilities.remote_control'))) {
+            $request->validate(['capabilities.remote_control' => ['sometimes', 'boolean']]);
+            $telemetryData['capabilities'] = ['remote_control' => $request->boolean('capabilities.remote_control')];
         }
         $telemetryData['last_seen_at'] = now();
         $telemetryData['ip_address'] = $request->ip();
@@ -426,6 +433,7 @@ class DeviceEnrollmentController extends Controller
             'admin_locked' => (bool) $device->admin_locked,
             'lock_message' => 'This device has been locked by your administrator',
             'screen_session' => $screenSessionPayload,
+            ...(RemoteSupport::enabled() ? ['remote_support' => RemoteSupport::invitation($device)] : []),
             'pending_commands' => $pendingCommands,
         ]);
     }
@@ -714,9 +722,8 @@ class DeviceEnrollmentController extends Controller
         /** @var \App\Models\Device $device */
         $device = $request->get('device');
 
-        $device->installedApplications()->delete();
-
-        $appsData = collect($request->applications)->map(function ($app) use ($device) {
+        $syncedAt = now();
+        $appsData = collect($request->validated('applications'))->map(function ($app) use ($device, $syncedAt) {
             return [
                 'device_id' => $device->id,
                 'name' => $app['name'],
@@ -724,12 +731,23 @@ class DeviceEnrollmentController extends Controller
                 'publisher' => $app['publisher'] ?? null,
                 'installed_at' => ! empty($app['installed_at']) ? Carbon::parse($app['installed_at'])->format('Y-m-d') : null,
                 'size' => $app['size'] ?? null,
-                'created_at' => now(),
-                'updated_at' => now(),
+                'created_at' => $syncedAt,
+                'updated_at' => $syncedAt,
             ];
         })->all();
 
-        DeviceInstalledApplication::insert($appsData);
+        DB::transaction(function () use ($device, $appsData) {
+            $currentDevice = Device::lockForUpdate()->findOrFail($device->id);
+            abort_unless(
+                $currentDevice->isEnrolled() && $currentDevice->api_token_hash === $device->api_token_hash,
+                Response::HTTP_UNAUTHORIZED
+            );
+
+            $currentDevice->installedApplications()->delete();
+            foreach (array_chunk($appsData, 100) as $batch) {
+                DeviceInstalledApplication::insert($batch);
+            }
+        });
 
         return response()->json([
             'message' => 'Applications successfully synchronized.',
@@ -746,11 +764,21 @@ class DeviceEnrollmentController extends Controller
         /** @var \App\Models\Device $device */
         $device = $request->get('device');
 
-        $device->update([
+        $attributes = [
             'uninstalled_at' => now(),
             'uninstall_acknowledged_at' => null,
             'api_token_hash' => null,
-        ]);
+        ];
+
+        if ($device->platform === 'android') {
+            $updated = Device::whereKey($device->id)
+                ->where('api_token_hash', $device->api_token_hash)
+                ->where('admin_locked', false)
+                ->update($attributes + ['browser_token_hash' => null]);
+            abort_unless($updated === 1, 409, 'Device is locked or its enrollment changed. Contact IT.');
+        } else {
+            $device->update($attributes);
+        }
 
         ScreenSession::where('device_id', $device->id)
             ->whereIn('status', ['requested', 'active'])

@@ -288,9 +288,10 @@ class DeviceController extends Controller
             'admin_locked_at_formatted' => $device->admin_locked_at?->copy()->timezone($timezone)->format('M d, Y H:i'),
             'admin_locked_by_name' => $device->adminLocker?->name,
             'screen_session' => $visibleSession,
+            'restart_available' => $device->supportsRestart(),
             'screen_view_available' => $device->reportedScreenView()
                 && ($device->platform !== 'android' || \App\Models\DeviceSupportConsent::currentFor($device) !== null),
-            'remote_control_available' => $device->reportedRemoteControl(),
+            'remote_control_available' => $device->reportedRemoteControl() || \App\Services\RemoteSupport::unavailableReason($device) === null,
             'remote_session' => $visibleRemoteSession,
             'tamper_protection' => $device->capabilities['tamper_protection'] ?? 'limited',
             'device_owner' => (bool) ($device->capabilities['device_owner'] ?? false),

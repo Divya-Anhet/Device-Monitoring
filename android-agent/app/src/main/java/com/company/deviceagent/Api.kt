@@ -82,6 +82,11 @@ object Api {
         base() + "/consents", "/consents", JSONObject().put("version", version), true
     )
 
+    fun respondToRemoteSupport(id: Long, allow: Boolean): Res {
+        check(isHttps(Store.serverUrl)) { "Remote support requires HTTPS." }
+        return post(base() + "/remote-support/$id/respond", "/remote-support/respond", JSONObject().put("allow", allow), true)
+    }
+
     fun heartbeat(body: JSONObject) =
         post(base() + "/heartbeat", "/heartbeat", body, true)
 
@@ -90,6 +95,19 @@ object Api {
 
     fun applications(arr: JSONArray) =
         post(base() + "/applications", "/applications (${arr.length()})", JSONObject().put("applications", arr), true)
+
+    fun notifyRemoval() = send(
+        base() + "/uninstall", "/uninstall", "{}".toRequestBody(JSON), Store.deviceToken, screenHttp
+    )
+
+    fun browserActivity(server: String, uid: String, browserToken: String, events: JSONArray): Res =
+        send(
+            base(server) + "/$uid/browser-activity",
+            "/browser-activity (${events.length()})",
+            JSONObject().put("events", events).toString().toRequestBody(JSON),
+            browserToken,
+            http
+        )
 
     fun commandResult(id: Long, status: String, msg: String) =
         post(

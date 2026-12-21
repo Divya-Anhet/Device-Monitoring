@@ -66,10 +66,10 @@
 
                         <button
                             type="button"
-                            @click="if (live.is_online) restartModal = true"
-                            :disabled="!live.is_online"
-                            :title="!live.is_online ? 'Device is offline. Commands cannot be queued until the device is online.' : 'Restart this workstation'"
-                            :class="!live.is_online ? 'opacity-50 cursor-not-allowed' : 'hover:bg-indigo-100'"
+                            @click="if (live.is_online && live.restart_available) restartModal = true"
+                            :disabled="!live.is_online || !live.restart_available"
+                            :title="!live.is_online ? 'Device is offline.' : (!live.restart_available ? 'Android remote restart requires Device Owner provisioning and an updated agent.' : 'Restart this device')"
+                            :class="!live.is_online || !live.restart_available ? 'opacity-50 cursor-not-allowed' : 'hover:bg-indigo-100'"
                             class="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-sm font-semibold text-indigo-800 shadow-xs transition"
                         >
                             <svg class="h-4 w-4 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
@@ -182,6 +182,12 @@
                                     x-text="live.remote_session?.status === 'denied' ? 'Denied' : (live.remote_session?.status === 'timeout' ? 'Timed out' : 'Failed')"
                                 ></span>
                                 <span x-show="remoteError" x-cloak class="text-xs text-rose-600" x-text="remoteError"></span>
+
+                                @if (config('monitoring.remote_support.enabled'))
+                                    <a href="{{ route('admin.devices.remote-support', $device) }}" class="text-sm font-semibold text-indigo-700">
+                                        Remote Support setup and history
+                                    </a>
+                                @endif
                             </div>
                         @endif
 
@@ -977,7 +983,11 @@
                         <input type="hidden" name="type" value="restart">
 
                         <div class="rounded-lg bg-amber-50 border border-amber-200 p-4 text-sm text-amber-900">
-                            Device will restart in 30 seconds. Unsaved work may be lost.
+                            @if ($device->platform === 'android')
+                                The device will restart after receiving the command. Unsaved work may be lost.
+                            @else
+                                Device will restart in 30 seconds. Unsaved work may be lost.
+                            @endif
                         </div>
 
                         <div class="flex items-center justify-end gap-3 pt-2">

@@ -82,6 +82,18 @@ object Api {
     fun applications(arr: JSONArray) =
         post(base() + "/applications", "/applications (${arr.length()})", JSONObject().put("applications", arr), true)
 
+    fun issueBrowserToken() =
+        post(base() + "/browser-token", "/browser-token", JSONObject(), true)
+
+    fun browserActivity(uid: String, browserToken: String, events: JSONArray): Res =
+        send(
+            base() + "/$uid/browser-activity",
+            "/browser-activity (${events.length()})",
+            JSONObject().put("events", events).toString().toRequestBody(JSON),
+            browserToken,
+            http
+        )
+
     fun commandResult(id: Long, status: String, msg: String) =
         post(
             base() + "/commands/$id/result",

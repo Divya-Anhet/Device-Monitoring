@@ -36,7 +36,9 @@ object Store {
     var openStart: Long get() = l("open_start"); set(v) = l("open_start", v)
     var usageCursor: Long get() = l("usage_cursor"); set(v) = l("usage_cursor", v)
     var idleStart: Long get() = l("idle_start"); set(v) = l("idle_start", v)
-    var lastAppsSync: Long get() = l("apps_sync"); set(v) = l("apps_sync", v)
+    var browserToken: String get() = s("browser_token"); set(v) = s("browser_token", v)
+    var downloadCursorMs: Long get() = l("download_cursor_ms"); set(v) = l("download_cursor_ms", v)
+    var browserQueueJson: String get() = s("browser_queue"); set(v) = s("browser_queue", v)
 
     /** Server-reconciled admin lock (never set by local grace timeout). */
     var adminLocked: Boolean
@@ -111,6 +113,7 @@ object Store {
     fun clearEnrollment() {
         deviceToken = ""
         deviceUid = ""
+        browserToken = ""
         supportConsentVersion = 0
         deviceSecret = ""
         adminLocked = false

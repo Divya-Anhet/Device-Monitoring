@@ -1,5 +1,5 @@
 body {
-  width: 320px;
+  width: min(320px, 100vw);
   margin: 0;
   font: 14px/1.5 system-ui, sans-serif;
   color: #0f172a;

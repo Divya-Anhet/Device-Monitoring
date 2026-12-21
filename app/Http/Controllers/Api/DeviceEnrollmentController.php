@@ -629,9 +629,8 @@ class DeviceEnrollmentController extends Controller
         /** @var \App\Models\Device $device */
         $device = $request->get('device');
 
-        $device->installedApplications()->delete();
-
-        $appsData = collect($request->applications)->map(function ($app) use ($device) {
+        $syncedAt = now();
+        $appsData = collect($request->validated('applications'))->map(function ($app) use ($device, $syncedAt) {
             return [
                 'device_id' => $device->id,
                 'name' => $app['name'],
@@ -639,12 +638,23 @@ class DeviceEnrollmentController extends Controller
                 'publisher' => $app['publisher'] ?? null,
                 'installed_at' => ! empty($app['installed_at']) ? Carbon::parse($app['installed_at'])->format('Y-m-d') : null,
                 'size' => $app['size'] ?? null,
-                'created_at' => now(),
-                'updated_at' => now(),
+                'created_at' => $syncedAt,
+                'updated_at' => $syncedAt,
             ];
         })->all();
 
-        DeviceInstalledApplication::insert($appsData);
+        DB::transaction(function () use ($device, $appsData) {
+            $currentDevice = Device::lockForUpdate()->findOrFail($device->id);
+            abort_unless(
+                $currentDevice->isEnrolled() && $currentDevice->api_token_hash === $device->api_token_hash,
+                Response::HTTP_UNAUTHORIZED
+            );
+
+            $currentDevice->installedApplications()->delete();
+            foreach (array_chunk($appsData, 100) as $batch) {
+                DeviceInstalledApplication::insert($batch);
+            }
+        });
 
         return response()->json([
             'message' => 'Applications successfully synchronized.',

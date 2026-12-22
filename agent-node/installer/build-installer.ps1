@@ -55,6 +55,7 @@ if (-not $npmCmd) {
 $excludedExactFiles = @(
     'config.json',
     'build_config.json',
+    'secrets.dpapi',
     'device_secret.dpapi',
     'offline_queue.json',
     'offline_unlock_queue.json',
@@ -69,7 +70,7 @@ $excludedExactFiles = @(
 )
 $excludedDirs = @('node_modules', 'logs', 'installer', '.git')
 $includedRuntimeExtensions = @('.js', '.ps1', '.bat')
-$includedExactFiles = @('package.json', 'package-lock.json', 'README.md', 'INSTALL.txt', 'config.sample.json')
+$includedExactFiles = @('package.json', 'package-lock.json', 'README.md', 'INSTALL.txt', 'config.sample.json', 'MONITORING_POLICY.txt')
 
 foreach ($entry in (Get-ChildItem -LiteralPath $agentDir -Force | Sort-Object Name)) {
     $name = $entry.Name
@@ -115,9 +116,24 @@ if (-not (Test-Path -LiteralPath $stagedSampleConfig)) {
     [System.IO.File]::WriteAllText($stagedSampleConfig, $sampleContent + [Environment]::NewLine, (New-Object System.Text.UTF8Encoding($false)))
 }
 
-# Copy VBS launcher and portable node.exe into staging dir
+# Copy VBS launcher, migration helper, and portable node.exe into staging dir
 Copy-Item -LiteralPath $vbsFile -Destination (Join-Path $stageDir 'run-agent.vbs') -Force
+Copy-Item -LiteralPath (Join-Path $installerDir 'migrate-legacy-agent.ps1') -Destination (Join-Path $stageDir 'migrate-legacy-agent.ps1') -Force
 Copy-Item -LiteralPath $nodeExeSource -Destination (Join-Path $stageDir 'node.exe') -Force
+
+# Compile C# Windows Service wrapper (DeviceAgentService.exe) into staging dir
+$serviceCs = Join-Path $agentDir 'service\DeviceAgentService.cs'
+$serviceExe = Join-Path $stageDir 'DeviceAgentService.exe'
+$cscExe = Get-ChildItem 'C:\Windows\Microsoft.NET\Framework64' -Recurse -Filter 'csc.exe' -ErrorAction SilentlyContinue |
+    Sort-Object FullName -Descending |
+    Select-Object -First 1 -ExpandProperty FullName
+if (-not $cscExe) {
+    throw '.NET Framework csc.exe was not found under C:\Windows\Microsoft.NET\Framework64'
+}
+& $cscExe /nologo /target:exe /optimize+ /r:System.ServiceProcess.dll "/out:$serviceExe" $serviceCs
+if ($LASTEXITCODE -ne 0) {
+    throw "Failed to compile DeviceAgentService.cs (exit $LASTEXITCODE)"
+}
 
 # Secret scan on staged application files (before npm ci)
 $stagedFilesToScan = Get-ChildItem -LiteralPath $stageDir -Recurse -File -Force | Where-Object { $_.Extension.ToLowerInvariant() -ne '.exe' }

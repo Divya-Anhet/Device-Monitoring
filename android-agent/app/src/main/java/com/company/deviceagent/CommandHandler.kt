@@ -2,9 +2,11 @@ package com.company.deviceagent
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import org.json.JSONObject
+import java.time.Instant
 
 object CommandHandler {
     private const val TAG = "DeviceAgent"
@@ -18,6 +20,10 @@ object CommandHandler {
         Log.i(TAG, "cmd executing id=$id type=$type")
         if (type == "restart") {
             restart(c, id)
+            return
+        }
+        if (type == "wipe") {
+            wipe(c, id, payload)
             return
         }
         val (status, msg) = try {
@@ -73,6 +79,8 @@ object CommandHandler {
                         "success" to "Server URL updated to $newUrl"
                     }
                 }
+                "install_app" -> AppDeployer.install(c, payload)
+                "uninstall_app" -> AppDeployer.uninstall(c, payload)
                 else -> "failed" to "Unsupported command on Android: $type"
             }
         } catch (e: Exception) {
@@ -124,6 +132,39 @@ object CommandHandler {
         val result = Api.commandResult(id, "success", "Android restarted and checked in")
         if (result.ok || result.code in listOf(401, 403, 404, 422)) {
             Store.pendingRestart = ""
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun wipe(c: Context, id: Long, payload: JSONObject?) {
+        val expiresAt = payload?.optString("expires_at", "")?.trim() ?: ""
+        if (expiresAt.isNotEmpty()) {
+            val expired = runCatching { Instant.now().isAfter(Instant.parse(expiresAt)) }.getOrDefault(false)
+            if (expired) {
+                Api.commandResult(id, "failed", "expired: Wipe command exceeded TTL")
+                Store.markExecuted(id)
+                return
+            }
+        }
+        if (!DeviceOwnerSetup.isOwner(c)) {
+            Api.commandResult(id, "failed", "Device Owner required for wipe")
+            Store.markExecuted(id)
+            return
+        }
+
+        // Send Success status to server BEFORE executing wipe
+        Api.commandResult(id, "success", "Executing device wipe")
+        Store.markExecuted(id)
+
+        try {
+            val dpm = DeviceOwnerSetup.dpm(c)
+            if (Build.VERSION.SDK_INT >= 34) {
+                dpm.wipeDevice(0)
+            } else {
+                dpm.wipeData(0)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Android wipe failed: ${e.message}", e)
         }
     }
 }

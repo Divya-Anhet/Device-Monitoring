@@ -148,6 +148,7 @@ class MainActivity : Activity() {
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
             )
         })
+        DebugTools.attachDebugActions(this, box)
     }
 
     private fun addCheckRow(label: String, ok: Boolean, onFix: () -> Unit) {

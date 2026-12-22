@@ -1,7 +1,12 @@
 const fs = require('fs');
 const path = require('path');
 
-const LOG_FILE = path.join(__dirname, 'agent.log');
+const LOG_DIR = process.env.DEVICE_MONITORING_DATA_DIR
+  ? path.resolve(process.env.DEVICE_MONITORING_DATA_DIR)
+  : process.argv.includes('--service')
+    ? path.join(process.env.ProgramData || 'C:\\ProgramData', 'DeviceAgent')
+    : __dirname;
+const LOG_FILE = path.join(LOG_DIR, 'agent.log');
 const MAX_LOG_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB rotation
 
 function log(level, message, meta = null) {
@@ -21,7 +26,7 @@ function log(level, message, meta = null) {
     if (fs.existsSync(LOG_FILE)) {
       const stats = fs.statSync(LOG_FILE);
       if (stats.size > MAX_LOG_SIZE_BYTES) {
-        const oldFile = path.join(__dirname, 'agent.log.1');
+        const oldFile = path.join(LOG_DIR, 'agent.log.1');
         if (fs.existsSync(oldFile)) fs.unlinkSync(oldFile);
         fs.renameSync(LOG_FILE, oldFile);
       }

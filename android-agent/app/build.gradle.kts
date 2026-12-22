@@ -34,7 +34,7 @@ android {
     }
     buildTypes {
         debug {
-            manifestPlaceholders["cleartext"] = "true"   // local http dev server only
+            manifestPlaceholders["cleartext"] = "false"   // HTTPS mandatory even in test/debug builds
             buildConfigField("String", "SERVER_URL", "\"${escapeBuildConfigString(debugServerUrl)}\"")
         }
         release {
@@ -44,10 +44,13 @@ android {
         }
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
-    kotlinOptions { jvmTarget = "17" }
+    kotlinOptions { jvmTarget = "21" }
+    kotlin {
+        jvmToolchain(21)
+    }
 }
 
 dependencies {

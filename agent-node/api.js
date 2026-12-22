@@ -173,6 +173,18 @@ class ApiClient {
       body: JSON.stringify({ reason }),
     });
   }
+
+  async reportPolicyStatus(policyProfileId, version, status, settingResults = {}) {
+    return this.request('/policy-status', {
+      method: 'POST',
+      body: JSON.stringify({
+        policy_profile_id: policyProfileId,
+        version,
+        status,
+        setting_results: settingResults,
+      }),
+    });
+  }
 }
 
 module.exports = ApiClient;

@@ -5,31 +5,40 @@
 #>
 param(
     [string]$InstallDir = "C:\Program Files\DeviceAgent",
-    [string]$NodeExe = "C:\Program Files\nodejs\node.exe",
+    [string]$DataDir = "C:\ProgramData\DeviceAgent",
+    [string]$NodeExe = "C:\Program Files\DeviceAgent\node.exe",
     [string]$ServerUrl = "https://monitor.araza.co.in",
     [string]$DeviceUid = "",
     [string]$BrowserKey = "",
-    [string]$ChromeExtensionId = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    [string]$ChromeExtensionId = "kfhcmfhabhkpmoddeoliegffkkpaaomd",
     [string]$ExtensionUpdateUrl = "https://monitor.araza.co.in/downloads/extension-update.xml"
 )
 
 $ErrorActionPreference = "Stop"
 $ServiceName = "DeviceMonitoringAgent"
 
-Write-Host "1. Securing install directory ACLs ($InstallDir)..."
+Write-Host "1. Securing install directory ($InstallDir) and ProgramData ($DataDir) ACLs..."
 if (Test-Path $InstallDir) {
-    icacls.exe $InstallDir /inheritance:r
-    icacls.exe $InstallDir /grant "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F" "Users:(OI)(CI)RX"
+    icacls.exe $InstallDir /inheritance:r | Out-Null
+    icacls.exe $InstallDir /grant "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F" "Users:(OI)(CI)RX" | Out-Null
 }
+if (-not (Test-Path $DataDir)) {
+    New-Item -ItemType Directory -Path $DataDir -Force | Out-Null
+}
+icacls.exe $DataDir /inheritance:r | Out-Null
+icacls.exe $DataDir /grant "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F" | Out-Null
 
-Write-Host "2. Registering Windows Service under LocalSystem with recovery & restricted ACL..."
-$binPath = "`"$NodeExe`" `"$InstallDir\agent.js`""
+Write-Host "2. Registering Windows Service under LocalSystem with recovery & query-only user ACL (no deny ACEs)..."
+$serviceExe = Join-Path $InstallDir "DeviceAgentService.exe"
+$binPath = if (Test-Path $serviceExe) { "`"$serviceExe`"" } else { "`"$NodeExe`" `"$InstallDir\agent.js`" --service" }
 if (-not (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue)) {
     sc.exe create $ServiceName binPath= $binPath start= auto obj= LocalSystem DisplayName= "Company Device Monitoring Agent" | Out-Null
+} else {
+    sc.exe config $ServiceName binPath= $binPath start= auto obj= LocalSystem DisplayName= "Company Device Monitoring Agent" | Out-Null
 }
 sc.exe failure $ServiceName reset= 86400 actions= restart/5000/restart/10000/restart/30000 | Out-Null
-# Deny standard Users (BU) stop/pause/delete rights; allow SYSTEM (SY) and Administrators (BA) full control
-sc.exe sdset $ServiceName "D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)" | Out-Null
+# Allow-only ACEs: SYSTEM & Administrators get full control; Interactive/Service/Users get query-only rights
+sc.exe sdset $ServiceName "D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)(A;;CCLCSWLOCRRC;;;BU)" | Out-Null
 sc.exe start $ServiceName | Out-Null
 
 Write-Host "3. Registering SYSTEM watchdog Scheduled Task..."

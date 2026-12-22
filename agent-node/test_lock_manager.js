@@ -29,7 +29,7 @@ async function runTests() {
 
     // 2. DPAPI protected storage round-trip on Windows (plaintext never stored as plain JSON)
     if (process.platform === 'win32') {
-      const secretFile = path.join(tmpDir, 'device_secret.dpapi');
+      const secretFile = path.join(tmpDir, 'secrets.dpapi');
       const store = new DpapiSecretStore({ filePath: secretFile });
       const testSecret = 'a1'.repeat(32);
       store.save({ deviceSecret: testSecret, offlineGraceSeconds: 180 });
@@ -283,7 +283,7 @@ async function runTests() {
     const resetDir = fs.mkdtempSync(path.join(tmpDir, 'reset-401-'));
     fs.writeFileSync(path.join(resetDir, 'build_config.json'), '{"server_url":"http://52.66.178.114"}', 'utf8');
     fs.writeFileSync(path.join(resetDir, 'agent.log'), 'log line\n', 'utf8');
-    fs.writeFileSync(path.join(resetDir, 'device_secret.dpapi'), 'blob', 'utf8');
+    fs.writeFileSync(path.join(resetDir, 'secrets.dpapi'), 'blob', 'utf8');
     fs.writeFileSync(path.join(resetDir, 'lock_state.json'), '{}', 'utf8');
     fs.writeFileSync(path.join(resetDir, 'offline_unlock_queue.json'), '[]', 'utf8');
     fs.writeFileSync(path.join(resetDir, 'executed_commands.json'), '[]', 'utf8');
@@ -293,7 +293,7 @@ async function runTests() {
     assert.strictEqual(cfgObj.device_uid, undefined);
     assert.strictEqual(fs.existsSync(path.join(resetDir, 'build_config.json')), true);
     assert.strictEqual(fs.existsSync(path.join(resetDir, 'agent.log')), true);
-    assert.strictEqual(fs.existsSync(path.join(resetDir, 'device_secret.dpapi')), false);
+    assert.strictEqual(fs.existsSync(path.join(resetDir, 'secrets.dpapi')), false);
     assert.strictEqual(fs.existsSync(path.join(resetDir, 'lock_state.json')), false);
     assert.strictEqual(fs.existsSync(path.join(resetDir, 'offline_unlock_queue.json')), false);
     assert.strictEqual(fs.existsSync(path.join(resetDir, 'executed_commands.json')), false);

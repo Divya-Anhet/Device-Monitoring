@@ -26,7 +26,7 @@ object Consent {
         "You enable that permission separately in Android settings and can turn it off at any time. Accepting this notice authorizes neither screen capture nor input by itself."
 
     const val TEXT = "This device is company-owned and managed by your organization.\n\n" +
-        "Collected: device info, battery/storage/RAM, installed apps, app usage and screen time.\n" +
+        "Collected: device info, battery/storage/RAM, installed apps, app usage, screen-on time, and (only when enabled by policy) periodic device location.\n" +
         "Admin actions: lock, restart, and (with your approval) screen viewing.\n\n" +
         "Never collected: passwords, keystrokes, messages, camera or microphone data.\n" +
         "Screen viewing always asks for your approval and shows an indicator while active.\n\n" + SUPPORT_TEXT

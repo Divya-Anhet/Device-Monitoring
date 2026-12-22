@@ -56,3 +56,9 @@ For full tamper protection (`tamper_protection: full`):
 > 3. **Remote Control (RustDesk):** Authorized IT administrators may initiate remote support sessions. A visible indicator banner or persistent notification will always remain on screen while a remote session is active.
 >
 > Administrators can revoke this one-time consent at any time, which restores per-session Allow/Deny approval prompts.
+
+
+## Production Hardening & Infrastructure Status
+- Set `APP_DEBUG=false`, `FORCE_HTTPS=true`, and `HSTS_MAX_AGE=31536000` in `.env` (see `.env.example`).
+- WebSockets are **not** in use (`BROADCAST_CONNECTION=log`; live updates use 5-second HTTP polling on `/admin/devices/{device}/live` and device heartbeat polling).
+- Redis queue is **not** in use (`QUEUE_CONNECTION=database` in `.env.example` and `config/queue.php`).

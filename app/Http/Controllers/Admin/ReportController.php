@@ -461,4 +461,147 @@ class ReportController extends Controller
 
         return view('admin.reports.tamper-alerts', compact('records', 'devices'));
     }
+
+    /**
+     * Report 9: Device-wise Activity Report (with date filter and CSV export).
+     */
+    public function deviceActivity(Request $request): View|StreamedResponse
+    {
+        $devices = Device::orderBy('name')->get();
+        $timezone = config('app.timezone', 'UTC');
+
+        $query = DeviceActivity::with(['device.employee'])
+            ->when($request->filled('device_id'), fn ($q) => $q->where('device_id', $request->device_id))
+            ->when($request->filled('from'), fn ($q) => $q->whereDate('started_at', '>=', $request->from))
+            ->when($request->filled('to'), fn ($q) => $q->whereDate('started_at', '<=', $request->to))
+            ->latest('started_at')
+            ->latest('id');
+
+        if ($request->input('export') === 'csv') {
+            return CsvExportService::stream(
+                'device_activity_report_' . now()->format('Ymd_His') . '.csv',
+                ['Device', 'Device UID', 'Platform', 'Employee', 'Type', 'App / Event', 'Window Title', 'Duration (s)', 'Started At'],
+                function ($writer) use ($query, $timezone) {
+                    $query->chunk(500, function ($records) use ($writer, $timezone) {
+                        foreach ($records as $item) {
+                            $writer([
+                                $item->device?->name,
+                                $item->device?->device_uid,
+                                $item->device?->platform,
+                                $item->device?->employee?->name,
+                                $item->type,
+                                $item->app_name ?? $item->type,
+                                $item->window_title,
+                                $item->duration_seconds ?? 0,
+                                $item->started_at?->copy()->timezone($timezone)->toIso8601String(),
+                            ]);
+                        }
+                    });
+                }
+            );
+        }
+
+        $records = $query->paginate(20)->withQueryString();
+
+        return view('admin.reports.device-activity', compact('records', 'devices'));
+    }
+
+    /**
+     * Report 10: Employee-wise Activity Report (with date filter and CSV export).
+     */
+    public function employeeActivity(Request $request): View|StreamedResponse
+    {
+        $employees = Employee::orderBy('name')->get();
+        $timezone = config('app.timezone', 'UTC');
+
+        $query = DeviceActivity::with(['device.employee'])
+            ->when($request->filled('employee_id'), fn ($q) => $q->whereHas('device', fn ($d) => $d->where('employee_id', $request->employee_id)))
+            ->when($request->filled('from'), fn ($q) => $q->whereDate('started_at', '>=', $request->from))
+            ->when($request->filled('to'), fn ($q) => $q->whereDate('started_at', '<=', $request->to))
+            ->latest('started_at')
+            ->latest('id');
+
+        if ($request->input('export') === 'csv') {
+            return CsvExportService::stream(
+                'employee_activity_report_' . now()->format('Ymd_His') . '.csv',
+                ['Employee', 'Windows Username', 'Device', 'Device UID', 'Type', 'App / Event', 'Duration (s)', 'Started At'],
+                function ($writer) use ($query, $timezone) {
+                    $query->chunk(500, function ($records) use ($writer, $timezone) {
+                        foreach ($records as $item) {
+                            $writer([
+                                $item->device?->employee?->name ?? 'Unassigned',
+                                $item->windows_username,
+                                $item->device?->name,
+                                $item->device?->device_uid,
+                                $item->type,
+                                $item->app_name ?? $item->type,
+                                $item->duration_seconds ?? 0,
+                                $item->started_at?->copy()->timezone($timezone)->toIso8601String(),
+                            ]);
+                        }
+                    });
+                }
+            );
+        }
+
+        $records = $query->paginate(20)->withQueryString();
+
+        return view('admin.reports.employee-activity', compact('records', 'employees'));
+    }
+
+    /**
+     * Report 11: Screen Time Report (with date filter and CSV export).
+     */
+    public function screenTime(Request $request): View|StreamedResponse
+    {
+        $devices = Device::orderBy('name')->get();
+        $employees = Employee::orderBy('name')->get();
+
+        $query = DeviceActivity::query()
+            ->join('devices', 'device_activities.device_id', '=', 'devices.id')
+            ->leftJoin('employees', 'devices.employee_id', '=', 'employees.id')
+            ->where('device_activities.type', 'app_focus')
+            ->whereNotIn(DB::raw('COALESCE(device_activities.process_name, "")'), config('monitoring.ignored_system_processes', []))
+            ->when($request->filled('device_id'), fn ($q) => $q->where('devices.id', $request->device_id))
+            ->when($request->filled('employee_id'), fn ($q) => $q->where('devices.employee_id', $request->employee_id))
+            ->when($request->filled('from'), fn ($q) => $q->whereDate('device_activities.started_at', '>=', $request->from))
+            ->when($request->filled('to'), fn ($q) => $q->whereDate('device_activities.started_at', '<=', $request->to))
+            ->groupBy('devices.id', 'devices.name', 'devices.device_uid', 'devices.platform', 'employees.name')
+            ->select([
+                'devices.id as device_id',
+                'devices.name as device_name',
+                'devices.device_uid',
+                'devices.platform',
+                'employees.name as employee_name',
+                DB::raw('SUM(COALESCE(device_activities.duration_seconds, 0)) as total_seconds'),
+                DB::raw('COUNT(*) as event_count'),
+            ])
+            ->orderByDesc('total_seconds');
+
+        if ($request->input('export') === 'csv') {
+            $rows = $query->get();
+
+            return CsvExportService::stream(
+                'screen_time_report_' . now()->format('Ymd_His') . '.csv',
+                ['Device', 'Device UID', 'Platform', 'Employee', 'Mode', 'Total Seconds', 'Events'],
+                function ($writer) use ($rows) {
+                    foreach ($rows as $row) {
+                        $writer([
+                            $row->device_name,
+                            $row->device_uid,
+                            $row->platform,
+                            $row->employee_name ?? 'Unassigned',
+                            $row->platform === 'android' ? 'Screen-on time (no true idle)' : 'Active foreground time',
+                            (int) $row->total_seconds,
+                            (int) $row->event_count,
+                        ]);
+                    }
+                }
+            );
+        }
+
+        $records = $query->paginate(20)->withQueryString();
+
+        return view('admin.reports.screen-time', compact('records', 'devices', 'employees'));
+    }
 }

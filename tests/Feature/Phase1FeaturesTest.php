@@ -348,7 +348,7 @@ class Phase1FeaturesTest extends TestCase
         // Invalid command type rejected by Form Request
         $this->actingAs($this->adminUser)
             ->post(route('admin.devices.commands.store', $this->enrolledDevice), [
-                'type' => 'wipe',
+                'type' => 'format_disk',
             ])
             ->assertSessionHasErrors('type');
 

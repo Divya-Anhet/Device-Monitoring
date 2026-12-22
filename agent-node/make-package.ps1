@@ -34,6 +34,7 @@ $zipPath = Join-Path $distDir $zipName
 $excludedExactFiles = @(
     'config.json',
     'build_config.json',
+    'secrets.dpapi',
     'device_secret.dpapi',
     'offline_queue.json',
     'offline_unlock_queue.json',

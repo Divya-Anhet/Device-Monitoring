@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\IssueDeviceCommandRequest;
 use App\Models\Device;
 use App\Models\DeviceCommand;
+use App\Models\ManagedApp;
 use App\Models\ScreenSession;
 use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
@@ -51,11 +52,44 @@ class DeviceCommandController extends Controller
         }
 
         $admin = auth()->user();
-        $payload = $type === 'update_server_url'
-            ? ['server_url' => rtrim((string) $request->validated('server_url'), '/')]
-            : null;
+        $payload = null;
+        $expiresAt = null;
 
-        DB::transaction(function () use ($device, $type, $admin, $payload) {
+        if ($type === 'update_server_url') {
+            $payload = ['server_url' => rtrim((string) $request->validated('server_url'), '/')];
+        } elseif ($type === 'wipe') {
+            if (! $admin || ! $admin->isSuperAdmin()) {
+                return back()->with('error', 'Only super administrators can issue a device wipe.');
+            }
+            if (trim((string) $request->validated('confirm_device_name')) !== (string) $device->name) {
+                return back()->with('error', 'Device name confirmation did not match.');
+            }
+            $ttl = max(60, (int) config('monitoring.wipe.ttl_seconds', 3600));
+            $expiresAt = now()->addSeconds($ttl);
+            $payload = [
+                'expires_at' => $expiresAt->toIso8601String(),
+                'ttl_seconds' => $ttl,
+            ];
+        } elseif (in_array($type, ['install_app', 'uninstall_app'], true)) {
+            $managedApp = ManagedApp::find($request->validated('managed_app_id'));
+            if (! $managedApp || $managedApp->platform !== $device->platform) {
+                return back()->with('error', 'Selected managed app is not compatible with this device platform.');
+            }
+            if (ManagedApp::isProtectedAgentPackage($managedApp->package_id)) {
+                return back()->with('error', 'The monitoring agent itself cannot be targeted by managed app commands.');
+            }
+            $payload = [
+                'managed_app_id' => $managedApp->id,
+                'name' => $managedApp->name,
+                'package_id' => $managedApp->package_id,
+                'version' => $managedApp->version,
+                'download_url' => $managedApp->download_url,
+                'sha256' => strtolower($managedApp->sha256),
+                'silent_args' => $managedApp->silent_args,
+            ];
+        }
+
+        DB::transaction(function () use ($device, $type, $admin, $payload, $expiresAt) {
             if ($type === 'lock') {
                 $device->update([
                     'admin_locked' => true,
@@ -93,6 +127,7 @@ class DeviceCommandController extends Controller
                 'payload' => $payload,
                 'status' => 'pending',
                 'issued_by' => $admin?->id,
+                'expires_at' => $expiresAt,
             ]);
 
             AuditLogger::log("device.{$type}", $command, [
@@ -100,6 +135,8 @@ class DeviceCommandController extends Controller
                 'device_uid' => $device->device_uid,
                 'type' => $type,
                 'admin_name' => $admin?->name,
+                'managed_app_id' => $payload['managed_app_id'] ?? null,
+                'package_id' => $payload['package_id'] ?? null,
             ]);
         });
 

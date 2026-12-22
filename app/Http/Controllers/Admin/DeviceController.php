@@ -10,7 +10,9 @@ use App\Models\DeviceConsent;
 use App\Models\ScreenSession;
 use App\Models\SecurityAlert;
 use App\Models\DeviceActivity;
+use App\Models\DeviceLocation;
 use App\Models\Employee;
+use App\Models\ManagedApp;
 use App\Models\Zone;
 use App\Services\AuditLogger;
 use App\Services\OfflineUnlockService;
@@ -159,8 +161,10 @@ class DeviceController extends Controller
             ->get();
 
         $liveSnapshot = $this->buildLivePayload($device);
+        $managedApps = ManagedApp::where('platform', $device->platform)->orderBy('name')->get();
+        $latestLocation = DeviceLocation::where('device_id', $device->id)->latest('recorded_at')->first();
 
-        return view('admin.devices.show', compact('device', 'activeEmployees', 'liveSnapshot'));
+        return view('admin.devices.show', compact('device', 'activeEmployees', 'liveSnapshot', 'managedApps', 'latestLocation'));
     }
 
     public function updateAssetCode(Request $request, Device $device): RedirectResponse

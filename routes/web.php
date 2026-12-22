@@ -7,7 +7,9 @@ use App\Http\Controllers\Admin\DeviceBrowserController;
 use App\Http\Controllers\Admin\DeviceCommandController;
 use App\Http\Controllers\Admin\DeviceController;
 use App\Http\Controllers\Admin\EmployeeController;
+use App\Http\Controllers\Admin\ManagedAppController;
 use App\Http\Controllers\Admin\PlacementMasterController;
+use App\Http\Controllers\Admin\PolicyProfileController;
 use App\Http\Controllers\Admin\RemoteSessionController;
 use App\Http\Controllers\Admin\RemoteSupportController;
 use App\Http\Controllers\Admin\ReportController;
@@ -26,6 +28,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
     Route::middleware('guest')->group(function () {
         Route::get('/login', [AuthController::class, 'showLoginForm'])->name('login');
         Route::post('/login', [AuthController::class, 'login'])->name('login.submit');
+        Route::get('/two-factor', [AuthController::class, 'showTwoFactor'])->name('two-factor.show');
+        Route::post('/two-factor', [AuthController::class, 'verifyTwoFactor'])->middleware('throttle:10,1')->name('two-factor.verify');
     });
 
     // Authenticated Super Admin Routes
@@ -33,6 +37,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/', fn () => redirect()->route('admin.dashboard'));
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
         Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+        Route::post('/two-factor/enable', [AuthController::class, 'enableTwoFactor'])->name('two-factor.enable');
+        Route::post('/two-factor/disable', [AuthController::class, 'disableTwoFactor'])->name('two-factor.disable');
 
         Route::prefix('master')->name('masters.')->group(function () {
             Route::get('/zones', [PlacementMasterController::class, 'zones'])->name('zones');
@@ -83,6 +89,18 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::patch('/employees/{employee}/toggle-status', [EmployeeController::class, 'toggleStatus'])->name('employees.toggle-status');
         Route::resource('employees', EmployeeController::class);
 
+        // Managed App Catalog
+        Route::get('/apps', [ManagedAppController::class, 'index'])->name('apps.index');
+        Route::post('/apps', [ManagedAppController::class, 'store'])->name('apps.store');
+        Route::delete('/apps/{managedApp}', [ManagedAppController::class, 'destroy'])->name('apps.destroy');
+
+        // Policy Profiles
+        Route::get('/policies', [PolicyProfileController::class, 'index'])->name('policies.index');
+        Route::post('/policies', [PolicyProfileController::class, 'store'])->name('policies.store');
+        Route::patch('/policies/{policyProfile}', [PolicyProfileController::class, 'update'])->name('policies.update');
+        Route::post('/policies/{policyProfile}/assign', [PolicyProfileController::class, 'assign'])->name('policies.assign');
+        Route::delete('/policies/{policyProfile}', [PolicyProfileController::class, 'destroy'])->name('policies.destroy');
+
         // Reports
         Route::prefix('reports')->name('reports.')->group(function () {
             Route::get('/login-logout', [ReportController::class, 'loginLogout'])->name('login-logout');
@@ -93,6 +111,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('/remote-sessions', [ReportController::class, 'remoteSessions'])->name('remote-sessions');
             Route::get('/consents', [ReportController::class, 'consents'])->name('consents');
             Route::get('/tamper-alerts', [ReportController::class, 'tamperAlerts'])->name('tamper-alerts');
+            Route::get('/device-activity', [ReportController::class, 'deviceActivity'])->name('device-activity');
+            Route::get('/employee-activity', [ReportController::class, 'employeeActivity'])->name('employee-activity');
+            Route::get('/screen-time', [ReportController::class, 'screenTime'])->name('screen-time');
         });
 
         // Audit Logs

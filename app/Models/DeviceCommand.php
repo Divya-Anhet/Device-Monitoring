@@ -19,6 +19,9 @@ class DeviceCommand extends Model
         'restart' => 'Restart Device',
         'start_remote_session' => 'Start Remote Control',
         'update_server_url' => 'Update Server URL',
+        'wipe' => 'Wipe Device',
+        'install_app' => 'Install Managed App',
+        'uninstall_app' => 'Uninstall Managed App',
     ];
 
     protected $fillable = [
@@ -29,6 +32,7 @@ class DeviceCommand extends Model
         'issued_by',
         'result_message',
         'sent_at',
+        'expires_at',
         'completed_at',
     ];
 
@@ -37,6 +41,7 @@ class DeviceCommand extends Model
         return [
             'payload' => 'array',
             'sent_at' => 'datetime',
+            'expires_at' => 'datetime',
             'completed_at' => 'datetime',
         ];
     }

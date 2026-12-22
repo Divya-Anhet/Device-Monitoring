@@ -17,7 +17,7 @@ const { DEFAULT_OFFLINE_GRACE_SECONDS } = require('./offline_unlock_crypto');
 class DpapiSecretStore {
   constructor(options = {}) {
     this.baseDir = options.baseDir || __dirname;
-    this.filePath = options.filePath || path.join(this.baseDir, 'device_secret.dpapi');
+    this.filePath = options.filePath || path.join(this.baseDir, 'secrets.dpapi');
     this.protectFn = options.protectFn || ((plainJson) => this.dpapiProtect(plainJson));
     this.unprotectFn = options.unprotectFn || ((blobBase64) => this.dpapiUnprotect(blobBase64));
   }
@@ -73,40 +73,61 @@ class DpapiSecretStore {
   load() {
     try {
       if (!fs.existsSync(this.filePath)) {
-        return { deviceSecret: '', offlineGraceSeconds: DEFAULT_OFFLINE_GRACE_SECONDS };
+        return { deviceSecret: '', apiToken: '', offlineGraceSeconds: DEFAULT_OFFLINE_GRACE_SECONDS };
       }
       const blob = fs.readFileSync(this.filePath, 'utf8').trim();
       if (!blob) {
-        return { deviceSecret: '', offlineGraceSeconds: DEFAULT_OFFLINE_GRACE_SECONDS };
+        return { deviceSecret: '', apiToken: '', offlineGraceSeconds: DEFAULT_OFFLINE_GRACE_SECONDS };
       }
       const rawJson = this.unprotectFn(blob);
       const parsed = JSON.parse(rawJson);
       const grace = parseInt(parsed?.offline_grace_seconds, 10);
       return {
         deviceSecret: typeof parsed?.device_secret === 'string' ? parsed.device_secret : '',
+        apiToken: typeof parsed?.api_token === 'string' ? parsed.api_token : '',
         offlineGraceSeconds:
           Number.isFinite(grace) && grace > 0 ? grace : DEFAULT_OFFLINE_GRACE_SECONDS,
       };
     } catch (err) {
       logger.warn('Failed to load DPAPI secret store; offline unlock disabled until re-enroll', err.message);
-      return { deviceSecret: '', offlineGraceSeconds: DEFAULT_OFFLINE_GRACE_SECONDS };
+      return { deviceSecret: '', apiToken: '', offlineGraceSeconds: DEFAULT_OFFLINE_GRACE_SECONDS };
     }
   }
 
-  save({ deviceSecret, offlineGraceSeconds }) {
+  save({ deviceSecret, apiToken, offlineGraceSeconds }) {
+    const existing = fs.existsSync(this.filePath) ? this.load() : null;
+    const nextSecret =
+      deviceSecret !== undefined
+        ? (typeof deviceSecret === 'string' ? deviceSecret : '')
+        : (existing?.deviceSecret || '');
+    const nextToken =
+      apiToken !== undefined
+        ? (typeof apiToken === 'string' ? apiToken : '')
+        : (existing?.apiToken || '');
     const safeGrace =
       Number.isFinite(offlineGraceSeconds) && offlineGraceSeconds > 0
         ? Math.floor(offlineGraceSeconds)
-        : DEFAULT_OFFLINE_GRACE_SECONDS;
+        : (existing?.offlineGraceSeconds || DEFAULT_OFFLINE_GRACE_SECONDS);
 
     const payload = JSON.stringify({
-      device_secret: typeof deviceSecret === 'string' ? deviceSecret : '',
+      device_secret: nextSecret,
+      api_token: nextToken,
       offline_grace_seconds: safeGrace,
       updated_at: new Date().toISOString(),
     });
 
     const protectedBlob = this.protectFn(payload);
     fs.writeFileSync(this.filePath, protectedBlob, 'utf8');
+  }
+
+  clear() {
+    try {
+      if (fs.existsSync(this.filePath)) {
+        fs.unlinkSync(this.filePath);
+      }
+    } catch (err) {
+      logger.warn('Failed to clear DPAPI secret store', err.message);
+    }
   }
 
   updateOfflineGraceSeconds(graceSeconds) {
@@ -119,6 +140,7 @@ class DpapiSecretStore {
     }
     this.save({
       deviceSecret: current.deviceSecret,
+      apiToken: current.apiToken,
       offlineGraceSeconds: safeGrace,
     });
     return true;

@@ -63,11 +63,11 @@ object DeviceOwnerSetup {
 
         val restrictions = mutableListOf(
             UserManager.DISALLOW_APPS_CONTROL,
-            UserManager.DISALLOW_UNINSTALL_APPS,
-            UserManager.DISALLOW_FACTORY_RESET,
-            UserManager.DISALLOW_SAFE_BOOT
+            UserManager.DISALLOW_UNINSTALL_APPS
         )
         if (!BuildConfig.DEBUG) {
+            restrictions += UserManager.DISALLOW_FACTORY_RESET
+            restrictions += UserManager.DISALLOW_SAFE_BOOT
             restrictions += UserManager.DISALLOW_DEBUGGING_FEATURES
         }
         restrictions.forEach { r ->
@@ -80,6 +80,19 @@ object DeviceOwnerSetup {
         perms.forEach {
             runCatching {
                 d.setPermissionGrantState(a, pkg, it, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED)
+            }
+        }
+    }
+
+    fun grantLocationPermissions(c: Context) {
+        if (!isOwner(c)) return
+        val d = dpm(c); val a = admin(c); val pkg = c.packageName
+        listOf(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ).forEach { perm ->
+            runCatching {
+                d.setPermissionGrantState(a, pkg, perm, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED)
             }
         }
     }

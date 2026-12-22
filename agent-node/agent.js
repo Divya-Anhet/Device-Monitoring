@@ -24,10 +24,28 @@ const { flushActivityQueue } = require('./activity_uploader');
 const { startSetupServer, openBrowser, SETUP_PORT, SETUP_HOST } = require('./setup_server');
 const { acquireSingleInstanceLock } = require('./single_instance');
 const { resolveServerUrl } = require('./server_config');
+const { ServiceSessionCoordinator } = require('./ipc_bridge');
+const { PolicyManager } = require('./policy_manager');
 const pkg = require('./package.json');
 
-const CONFIG_FILE = path.join(__dirname, 'config.json');
 const isMockMode = process.argv.includes('--mock');
+const isServiceMode = process.argv.includes('--service');
+const isReEnrollMode = process.argv.includes('--re-enroll');
+const DATA_DIR = process.env.DEVICE_MONITORING_DATA_DIR
+  ? path.resolve(process.env.DEVICE_MONITORING_DATA_DIR)
+  : isServiceMode
+    ? path.join(process.env.ProgramData || 'C:\\ProgramData', 'DeviceAgent')
+    : __dirname;
+
+try {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+} catch (err) {
+  logger.warn(`Could not create DATA_DIR (${DATA_DIR})`, err.message);
+}
+
+const CONFIG_FILE = path.join(DATA_DIR, 'config.json');
 
 function loadConfig() {
   try {
@@ -42,20 +60,26 @@ function loadConfig() {
 
 function saveConfig(config) {
   try {
-    fs.writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2), 'utf8');
+    const sanitized = { ...(config || {}) };
+    delete sanitized.api_token;
+    fs.writeFileSync(CONFIG_FILE, JSON.stringify(sanitized, null, 2), 'utf8');
   } catch (err) {
     logger.error('Failed to save config.json', err.message);
   }
 }
 
-function clearEnrollmentStateFiles({ baseDir = __dirname, config = {}, saveConfigFn = saveConfig } = {}) {
+function clearEnrollmentStateFiles({ baseDir = DATA_DIR, config = {}, saveConfigFn = saveConfig } = {}) {
   if (config && typeof config === 'object') {
     delete config.api_token;
     delete config.device_uid;
+    if (isReEnrollMode) {
+      delete config.enrolled;
+    }
     saveConfigFn(config);
   }
 
   const filesToRemove = [
+    'secrets.dpapi',
     'device_secret.dpapi',
     'lock_state.json',
     'offline_unlock_queue.json',
@@ -151,12 +175,14 @@ async function performEnrollment(apiClient, enrollmentToken, config, secretStore
 
   config.api_token = enrollResult.device_token;
   config.device_uid = enrollResult.device_uid;
+  config.enrolled = true;
   saveConfig(config);
 
   if (secretStore) {
-    // Store device_secret and offline_grace_seconds using Windows DPAPI (never in config.json or logs)
+    // Store api_token, device_secret, and offline_grace_seconds using Windows DPAPI CurrentUser (never in config.json)
     try {
       secretStore.save({
+        apiToken: enrollResult.device_token || '',
         deviceSecret: enrollResult.device_secret || '',
         offlineGraceSeconds: enrollResult.offline_grace_seconds || 120,
       });
@@ -178,6 +204,11 @@ async function ensureEnrolled(config, apiClient, secretStore) {
   if (config.api_token) {
     logger.info(`Using existing device credentials. UID: [${config.device_uid || 'Unknown'}]`);
     return;
+  }
+
+  if (isServiceMode && config.enrolled === true && !isReEnrollMode) {
+    logger.error('Device was previously enrolled, but DPAPI credentials are missing/revoked. Admin re-enrollment (--re-enroll) is required; setup server remains disabled.');
+    process.exit(1);
   }
 
   const fixedServerUrl = config.server_url;
@@ -228,28 +259,30 @@ async function ensureEnrolled(config, apiClient, secretStore) {
         }
       }, 500);
 
-      // Console fallback option if user presses Ctrl+C or wants terminal entry
-      // Provide fallback prompt after 15 seconds or immediately if browser failed
-      const fallbackDelay = browserOpened ? 15000 : 2000;
-      setTimeout(async () => {
-        if (!config.api_token && setupHandle) {
-          console.log(`\x1b[33m[TIP]\x1b[0m Setup page still waiting at ${setupUrl}.`);
-          console.log(`      Or you can enter the enrollment token directly in this console:`);
-          const terminalToken = await askQuestion('Enter Enrollment Token (or leave blank to keep using browser): ');
-          if (terminalToken && !config.api_token) {
-            try {
-              await performEnrollment(apiClient, terminalToken.trim().toUpperCase(), config, secretStore);
-              if (setupHandle) {
-                await setupHandle.close().catch(() => {});
-                setupHandle = null;
+      if (!isServiceMode) {
+        // Console fallback option if user presses Ctrl+C or wants terminal entry
+        // Provide fallback prompt after 15 seconds or immediately if browser failed
+        const fallbackDelay = browserOpened ? 15000 : 2000;
+        setTimeout(async () => {
+          if (!config.api_token && setupHandle) {
+            console.log(`\x1b[33m[TIP]\x1b[0m Setup page still waiting at ${setupUrl}.`);
+            console.log(`      Or you can enter the enrollment token directly in this console:`);
+            const terminalToken = await askQuestion('Enter Enrollment Token (or leave blank to keep using browser): ');
+            if (terminalToken && !config.api_token) {
+              try {
+                await performEnrollment(apiClient, terminalToken.trim().toUpperCase(), config, secretStore);
+                if (setupHandle) {
+                  await setupHandle.close().catch(() => {});
+                  setupHandle = null;
+                }
+                resolve();
+              } catch (err) {
+                logger.error(`Console enrollment failed: ${err.message}`);
               }
-              resolve();
-            } catch (err) {
-              logger.error(`Console enrollment failed: ${err.message}`);
             }
           }
-        }
-      }, fallbackDelay);
+        }, fallbackDelay);
+      }
     });
   } catch (err) {
     logger.warn(`Could not start setup web server (${err.message}). Falling back to console prompt.`);
@@ -279,7 +312,7 @@ async function main() {
   }
 
   const instanceLock = acquireSingleInstanceLock({
-    lockFile: path.join(__dirname, 'agent.lock'),
+    lockFile: path.join(DATA_DIR, 'agent.lock'),
   });
 
   if (!instanceLock.acquired) {
@@ -291,7 +324,9 @@ async function main() {
     instanceLock.release();
   });
 
-  showTransparencyNotice();
+  if (!isServiceMode) {
+    showTransparencyNotice();
+  }
 
   if (isMockMode) {
     logger.info('*** RUNNING IN MOCK MODE (--mock) ***');
@@ -301,8 +336,23 @@ async function main() {
   const resolvedServer = resolveServerUrl({ config, baseDir: __dirname });
   config.server_url = resolvedServer.url;
   logger.info(`Configured monitoring server URL [${resolvedServer.url}] (source=${resolvedServer.source})`);
-  const secretStore = new DpapiSecretStore({ baseDir: __dirname });
-  const offlineUnlockQueue = new OfflineUnlockQueue({ baseDir: __dirname });
+  const secretStore = new DpapiSecretStore({ baseDir: DATA_DIR });
+
+  if (isReEnrollMode) {
+    if (!isServiceMode) {
+      logger.error('--re-enroll must run through the SYSTEM service (run: DeviceAgentService.exe --re-enroll). Refusing to write secrets under user DPAPI.');
+      process.exit(1);
+    }
+    logger.info('Service --re-enroll requested: clearing stored enrollment credentials and state.');
+    clearEnrollmentStateFiles({ baseDir: DATA_DIR, config });
+    process.exit(0);
+  }
+
+  const storedSecrets = secretStore.load();
+  if (storedSecrets.apiToken && !config.api_token) {
+    config.api_token = storedSecrets.apiToken;
+  }
+  const offlineUnlockQueue = new OfflineUnlockQueue({ baseDir: DATA_DIR });
   const apiClient = new ApiClient(config);
 
   // Run initial enrollment if unauthenticated
@@ -315,15 +365,33 @@ async function main() {
   let heartbeatTimer = null;
 
   // Initialize Modules
+  let sessionCoordinator = null;
+  const serviceNoopProc = () => ({ pid: 99999, killed: false, stdout: { on: () => {} }, stdin: { write: () => {}, destroyed: false }, on: () => {}, kill: () => {} });
   const lockManager = new LockManager({
-    baseDir: __dirname,
+    baseDir: DATA_DIR,
+    overlayScript: path.join(__dirname, 'lock_overlay.ps1'),
     config,
     isMockMode,
     secretStore,
     offlineUnlockQueue,
+    ...(isServiceMode
+      ? {
+          spawnFn: serviceNoopProc,
+          killFn: () => {},
+          isProcessAliveFn: () => true,
+          enableIpcServer: false,
+          cleanupOrphanOverlaysFn: () => 0,
+        }
+      : {}),
     checkReachableFn: () => apiClient.checkServerReachable(),
     onLockChange: (activityType) => {
       currentLockedState = activityType === 'lock';
+      if (sessionCoordinator) {
+        sessionCoordinator.setLocked(currentLockedState, {
+          message: lockManager.lockMessage,
+          challenge: lockManager.challenge || '000000',
+        });
+      }
       queue.push({
         client_event_id: uuidv4(),
         type: activityType,
@@ -361,6 +429,7 @@ async function main() {
   lockManager.startWatchdog();
 
   const remoteSupport = new RemoteSupport(apiClient);
+  const policyManager = new PolicyManager({ apiClient });
   const screenManager = new ScreenManager({
     baseDir: __dirname,
     apiClient,
@@ -385,7 +454,90 @@ async function main() {
   });
 
   // Start Tracker & Scanners
-  if (!isMockMode) {
+  if (isServiceMode) {
+    sessionCoordinator = new ServiceSessionCoordinator({
+      handlers: {
+        onSessionConnectedWhileLocked: (sid) => {
+          sessionCoordinator.sendToService({
+            type: 'lock',
+            session_id: sid,
+            message: lockManager.lockMessage,
+            challenge: lockManager.challenge || '000000',
+          });
+        },
+        onActivity: (msg) => {
+          queue.push(msg.activity);
+        },
+        onSessionEvent: (msg) => {
+          if (msg.username) currentUsername = msg.username;
+          if (msg.event_type === 'lock') currentLockedState = true;
+          if (msg.event_type === 'unlock') currentLockedState = false;
+          if (msg.event_type === 'logout') currentUsername = null;
+          queue.push({
+            client_event_id: uuidv4(),
+            type: msg.event_type,
+            windows_username: currentUsername,
+            started_at: msg.timestamp || formatDateTime(new Date()),
+            ...(msg.duration_seconds ? { duration_seconds: msg.duration_seconds } : {}),
+          });
+        },
+        onScreenConsentResult: async (msg) => {
+          try {
+            await apiClient.respondScreenSession(msg.screen_session_id, msg.decision, msg.remember);
+            if (msg.decision === 'allow') {
+              sessionCoordinator.sendToService({
+                type: 'screen_request',
+                session_id: msg.session_id,
+                screen_session_id: msg.screen_session_id,
+                status: 'active',
+              });
+            }
+          } catch (err) {
+            logger.warn('Failed to forward screen consent result', err.message);
+          }
+        },
+        onScreenFrame: async (msg) => {
+          try {
+            await apiClient.uploadScreenFrame(msg.screen_session_id, Buffer.from(msg.frame_base64, 'base64'));
+          } catch (err) {
+            logger.warn('Failed to upload relayed screen frame', err.message);
+          }
+        },
+        onScreenStop: async (msg) => {
+          try {
+            await apiClient.endScreenSession(msg.screen_session_id, msg.reason || 'employee_stopped');
+          } catch (err) {
+            logger.warn('Failed to end relayed screen session', err.message);
+          }
+        },
+        onOfflineUnlockAttempt: async (msg) => {
+          const result = await lockManager.submitOfflineCode(msg.code);
+          if (result && result.ok) {
+            sessionCoordinator.setLocked(false);
+          } else {
+            sessionCoordinator.sendToService({
+              type: 'lock_error',
+              session_id: msg.session_id,
+              message: result?.message || 'Invalid unlock code',
+            });
+          }
+        },
+      },
+    });
+
+    if (lockManager.adminLocked || lockManager.graceLocked) {
+      sessionCoordinator.setLocked(true, {
+        message: lockManager.lockMessage,
+        challenge: lockManager.challenge || '000000',
+      });
+    }
+
+    const stdinRl = readline.createInterface({ input: process.stdin });
+    stdinRl.on('line', (line) => sessionCoordinator.handleRawLine(line));
+    setInterval(() => sessionCoordinator.checkHeartbeats(), 2000);
+    appScanner.start();
+    setInterval(() => flushActivityQueue(apiClient).catch(() => {}), 10000);
+  } else if (!isMockMode) {
     await windowTracker.init();
     windowTracker.start(() => currentUsername);
     sessionMonitor.start();
@@ -607,10 +759,37 @@ async function main() {
           .catch(err => logger.warn(`Remote support request failed (HTTP ${err.status || 'unavailable'})`));
       }
 
+      if (res.policy && !isMockMode) {
+        policyManager.applyPolicy(res.policy).catch((err) => {
+          logger.warn(`Policy apply error: ${err?.message || err}`);
+        });
+      }
+
       // Run screen viewing consent/streaming asynchronously without blocking heartbeat loop
-      screenManager.handleHeartbeat(res.screen_session || null).catch((err) => {
-        logger.warn(`Screen manager heartbeat handler error: ${err?.message || err}`);
-      });
+      if (!isServiceMode) {
+        screenManager.handleHeartbeat(res.screen_session || null).catch((err) => {
+          logger.warn(`Screen manager heartbeat handler error: ${err?.message || err}`);
+        });
+      } else if (sessionCoordinator && sessionCoordinator.activeSessionId) {
+        if (res.screen_session) {
+          sessionCoordinator.sendToService({
+            type: 'screen_request',
+            session_id: sessionCoordinator.activeSessionId,
+            screen_session_id: res.screen_session.id,
+            status: res.screen_session.status,
+            admin_name: res.screen_session.admin_name,
+            requires_consent: res.screen_session.requires_consent,
+            consent_timeout_seconds: res.screen_session.consent_timeout_seconds,
+            frame_interval_seconds: res.screen_session.frame_interval_seconds,
+            max_duration_seconds: res.screen_session.max_duration_seconds,
+          });
+        } else {
+          sessionCoordinator.sendToService({
+            type: 'screen_stop',
+            session_id: sessionCoordinator.activeSessionId,
+          });
+        }
+      }
     } catch (err) {
       logger.warn(`Heartbeat warning (${err.message}). Will retry next cycle.`);
       if (err?.status === 401) {

@@ -6,6 +6,10 @@ on:
       - main
   workflow_dispatch:
 
+concurrency:
+  group: ec2-demo-deploy
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -22,20 +26,63 @@ jobs:
 
             cd /var/www/Device-Monitoring
 
-            echo "Updating source code..."
-            git pull --ff-only origin main
+            echo "=== Server & Environment Identity ==="
+            echo "Public IP: $(curl -s --max-time 5 https://checkip.amazonaws.com || echo unknown)"
+            echo "Branch before update: $(git branch --show-current)"
+            echo "Commit before update: $(git rev-parse --short HEAD)"
+            git status --short
 
-            echo "Installing dependencies..."
+            APP_ENV_VAL=$(grep -E '^APP_ENV=' .env | cut -d= -f2- | tr -d '"' | tr -d "'" || true)
+            DB_CONN_VAL=$(grep -E '^DB_CONNECTION=' .env | cut -d= -f2- | tr -d '"' | tr -d "'" || true)
+            DB_HOST_VAL=$(grep -E '^DB_HOST=' .env | cut -d= -f2- | tr -d '"' | tr -d "'" || true)
+            DB_PORT_VAL=$(grep -E '^DB_PORT=' .env | cut -d= -f2- | tr -d '"' | tr -d "'" || true)
+            DB_NAME_VAL=$(grep -E '^DB_DATABASE=' .env | cut -d= -f2- | tr -d '"' | tr -d "'" || true)
+            DB_USER_VAL=$(grep -E '^DB_USERNAME=' .env | cut -d= -f2- | tr -d '"' | tr -d "'" || true)
+            DB_PASS_VAL=$(grep -E '^DB_PASSWORD=' .env | cut -d= -f2- | tr -d '"' | tr -d "'" || true)
+            echo "APP_ENV=$APP_ENV_VAL DB_CONNECTION=$DB_CONN_VAL DB_HOST=$DB_HOST_VAL DB_DATABASE=$DB_NAME_VAL"
+
+            echo "=== Pre-Deployment Database Backup ==="
+            BACKUP_DIR="$HOME/db-backups"
+            mkdir -p "$BACKUP_DIR"
+            BACKUP_FILE="$BACKUP_DIR/backup_${DB_NAME_VAL}_$(date +%Y%m%d_%H%M%S).sql.gz"
+            if [ "$DB_CONN_VAL" = "mysql" ] && command -v mysqldump >/dev/null 2>&1; then
+              MYSQL_PWD="$DB_PASS_VAL" mysqldump -h "${DB_HOST_VAL:-127.0.0.1}" -P "${DB_PORT_VAL:-3306}" -u "$DB_USER_VAL" --single-transaction --quick "$DB_NAME_VAL" | gzip -c > "$BACKUP_FILE"
+              test -s "$BACKUP_FILE"
+              echo "Backup created and verified: $BACKUP_FILE ($(stat -c%s "$BACKUP_FILE") bytes)"
+            else
+              echo "Non-MySQL or mysqldump unavailable ($DB_CONN_VAL); skipping mysqldump."
+            fi
+
+            echo "=== Safe Git Sync (Preserving .env & storage) ==="
+            if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+              git stash push -m "auto-pre-deploy-$(date +%Y%m%d_%H%M%S)"
+            fi
+            git fetch origin main
+            git checkout main
+            if ! git merge --ff-only origin/main; then
+              echo "Fast-forward not possible; merging origin/main safely..."
+              git merge --no-edit -X theirs origin/main
+            fi
+            echo "Commit after update: $(git rev-parse --short HEAD)"
+
+            echo "=== Installing Dependencies & Building Assets ==="
             composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction
+            if command -v npm >/dev/null 2>&1; then
+              npm ci --no-audit --no-fund
+              npm run build
+            fi
 
-            echo "Running database migrations..."
+            echo "=== Running Database Migrations ==="
             php artisan migrate --force
 
-            echo "Refreshing Laravel cache..."
+            echo "=== Refreshing Laravel Cache & Workers ==="
             php artisan config:cache
             php artisan view:cache
+            php artisan route:cache
+            php artisan schedule:interrupt || true
+            php artisan queue:restart || true
 
-            echo "Refreshing scheduler..."
-            php artisan schedule:interrupt
-
+            echo "=== Post-Deploy Verification ==="
+            php -v | head -n 1
+            php artisan migrate:status | tail -n 10
             echo "Deployment completed successfully"

@@ -46,19 +46,22 @@ jobs:
             mkdir -p "$BACKUP_DIR"
             BACKUP_FILE="$BACKUP_DIR/backup_${DB_NAME_VAL}_$(date +%Y%m%d_%H%M%S).sql.gz"
             if [ "$DB_CONN_VAL" = "mysql" ] && command -v mysqldump >/dev/null 2>&1; then
-              MYSQL_PWD="$DB_PASS_VAL" mysqldump -h "${DB_HOST_VAL:-127.0.0.1}" -P "${DB_PORT_VAL:-3306}" -u "$DB_USER_VAL" --single-transaction --quick "$DB_NAME_VAL" | gzip -c > "$BACKUP_FILE"
+              MYSQL_PWD="$DB_PASS_VAL" mysqldump --no-tablespaces -h "${DB_HOST_VAL:-127.0.0.1}" -P "${DB_PORT_VAL:-3306}" -u "$DB_USER_VAL" --single-transaction --quick "$DB_NAME_VAL" | gzip -c > "$BACKUP_FILE"
               test -s "$BACKUP_FILE"
               echo "Backup created and verified: $BACKUP_FILE ($(stat -c%s "$BACKUP_FILE") bytes)"
             else
               echo "Non-MySQL or mysqldump unavailable ($DB_CONN_VAL); skipping mysqldump."
             fi
 
-            echo "=== Safe Git Sync (Preserving .env & storage) ==="
+            echo "=== Safe Git Sync (Preserving .env & storage symlink) ==="
+            if [ -L storage ]; then
+              git ls-files -z storage/ | xargs -0 -r git update-index --assume-unchanged || true
+            fi
             if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
               git stash push -m "auto-pre-deploy-$(date +%Y%m%d_%H%M%S)"
             fi
             git fetch origin main
-            git checkout main
+            git checkout main 2>/dev/null || git checkout -b main
             if ! git merge --ff-only origin/main; then
               echo "Fast-forward not possible; merging origin/main safely..."
               git merge --no-edit -X theirs origin/main

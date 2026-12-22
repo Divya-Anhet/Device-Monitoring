@@ -12,8 +12,10 @@ use App\Models\DeviceActivity;
 use App\Models\DeviceCommand;
 use App\Models\DeviceConsent;
 use App\Models\DeviceInstalledApplication;
+use App\Models\DevicePolicyStatus;
 use App\Models\DeviceStatusLog;
 use App\Models\DeviceSupportConsent;
+use App\Models\PolicyProfile;
 use App\Models\ScreenSession;
 use App\Models\SecurityAlert;
 use App\Services\AuditLogger;
@@ -446,6 +448,7 @@ class DeviceEnrollmentController extends Controller
             'lock_message' => 'This device has been locked by your administrator',
             'screen_session' => $screenSessionPayload,
             ...(RemoteSupport::enabled() ? ['remote_support' => RemoteSupport::invitation($device)] : []),
+            'policy' => PolicyProfile::effectiveForDevice($device),
             'pending_commands' => $pendingCommands,
         ]);
     }
@@ -818,5 +821,33 @@ class DeviceEnrollmentController extends Controller
             'message' => 'Agent uninstall recorded.',
             'device_uid' => $device->device_uid,
         ], Response::HTTP_OK);
+    }
+
+    public function reportPolicyStatus(Request $request): JsonResponse
+    {
+        /** @var Device $device */
+        $device = $request->get('device');
+
+        $data = $request->validate([
+            'policy_profile_id' => ['required', 'integer', 'exists:policy_profiles,id'],
+            'version' => ['required', 'integer', 'min:1'],
+            'status' => ['required', 'string', 'in:applied,partial,failed'],
+            'setting_results' => ['nullable', 'array'],
+        ]);
+
+        DevicePolicyStatus::updateOrCreate(
+            [
+                'device_id' => $device->id,
+                'policy_profile_id' => $data['policy_profile_id'],
+            ],
+            [
+                'applied_version' => $data['version'],
+                'status' => $data['status'],
+                'setting_results' => $data['setting_results'] ?? [],
+                'reported_at' => now(),
+            ]
+        );
+
+        return response()->json(['status' => 'recorded']);
     }
 }

@@ -82,6 +82,17 @@ object Api {
         base() + "/consents", "/consents", JSONObject().put("version", version), true
     )
 
+    fun reportPolicyStatus(policyId: Long, version: Int, status: String, settingResults: JSONObject) = post(
+        base() + "/policy-status",
+        "/policy-status",
+        JSONObject()
+            .put("policy_profile_id", policyId)
+            .put("version", version)
+            .put("status", status)
+            .put("setting_results", settingResults),
+        true
+    )
+
     fun respondToRemoteSupport(id: Long, allow: Boolean): Res {
         check(isHttps(Store.serverUrl)) { "Remote support requires HTTPS." }
         return post(base() + "/remote-support/$id/respond", "/remote-support/respond", JSONObject().put("allow", allow), true)

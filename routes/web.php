@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\DeviceController;
 use App\Http\Controllers\Admin\EmployeeController;
 use App\Http\Controllers\Admin\ManagedAppController;
 use App\Http\Controllers\Admin\PlacementMasterController;
+use App\Http\Controllers\Admin\PolicyProfileController;
 use App\Http\Controllers\Admin\RemoteSessionController;
 use App\Http\Controllers\Admin\RemoteSupportController;
 use App\Http\Controllers\Admin\ReportController;
@@ -88,6 +89,13 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/apps', [ManagedAppController::class, 'index'])->name('apps.index');
         Route::post('/apps', [ManagedAppController::class, 'store'])->name('apps.store');
         Route::delete('/apps/{managedApp}', [ManagedAppController::class, 'destroy'])->name('apps.destroy');
+
+        // Policy Profiles
+        Route::get('/policies', [PolicyProfileController::class, 'index'])->name('policies.index');
+        Route::post('/policies', [PolicyProfileController::class, 'store'])->name('policies.store');
+        Route::patch('/policies/{policyProfile}', [PolicyProfileController::class, 'update'])->name('policies.update');
+        Route::post('/policies/{policyProfile}/assign', [PolicyProfileController::class, 'assign'])->name('policies.assign');
+        Route::delete('/policies/{policyProfile}', [PolicyProfileController::class, 'destroy'])->name('policies.destroy');
 
         // Reports
         Route::prefix('reports')->name('reports.')->group(function () {

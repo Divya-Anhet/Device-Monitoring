@@ -234,6 +234,7 @@ class AgentService : Service() {
                     if (json.has("consent_version")) {
                         Store.consentVersion = json.optInt("consent_version", Store.consentVersion)
                     }
+                    PolicyManager.applyFromHeartbeat(this, json.optJSONObject("policy"))
                     val session = json.optJSONObject("screen_session")
                     val notified = withContext(Dispatchers.Main) {
                         RemoteSupportActivity.update(this@AgentService, json.optJSONObject("remote_support"))

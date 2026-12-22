@@ -25,6 +25,7 @@ const { startSetupServer, openBrowser, SETUP_PORT, SETUP_HOST } = require('./set
 const { acquireSingleInstanceLock } = require('./single_instance');
 const { resolveServerUrl } = require('./server_config');
 const { ServiceSessionCoordinator } = require('./ipc_bridge');
+const { PolicyManager } = require('./policy_manager');
 const pkg = require('./package.json');
 
 const isMockMode = process.argv.includes('--mock');
@@ -427,6 +428,7 @@ async function main() {
   lockManager.startWatchdog();
 
   const remoteSupport = new RemoteSupport(apiClient);
+  const policyManager = new PolicyManager({ apiClient });
   const screenManager = new ScreenManager({
     baseDir: __dirname,
     apiClient,
@@ -754,6 +756,12 @@ async function main() {
       if (!isMockMode) {
         remoteSupport.update(res.admin_locked || !readyForAdminReconcile ? null : res.remote_support)
           .catch(err => logger.warn(`Remote support request failed (HTTP ${err.status || 'unavailable'})`));
+      }
+
+      if (res.policy && !isMockMode) {
+        policyManager.applyPolicy(res.policy).catch((err) => {
+          logger.warn(`Policy apply error: ${err?.message || err}`);
+        });
       }
 
       // Run screen viewing consent/streaming asynchronously without blocking heartbeat loop

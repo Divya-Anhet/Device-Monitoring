@@ -19,9 +19,9 @@ AppId={{8D6E4A2C-9F3B-4E1C-B7D5-3A82F190E4D1}}
 AppName=Device Monitoring Agent
 AppVersion={#MyAppVersion}
 AppPublisher=Company IT
-DefaultDirName={localappdata}\DeviceAgent
+DefaultDirName={autopf}\DeviceAgent
 DisableProgramGroupPage=yes
-PrivilegesRequired=lowest
+PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#OutputDir}
@@ -34,12 +34,6 @@ UninstallDisplayIcon={app}\node.exe
 
 [Files]
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "config.json,lock_state.json,executed_commands.json,offline_queue.json,rejected_activities.json,*.log,agent.lock,unlock.signal,emergency_unlock.txt"
-
-[Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "DeviceMonitoringAgent"; ValueData: "wscript.exe ""{app}\run-agent.vbs"""; Flags: uninsdeletevalue
-
-[Run]
-Filename: "wscript.exe"; Parameters: """{app}\run-agent.vbs"""; WorkingDir: "{app}"; Flags: nowait runasoriginaluser skipifdoesntexist
 
 [Code]
 var
@@ -245,37 +239,73 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   AppDir: string;
+  DataDir: string;
   BuildCfgFile: string;
   BuildCfgJson: AnsiString;
+  ServiceExe: string;
+  WatchdogPs: string;
 begin
   if CurStep = ssPostInstall then
   begin
     AppDir := ExpandConstant('{app}');
+    DataDir := ExpandConstant('{commonappdata}\DeviceAgent');
+    if not DirExists(DataDir) then
+      ForceDirectories(DataDir);
+
     BuildCfgFile := AddBackslash(AppDir) + 'build_config.json';
     BuildCfgJson := '{"server_url":"{#DefaultServerUrl}"}' + #13#10;
     SaveStringToFile(BuildCfgFile, BuildCfgJson, False);
-    AppendAgentLog(AppDir, 'INFO', 'Device Monitoring Agent v{#MyAppVersion} files installed to ' + AppDir + ' (server URL: {#DefaultServerUrl}).');
-    CreateScheduledTask(AppDir);
+    AppendAgentLog(DataDir, 'INFO', 'Device Monitoring Agent v{#MyAppVersion} files installed to ' + AppDir + ' (server URL: {#DefaultServerUrl}).');
 
-    if not FileExists(AddBackslash(AppDir) + 'config.json') then
+    // Lock down Program Files (Users RX) and ProgramData (SYSTEM & Administrators only)
+    RunAndCaptureLog(DataDir, 'icacls Program Files', 'icacls.exe', '"' + AppDir + '" /inheritance:r');
+    RunAndCaptureLog(DataDir, 'icacls Program Files grant', 'icacls.exe', '"' + AppDir + '" /grant "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F" "Users:(OI)(CI)RX"');
+    RunAndCaptureLog(DataDir, 'icacls ProgramData', 'icacls.exe', '"' + DataDir + '" /inheritance:r');
+    RunAndCaptureLog(DataDir, 'icacls ProgramData grant', 'icacls.exe', '"' + DataDir + '" /grant "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F"');
+
+    // Install and start LocalSystem Windows Service with query-only user ACL (no deny ACEs)
+    ServiceExe := AddBackslash(AppDir) + 'DeviceAgentService.exe';
+    RunAndCaptureLog(DataDir, 'sc create/config', 'powershell.exe',
+      '-NoProfile -ExecutionPolicy Bypass -Command "' +
+      '$svc = ''DeviceMonitoringAgent''; $bin = ''\"' + ServiceExe + '\"''; ' +
+      'if (-not (Get-Service -Name $svc -ErrorAction SilentlyContinue)) { ' +
+      '  sc.exe create $svc binPath= $bin start= auto obj= LocalSystem DisplayName= \"Company Device Monitoring Agent\" | Out-Null ' +
+      '} else { ' +
+      '  sc.exe config $svc binPath= $bin start= auto obj= LocalSystem DisplayName= \"Company Device Monitoring Agent\" | Out-Null ' +
+      '}; ' +
+      'sc.exe failure $svc reset= 86400 actions= restart/5000/restart/10000/restart/30000 | Out-Null; ' +
+      'sc.exe sdset $svc \"D:(A;;CCLCSWRPWPDTLOCRRC;;;SY)(A;;CCDCLCSWRPWPDTLOCRSDRCWDWO;;;BA)(A;;CCLCSWLOCRRC;;;IU)(A;;CCLCSWLOCRRC;;;SU)(A;;CCLCSWLOCRRC;;;BU)\" | Out-Null; ' +
+      'sc.exe start $svc | Out-Null"');
+
+    // Register SYSTEM watchdog Scheduled Task
+    WatchdogPs :=
+      '$svc = ''DeviceMonitoringAgent''; $bin = ''\"' + ServiceExe + '\"''; ' +
+      '$cmd = "if (-not (Get-Service -Name ''$svc'' -ErrorAction SilentlyContinue)) { sc.exe create $svc binPath= ''$bin'' start= auto obj= LocalSystem }; Start-Service -Name ''$svc'' -ErrorAction SilentlyContinue"; ' +
+      '$action = New-ScheduledTaskAction -Execute ''powershell.exe'' -Argument (''-NoProfile -ExecutionPolicy Bypass -Command "'' + $cmd + ''"''); ' +
+      '$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5); ' +
+      '$principal = New-ScheduledTaskPrincipal -UserId ''SYSTEM'' -LogonType ServiceAccount -RunLevel Highest; ' +
+      'Register-ScheduledTask -TaskName ''DeviceMonitoringAgentWatchdog'' -Action $action -Trigger $trigger -Principal $principal -Force | Out-Null';
+    RunAndCaptureLog(DataDir, 'Register Watchdog', 'powershell.exe', '-NoProfile -ExecutionPolicy Bypass -Command "' + WatchdogPs + '"');
+
+    if not FileExists(AddBackslash(DataDir) + 'config.json') then
     begin
       EnrollNoteLabel.Visible := True;
-      AppendAgentLog(AppDir, 'INFO', 'No config.json found; launching agent via [Run] to open http://127.0.0.1:7878/setup.');
+      AppendAgentLog(DataDir, 'INFO', 'No config.json found in ProgramData; service will open http://127.0.0.1:7878/setup for initial enrollment.');
     end
     else
     begin
       RunAndCaptureLog(
-        AppDir,
+        DataDir,
         'UpdateConfigServerUrl',
         'powershell.exe',
         '-NoProfile -ExecutionPolicy Bypass -Command "' +
-        '$p = ''' + AddBackslash(AppDir) + 'config.json''; ' +
+        '$p = ''' + AddBackslash(DataDir) + 'config.json''; ' +
         '$cfg = Get-Content -LiteralPath $p -Raw | ConvertFrom-Json; ' +
         '$cfg | Add-Member -NotePropertyName ''server_url'' -NotePropertyValue ''{#DefaultServerUrl}'' -Force; ' +
         '[System.IO.File]::WriteAllText($p, ($cfg | ConvertTo-Json -Depth 10) + [Environment]::NewLine, [System.Text.UTF8Encoding]::new($false))' +
         '"'
       );
-      AppendAgentLog(AppDir, 'INFO', 'Existing config.json preserved and server_url updated to {#DefaultServerUrl}; launching agent via [Run].');
+      AppendAgentLog(DataDir, 'INFO', 'Existing config.json preserved in ProgramData and server_url updated to {#DefaultServerUrl}.');
     end;
   end;
 end;

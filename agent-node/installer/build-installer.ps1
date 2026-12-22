@@ -119,6 +119,20 @@ if (-not (Test-Path -LiteralPath $stagedSampleConfig)) {
 Copy-Item -LiteralPath $vbsFile -Destination (Join-Path $stageDir 'run-agent.vbs') -Force
 Copy-Item -LiteralPath $nodeExeSource -Destination (Join-Path $stageDir 'node.exe') -Force
 
+# Compile C# Windows Service wrapper (DeviceAgentService.exe) into staging dir
+$serviceCs = Join-Path $agentDir 'service\DeviceAgentService.cs'
+$serviceExe = Join-Path $stageDir 'DeviceAgentService.exe'
+$cscExe = Get-ChildItem 'C:\Windows\Microsoft.NET\Framework64' -Recurse -Filter 'csc.exe' -ErrorAction SilentlyContinue |
+    Sort-Object FullName -Descending |
+    Select-Object -First 1 -ExpandProperty FullName
+if (-not $cscExe) {
+    throw '.NET Framework csc.exe was not found under C:\Windows\Microsoft.NET\Framework64'
+}
+& $cscExe /nologo /target:exe /optimize+ /r:System.ServiceProcess.dll "/out:$serviceExe" $serviceCs
+if ($LASTEXITCODE -ne 0) {
+    throw "Failed to compile DeviceAgentService.cs (exit $LASTEXITCODE)"
+}
+
 # Secret scan on staged application files (before npm ci)
 $stagedFilesToScan = Get-ChildItem -LiteralPath $stageDir -Recurse -File -Force | Where-Object { $_.Extension.ToLowerInvariant() -ne '.exe' }
 foreach ($file in $stagedFilesToScan) {

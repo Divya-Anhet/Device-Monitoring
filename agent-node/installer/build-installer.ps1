@@ -69,7 +69,7 @@ $excludedExactFiles = @(
 )
 $excludedDirs = @('node_modules', 'logs', 'installer', '.git')
 $includedRuntimeExtensions = @('.js', '.ps1', '.bat')
-$includedExactFiles = @('package.json', 'package-lock.json', 'README.md', 'INSTALL.txt', 'config.sample.json')
+$includedExactFiles = @('package.json', 'package-lock.json', 'README.md', 'INSTALL.txt', 'config.sample.json', 'MONITORING_POLICY.txt')
 
 foreach ($entry in (Get-ChildItem -LiteralPath $agentDir -Force | Sort-Object Name)) {
     $name = $entry.Name

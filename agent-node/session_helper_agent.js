@@ -45,6 +45,7 @@ class SessionHelperAgent {
     this.activeWinModule = null;
     this.currentActivity = null;
     this.overlayProcess = null;
+    this.trayProcess = null;
     this.isLocked = false;
     this.lockState = null;
 
@@ -291,9 +292,36 @@ class SessionHelperAgent {
     });
   }
 
+  startTrayIcon() {
+    if (this.trayProcess || process.platform !== 'win32') return;
+    const trayScript = path.join(this.baseDir, 'tray_icon.ps1');
+    const policyPath = path.join(this.baseDir, 'MONITORING_POLICY.txt');
+    const args = [
+      '-NoProfile',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-WindowStyle',
+      'Hidden',
+      '-STA',
+      '-File',
+      trayScript,
+      '-CompanyName',
+      'Company IT',
+      '-PolicyPath',
+      policyPath,
+    ];
+    try {
+      this.trayProcess = spawn('powershell.exe', args, { stdio: 'ignore', windowsHide: true });
+      this.trayProcess.on('exit', () => {
+        this.trayProcess = null;
+      });
+    } catch {}
+  }
+
   async start() {
     await this.initActiveWin();
     this.connectPipe();
+    this.startTrayIcon();
 
     this.heartbeatTimer = setInterval(() => {
       this.send({ type: 'helper_heartbeat', session_id: this.sessionId, timestamp: Date.now() });
@@ -321,6 +349,10 @@ class SessionHelperAgent {
     this.stopping = true;
     this.closeCurrentActivity(new Date());
     this.stopLockOverlay();
+    if (this.trayProcess) {
+      try { this.trayProcess.kill(); } catch {}
+      this.trayProcess = null;
+    }
     if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
     if (this.windowPollTimer) clearInterval(this.windowPollTimer);
     if (this.sessionMonitor) this.sessionMonitor.stop();

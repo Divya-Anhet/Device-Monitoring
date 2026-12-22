@@ -53,6 +53,27 @@ if (-not $SkipSystemSideEffects) {
         }
     }
 
+    # Also clean Run keys from unloaded user NTUSER.DAT hives
+    foreach ($profilePath in $profilePaths) {
+        $ntuser = Join-Path $profilePath 'NTUSER.DAT'
+        if (Test-Path -LiteralPath $ntuser) {
+            $tempHive = 'HKU\DeviceAgentMig_' + ([guid]::NewGuid().ToString('N').Substring(0, 8))
+            $loaded = $false
+            try {
+                & reg.exe load $tempHive $ntuser 2>$null | Out-Null
+                if ($LASTEXITCODE -eq 0) {
+                    $loaded = $true
+                    & reg.exe delete "$tempHive\Software\Microsoft\Windows\CurrentVersion\Run" /v "DeviceMonitoringAgent" /f 2>$null | Out-Null
+                }
+            } finally {
+                if ($loaded) {
+                    [gc]::Collect()
+                    & reg.exe unload $tempHive 2>$null | Out-Null
+                }
+            }
+        }
+    }
+
     # Remove legacy per-user Scheduled Task if present
     schtasks.exe /Delete /F /TN 'DeviceMonitoringAgent' 2>$null | Out-Null
 }

@@ -62,7 +62,19 @@ function run() {
     const svcExe = path.join(tmpSvcDir, 'DeviceAgentService.exe');
     const cscPs = `$csc = Get-ChildItem 'C:\\Windows\\Microsoft.NET\\Framework64' -Recurse -Filter 'csc.exe' | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName; & $csc /nologo /target:exe /optimize+ /r:System.ServiceProcess.dll "/out:${svcExe}" "${path.join(__dirname, 'service', 'DeviceAgentService.cs')}"; exit $LASTEXITCODE`;
     execFileSync('powershell.exe', ['-NoProfile', '-Command', cscPs], { encoding: 'utf8' });
-    const out = execFileSync(svcExe, ['--test-pipe'], { encoding: 'utf8' });
+    let out = '';
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        out = execFileSync(svcExe, ['--test-pipe'], { encoding: 'utf8' });
+        break;
+      } catch (err) {
+        if (err.code === 'EPERM' && attempt < 4) {
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
+          continue;
+        }
+        throw err;
+      }
+    }
     assert.ok(out.includes('PASS:'), `Expected pipe self-test PASS, got: ${out}`);
     console.log('✓ Test 3: DeviceAgentService.exe compiled to temp & --test-pipe passed');
   } finally {

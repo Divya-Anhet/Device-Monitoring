@@ -1,0 +1,26 @@
+CORPORATE IT DEVICE MONITORING POLICY
+======================================
+
+This workstation is managed and monitored by Company IT for operational security,
+asset management, and remote support.
+
+1. WHAT IS COLLECTED
+- Device health & hardware metrics (OS, model, RAM, disk, battery, online status)
+- Installed applications inventory
+- Active foreground application name and window title
+- Application usage duration, logon/logoff/lock/unlock events, and idle duration
+- Remote Lock, Unlock, and Restart commands issued by authorized administrators
+- Screen viewing ONLY when an administrator requests it AND you approve the
+  on-screen consent prompt; a visible indicator remains on screen for the entire
+  session and you can stop it at any time. Screen frames are not recorded or saved.
+
+2. WHAT IS NEVER COLLECTED
+- NO keystroke logging or password capture
+- NO screenshots without explicit approval, NO screen recording
+- NO webcam or microphone capture
+- NO private message interception or clipboard capture
+
+3. TRANSPARENCY & CONSENT
+- A system tray icon ("Monitored by Company IT") is visible while active.
+- Your enrollment consent is recorded with a timestamp on the monitoring server.
+- Contact your IT administrator if you have questions about this policy.

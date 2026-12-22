@@ -95,8 +95,11 @@ var
   ResultCode: Integer;
   PsCmd: string;
 begin
+  Exec('schtasks.exe', '/Change /TN "DeviceMonitoringAgentWatchdog" /Disable', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec('schtasks.exe', '/End /TN "DeviceMonitoringAgentWatchdog"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Exec('schtasks.exe', '/Change /TN "DeviceMonitoringAgent" /Disable', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Exec('schtasks.exe', '/End /TN "DeviceMonitoringAgent"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec('sc.exe', 'stop DeviceMonitoringAgent', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 
   if DirExists(AppDir) then
   begin
@@ -106,7 +109,7 @@ begin
       'Get-CimInstance Win32_Process | Where-Object { ' +
       '(($_.Name -match ''powershell|pwsh'') -and ($_.CommandLine -like ''*lock_overlay.ps1*'' -or $_.CommandLine -like ''*screen_consent.ps1*'' -or $_.CommandLine -like ''*screen_indicator.ps1*'' -or $_.CommandLine -like ''*screen_capture.ps1*'')) -or ' +
       '($_.Name -eq ''wscript.exe'' -and $_.CommandLine -like ''*run-agent.vbs*'') -or ' +
-      '($_.Name -eq ''node.exe'' -and ($_.CommandLine -like ''*agent.js*'' -or $_.CommandLine -like ''*DeviceAgent*'' -or $_.ExecutablePath -like ''*DeviceAgent*'')) ' +
+      '($_.Name -eq ''node.exe'' -and ($_.CommandLine -like ''*agent.js*'' -or $_.CommandLine -like ''*session_helper_agent.js*'' -or $_.CommandLine -like ''*DeviceAgent*'' -or $_.ExecutablePath -like ''*DeviceAgent*'')) ' +
       '} | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; ' +
       'for ($i = 0; $i -lt 40; $i++) { ' +
       '  $remaining = @(Get-CimInstance Win32_Process | Where-Object { ' +
@@ -257,6 +260,13 @@ begin
     SaveStringToFile(BuildCfgFile, BuildCfgJson, False);
     AppendAgentLog(DataDir, 'INFO', 'Device Monitoring Agent v{#MyAppVersion} files installed to ' + AppDir + ' (server URL: {#DefaultServerUrl}).');
 
+    // Migrate any legacy per-user installs across all user profiles (fresh token required for credential rotation)
+    if FileExists(AddBackslash(AppDir) + 'migrate-legacy-agent.ps1') then
+    begin
+      RunAndCaptureLog(DataDir, 'migrate-legacy-agent.ps1', 'powershell.exe',
+        '-NoProfile -ExecutionPolicy Bypass -File "' + AddBackslash(AppDir) + 'migrate-legacy-agent.ps1" -DataDir "' + DataDir + '" -DefaultServerUrl "{#DefaultServerUrl}"');
+    end;
+
     // Lock down Program Files (Users RX) and ProgramData (SYSTEM & Administrators only)
     RunAndCaptureLog(DataDir, 'icacls Program Files', 'icacls.exe', '"' + AppDir + '" /inheritance:r');
     RunAndCaptureLog(DataDir, 'icacls Program Files grant', 'icacls.exe', '"' + AppDir + '" /grant "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F" "Users:(OI)(CI)RX"');
@@ -331,39 +341,42 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   AppDir: string;
+  DataDir: string;
   ShouldDeleteState: Boolean;
 begin
   AppDir := ExpandConstant('{app}');
+  DataDir := ExpandConstant('{commonappdata}\DeviceAgent');
 
   if CurUninstallStep = usUninstall then
   begin
-    AppendAgentLog(AppDir, 'INFO', 'Device Monitoring Agent uninstall initiated.');
-    NotifyServerUninstall(AppDir);
+    AppendAgentLog(DataDir, 'INFO', 'Device Monitoring Agent uninstall initiated.');
+    RunAndCaptureLog(DataDir, 'schtasks.exe /Delete DeviceMonitoringAgentWatchdog', 'schtasks.exe', '/Delete /F /TN "DeviceMonitoringAgentWatchdog"');
+    RunAndCaptureLog(DataDir, 'schtasks.exe /Delete DeviceMonitoringAgent', 'schtasks.exe', '/Delete /F /TN "DeviceMonitoringAgent"');
+    NotifyServerUninstall(DataDir);
     StopRunningAgentProcesses(AppDir);
-    RunAndCaptureLog(AppDir, 'schtasks.exe /Delete DeviceMonitoringAgent', 'schtasks.exe', '/Delete /F /TN "DeviceMonitoringAgent"');
+    RunAndCaptureLog(DataDir, 'sc.exe delete DeviceMonitoringAgent', 'sc.exe', 'delete DeviceMonitoringAgent');
   end
   else if CurUninstallStep = usPostUninstall then
   begin
     if UninstallSilent() then
       ShouldDeleteState := True
     else
-      ShouldDeleteState := (MsgBox('Do you also want to delete saved configuration and local agent state data (config.json, logs, queued data)?', mbConfirmation, MB_YESNO or MB_DEFBUTTON1) = IDYES);
+      ShouldDeleteState := (MsgBox('Do you also want to delete saved configuration and local agent state data in ProgramData (config.json, DPAPI secrets, logs)?', mbConfirmation, MB_YESNO or MB_DEFBUTTON1) = IDYES);
 
     if ShouldDeleteState then
     begin
-      DeleteFile(AddBackslash(AppDir) + 'config.json');
-      DeleteFile(AddBackslash(AppDir) + 'build_config.json');
-      DeleteFile(AddBackslash(AppDir) + 'device_secret.dpapi');
-      DeleteFile(AddBackslash(AppDir) + 'lock_state.json');
-      DeleteFile(AddBackslash(AppDir) + 'executed_commands.json');
-      DeleteFile(AddBackslash(AppDir) + 'offline_queue.json');
-      DeleteFile(AddBackslash(AppDir) + 'offline_unlock_queue.json');
-      DeleteFile(AddBackslash(AppDir) + 'rejected_activities.json');
-      DeleteFile(AddBackslash(AppDir) + 'agent.log');
-      DeleteFile(AddBackslash(AppDir) + 'agent.log.1');
-      DeleteFile(AddBackslash(AppDir) + 'agent.lock');
-      DeleteFile(AddBackslash(AppDir) + 'unlock.signal');
-      DeleteFile(AddBackslash(AppDir) + 'emergency_unlock.txt');
+      DeleteFile(AddBackslash(DataDir) + 'config.json');
+      DeleteFile(AddBackslash(DataDir) + 'device_secret.dpapi');
+      DeleteFile(AddBackslash(DataDir) + 'lock_state.json');
+      DeleteFile(AddBackslash(DataDir) + 'executed_commands.json');
+      DeleteFile(AddBackslash(DataDir) + 'offline_queue.json');
+      DeleteFile(AddBackslash(DataDir) + 'offline_unlock_queue.json');
+      DeleteFile(AddBackslash(DataDir) + 'rejected_activities.json');
+      DeleteFile(AddBackslash(DataDir) + 'agent.log');
+      DeleteFile(AddBackslash(DataDir) + 'agent.log.1');
+      DeleteFile(AddBackslash(DataDir) + 'service.log');
+      DeleteFile(AddBackslash(DataDir) + 'agent.lock');
+      RemoveDir(DataDir);
       RemoveDir(AppDir);
     end;
   end;

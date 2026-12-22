@@ -174,7 +174,7 @@ async function run() {
     assert.ok(out.includes('PASS:'), `Expected pipe self-test PASS, got: ${out}`);
     console.log('✓ Test 5: Unauthorized second process rejected by C# named pipe PID check');
   } finally {
-    fs.rmSync(tmpSvcDir, { recursive: true, force: true });
+    try { fs.rmSync(tmpSvcDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {}
   }
 
   console.log('--- ALL PHASE 2 TESTS PASSED ---');

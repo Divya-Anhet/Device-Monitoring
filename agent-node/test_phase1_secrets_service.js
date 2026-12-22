@@ -66,7 +66,7 @@ function run() {
     assert.ok(out.includes('PASS:'), `Expected pipe self-test PASS, got: ${out}`);
     console.log('✓ Test 3: DeviceAgentService.exe compiled to temp & --test-pipe passed');
   } finally {
-    fs.rmSync(tmpSvcDir, { recursive: true, force: true });
+    try { fs.rmSync(tmpSvcDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {}
   }
 
   console.log('--- ALL PHASE 1 TESTS PASSED ---');

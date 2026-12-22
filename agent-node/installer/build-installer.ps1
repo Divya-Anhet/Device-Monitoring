@@ -115,8 +115,9 @@ if (-not (Test-Path -LiteralPath $stagedSampleConfig)) {
     [System.IO.File]::WriteAllText($stagedSampleConfig, $sampleContent + [Environment]::NewLine, (New-Object System.Text.UTF8Encoding($false)))
 }
 
-# Copy VBS launcher and portable node.exe into staging dir
+# Copy VBS launcher, migration helper, and portable node.exe into staging dir
 Copy-Item -LiteralPath $vbsFile -Destination (Join-Path $stageDir 'run-agent.vbs') -Force
+Copy-Item -LiteralPath (Join-Path $installerDir 'migrate-legacy-agent.ps1') -Destination (Join-Path $stageDir 'migrate-legacy-agent.ps1') -Force
 Copy-Item -LiteralPath $nodeExeSource -Destination (Join-Path $stageDir 'node.exe') -Force
 
 # Compile C# Windows Service wrapper (DeviceAgentService.exe) into staging dir

@@ -19,6 +19,9 @@ class IssueDeviceCommandRequest extends FormRequest
 
         return [
             'type' => ['required', 'string', Rule::in($allowed)],
+            'confirm_device_name' => ['required_if:type,wipe', 'nullable', 'string'],
+            'password' => ['required_if:type,wipe', 'nullable', 'string', 'current_password'],
+            'managed_app_id' => ['required_if:type,install_app,uninstall_app', 'nullable', 'integer', 'exists:managed_apps,id'],
             'server_url' => [
                 'required_if:type,update_server_url',
                 'nullable',

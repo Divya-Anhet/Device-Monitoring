@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\DeviceBrowserController;
 use App\Http\Controllers\Admin\DeviceCommandController;
 use App\Http\Controllers\Admin\DeviceController;
 use App\Http\Controllers\Admin\EmployeeController;
+use App\Http\Controllers\Admin\ManagedAppController;
 use App\Http\Controllers\Admin\PlacementMasterController;
 use App\Http\Controllers\Admin\RemoteSessionController;
 use App\Http\Controllers\Admin\RemoteSupportController;
@@ -82,6 +83,11 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // Employee Management
         Route::patch('/employees/{employee}/toggle-status', [EmployeeController::class, 'toggleStatus'])->name('employees.toggle-status');
         Route::resource('employees', EmployeeController::class);
+
+        // Managed App Catalog
+        Route::get('/apps', [ManagedAppController::class, 'index'])->name('apps.index');
+        Route::post('/apps', [ManagedAppController::class, 'store'])->name('apps.store');
+        Route::delete('/apps/{managedApp}', [ManagedAppController::class, 'destroy'])->name('apps.destroy');
 
         // Reports
         Route::prefix('reports')->name('reports.')->group(function () {

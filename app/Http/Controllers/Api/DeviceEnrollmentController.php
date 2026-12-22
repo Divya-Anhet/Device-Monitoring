@@ -364,13 +364,25 @@ class DeviceEnrollmentController extends Controller
 
         // Atomic retrieval & status update of pending commands to prevent double delivery
         $pendingCommands = DB::transaction(function () use ($device) {
+            $now = now();
+
+            // Expire any stale commands (e.g., wipe commands past their TTL) so they never execute
+            DeviceCommand::where('device_id', $device->id)
+                ->where('status', 'pending')
+                ->whereNotNull('expires_at')
+                ->where('expires_at', '<=', $now)
+                ->update([
+                    'status' => 'failed',
+                    'result_message' => 'expired',
+                    'completed_at' => $now,
+                ]);
+
             $commands = DeviceCommand::where('device_id', $device->id)
                 ->where('status', 'pending')
                 ->lockForUpdate()
                 ->get();
 
             if ($commands->isNotEmpty()) {
-                $now = now();
                 DeviceCommand::whereIn('id', $commands->pluck('id'))->update([
                     'status' => 'sent',
                     'sent_at' => $now,

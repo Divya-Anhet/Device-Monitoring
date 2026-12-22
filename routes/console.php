@@ -21,7 +21,14 @@ Artisan::command('inspire', function () {
 */
 
 Artisan::command('monitoring:timeout-commands', function () {
-    $timedOutCount = 0;
+    $timedOutCount = DeviceCommand::whereIn('status', ['pending', 'sent'])
+        ->whereNotNull('expires_at')
+        ->where('expires_at', '<=', now())
+        ->update([
+            'status' => 'failed',
+            'result_message' => 'expired',
+            'completed_at' => now(),
+        ]);
 
     foreach (['windows', 'android'] as $platform) {
         $timeoutSeconds = (int) config(

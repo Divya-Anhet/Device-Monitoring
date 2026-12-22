@@ -78,6 +78,31 @@
                             Restart
                         </button>
 
+                        @if (auth()->user()?->isSuperAdmin())
+                            <button
+                                type="button"
+                                @click="if (live.is_online) wipeModal = true"
+                                :disabled="!live.is_online"
+                                :class="!live.is_online ? 'opacity-50 cursor-not-allowed' : 'hover:bg-rose-100'"
+                                class="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-3.5 py-2 text-sm font-semibold text-rose-800 shadow-xs transition"
+                            >
+                                Wipe Device
+                            </button>
+                        @endif
+
+                        @if (isset($managedApps) && $managedApps->isNotEmpty())
+                            <form method="POST" action="{{ route('admin.devices.commands.store', $device) }}" class="inline-flex items-center gap-1.5">
+                                @csrf
+                                <select name="managed_app_id" required class="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-700">
+                                    @foreach ($managedApps as $mApp)
+                                        <option value="{{ $mApp->id }}">{{ $mApp->name }} ({{ $mApp->version }})</option>
+                                    @endforeach
+                                </select>
+                                <button type="submit" name="type" value="install_app" :disabled="!live.is_online" class="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50">Install App</button>
+                                <button type="submit" name="type" value="uninstall_app" :disabled="!live.is_online" onclick="return confirm('Uninstall selected managed app from this device?');" class="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50">Uninstall App</button>
+                            </form>
+                        @endif
+
                             <form method="POST" action="{{ route('admin.devices.screen-sessions.store', $device) }}" class="inline-flex items-center gap-2">
                                 @csrf
                                 <input type="hidden" name="requires_consent" value="1">
@@ -1008,6 +1033,36 @@
                     </form>
                 </div>
             </div>
+
+            <!-- Wipe Device Confirmation Modal (Super Admin Only) -->
+            <div
+                x-show="wipeModal"
+                x-cloak
+                class="fixed inset-0 z-50 flex items-center justify-center p-4"
+                style="display: none;"
+            >
+                <div class="fixed inset-0 bg-slate-900/60" @click="wipeModal = false"></div>
+                <div class="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-xl border border-rose-200">
+                    <h3 class="text-lg font-semibold text-rose-900 mb-2">Confirm Remote Device Wipe</h3>
+                    <p class="text-sm text-slate-600 mb-4">This will factory-reset <span class="font-semibold">{{ $device->name }}</span>. Type the exact device name and re-enter your password to confirm.</p>
+                    <form method="POST" action="{{ route('admin.devices.commands.store', $device) }}" class="space-y-4">
+                        @csrf
+                        <input type="hidden" name="type" value="wipe">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-700 mb-1">Device Name</label>
+                            <input type="text" name="confirm_device_name" required placeholder="{{ $device->name }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-700 mb-1">Your Password</label>
+                            <input type="password" name="password" required autocomplete="current-password" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                        </div>
+                        <div class="flex items-center justify-end gap-3 pt-2">
+                            <button type="button" @click="wipeModal = false" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700">Cancel</button>
+                            <button type="submit" class="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-500">Confirm Wipe</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
         </div>
 
         <!-- Reassignment Modal (Alpine.js) -->
@@ -1121,6 +1176,36 @@
                     </form>
                 </div>
             </div>
+
+            <!-- Wipe Device Confirmation Modal (Super Admin Only) -->
+            <div
+                x-show="wipeModal"
+                x-cloak
+                class="fixed inset-0 z-50 flex items-center justify-center p-4"
+                style="display: none;"
+            >
+                <div class="fixed inset-0 bg-slate-900/60" @click="wipeModal = false"></div>
+                <div class="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-xl border border-rose-200">
+                    <h3 class="text-lg font-semibold text-rose-900 mb-2">Confirm Remote Device Wipe</h3>
+                    <p class="text-sm text-slate-600 mb-4">This will factory-reset <span class="font-semibold">{{ $device->name }}</span>. Type the exact device name and re-enter your password to confirm.</p>
+                    <form method="POST" action="{{ route('admin.devices.commands.store', $device) }}" class="space-y-4">
+                        @csrf
+                        <input type="hidden" name="type" value="wipe">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-700 mb-1">Device Name</label>
+                            <input type="text" name="confirm_device_name" required placeholder="{{ $device->name }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-700 mb-1">Your Password</label>
+                            <input type="password" name="password" required autocomplete="current-password" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                        </div>
+                        <div class="flex items-center justify-end gap-3 pt-2">
+                            <button type="button" @click="wipeModal = false" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700">Cancel</button>
+                            <button type="submit" class="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-500">Confirm Wipe</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
         </div>
 
         <!-- Offline Unlock Code Modal (Alpine.js) -->
@@ -1215,6 +1300,36 @@
                     </form>
                 </div>
             </div>
+
+            <!-- Wipe Device Confirmation Modal (Super Admin Only) -->
+            <div
+                x-show="wipeModal"
+                x-cloak
+                class="fixed inset-0 z-50 flex items-center justify-center p-4"
+                style="display: none;"
+            >
+                <div class="fixed inset-0 bg-slate-900/60" @click="wipeModal = false"></div>
+                <div class="relative w-full max-w-md rounded-2xl bg-white p-6 shadow-xl border border-rose-200">
+                    <h3 class="text-lg font-semibold text-rose-900 mb-2">Confirm Remote Device Wipe</h3>
+                    <p class="text-sm text-slate-600 mb-4">This will factory-reset <span class="font-semibold">{{ $device->name }}</span>. Type the exact device name and re-enter your password to confirm.</p>
+                    <form method="POST" action="{{ route('admin.devices.commands.store', $device) }}" class="space-y-4">
+                        @csrf
+                        <input type="hidden" name="type" value="wipe">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-700 mb-1">Device Name</label>
+                            <input type="text" name="confirm_device_name" required placeholder="{{ $device->name }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-700 mb-1">Your Password</label>
+                            <input type="password" name="password" required autocomplete="current-password" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                        </div>
+                        <div class="flex items-center justify-end gap-3 pt-2">
+                            <button type="button" @click="wipeModal = false" class="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700">Cancel</button>
+                            <button type="submit" class="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-500">Confirm Wipe</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -1223,6 +1338,7 @@
             return {
                 reassignModal: {{ $errors->hasAny(['employee_id', 'notes']) ? 'true' : 'false' }},
                 restartModal: false,
+                wipeModal: false,
                 offlineUnlockModal: false,
                 unlockChallenge: '',
                 unlockCodeResult: null,

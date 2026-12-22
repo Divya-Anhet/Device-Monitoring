@@ -12,6 +12,13 @@ return [
         'unlock',
         'restart',
         'update_server_url',
+        'wipe',
+        'install_app',
+        'uninstall_app',
+    ],
+    'wipe' => [
+        'ttl_seconds' => (int) env('WIPE_COMMAND_TTL_SECONDS', 3600),
+        'allow_windows' => (bool) env('ALLOW_WINDOWS_WIPE', false),
     ],
     'allowed_server_domains' => array_values(array_filter(array_map(
         'trim',

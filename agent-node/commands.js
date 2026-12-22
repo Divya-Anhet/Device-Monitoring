@@ -1,7 +1,8 @@
 const fs = require('fs');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
 const logger = require('./logger');
+const { installManagedApp, uninstallManagedApp } = require('./app_deployer');
 
 const DEFAULT_EXECUTED_FILE = path.join(__dirname, 'executed_commands.json');
 const MAX_STORED_COMMAND_IDS = 500;
@@ -25,6 +26,41 @@ function runSystemRestart() {
   });
 }
 
+function checkWindowsMdmWipeSupport() {
+  if (process.platform !== 'win32') {
+    return { supported: false, reason: 'Not a Windows host' };
+  }
+  try {
+    const ps = [
+      "$os = Get-CimInstance Win32_OperatingSystem",
+      "if ($os.Caption -match 'Home') { Write-Output ('UNSUPPORTED:Edition ' + $os.Caption + ' does not support MDM RemoteWipe'); exit 0 }",
+      "$wipe = Get-CimInstance -Namespace 'root\\cimv2\\mdm\\dmmap' -ClassName 'MDM_RemoteWipe' -ErrorAction SilentlyContinue",
+      "if (-not $wipe) { Write-Output 'UNSUPPORTED:MDM_RemoteWipe WMI bridge not available'; exit 0 }",
+      "Write-Output 'SUPPORTED'"
+    ].join('; ');
+    const out = execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps], {
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 15000,
+    }).trim();
+    if (out.startsWith('SUPPORTED')) {
+      return { supported: true, reason: '' };
+    }
+    return { supported: false, reason: out.replace(/^UNSUPPORTED:/, '') || 'MDM RemoteWipe unsupported' };
+  } catch (err) {
+    return { supported: false, reason: `MDM RemoteWipe check failed: ${err.message}` };
+  }
+}
+
+function runWindowsMdmWipe() {
+  const ps = "$s = New-CimSession; $i = Get-CimInstance -CimSession $s -Namespace 'root\\cimv2\\mdm\\dmmap' -ClassName 'MDM_RemoteWipe' | Select-Object -First 1; if (-not $i) { throw 'MDM_RemoteWipe instance missing' }; Invoke-CimMethod -CimSession $s -InputObject $i -MethodName 'doWipeMethod' | Out-Null";
+  execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps], {
+    stdio: 'pipe',
+    windowsHide: true,
+    timeout: 30000,
+  });
+}
+
 /**
  * Command Dispatcher for remote management.
  */
@@ -36,6 +72,13 @@ class CommandExecutor {
     this.onServerUrlUpdated = typeof options.onServerUrlUpdated === 'function' ? options.onServerUrlUpdated : null;
     this.executedFile = options.executedFile || DEFAULT_EXECUTED_FILE;
     this.runRestartFn = options.runRestartFn || runSystemRestart;
+    this.allowWindowsWipe = options.allowWindowsWipe !== undefined
+      ? Boolean(options.allowWindowsWipe)
+      : process.env.ALLOW_WINDOWS_WIPE === 'true';
+    this.checkWipeSupportFn = options.checkWipeSupportFn || checkWindowsMdmWipeSupport;
+    this.runWipeFn = options.runWipeFn || runWindowsMdmWipe;
+    this.appDeployOptions = options.appDeployOptions || {};
+    this.nowFn = options.nowFn || (() => Date.now());
     this.isMockMode = Boolean(options.isMockMode);
     this.executedCommandIds = this.loadExecutedIds();
   }
@@ -114,37 +157,54 @@ class CommandExecutor {
           await this.api.commandResult(cmd.id, 'success', 'Workstation restart initiated (30s countdown)');
           if (this.isMockMode) {
             logger.info(`[Mock] Simulated system restart for command #${cmd.id}`);
-          } else if (cmd.type === 'start_remote_session') {
-        try {
-          if (!this.rustdeskManager) {
-            throw new Error('RustDesk manager not initialized');
-          }
-          await this.api.commandResult(cmd.id, 'success', 'Remote control session initiated');
-          await this.rustdeskManager.startSession(cmd.payload || {});
-        } catch (err) {
-          logger.error(`Failed to start remote session for command #${cmd.id}`, err.message);
-          await this.api.commandResult(cmd.id, 'failed', `Remote control error: ${err.message}`).catch(() => {});
-        }
-      } else if (cmd.type === 'update_server_url') {
-        try {
-          const newUrl = String(cmd.payload?.server_url || '').trim().replace(/\/+$/, '');
-          if (!newUrl) throw new Error('Missing server_url in payload');
-          this.api.setServerUrl(newUrl);
-          if (this.onServerUrlUpdated) {
-            this.onServerUrlUpdated(newUrl);
-          }
-          await this.api.commandResult(cmd.id, 'success', `Server URL updated to ${newUrl}`);
-        } catch (err) {
-          logger.error(`Failed to update server_url for command #${cmd.id}`, err.message);
-          await this.api.commandResult(cmd.id, 'failed', `URL update error: ${err.message}`).catch(() => {});
-        }
-      } else {
+          } else {
             await this.runRestartFn();
             logger.info(`Initiated Windows restart (30s) for command #${cmd.id}`);
           }
         } catch (err) {
           logger.error(`Failed to restart workstation for command #${cmd.id}`, err.message);
           await this.api.commandResult(cmd.id, 'failed', `Restart error: ${err.message}`).catch(() => {});
+        }
+      } else if (cmd.type === 'wipe') {
+        try {
+          const expiresAtMs = cmd.payload?.expires_at ? Date.parse(cmd.payload.expires_at) : NaN;
+          if (Number.isFinite(expiresAtMs) && this.nowFn() > expiresAtMs) {
+            await this.api.commandResult(cmd.id, 'failed', 'expired: Wipe command exceeded TTL');
+            continue;
+          }
+          if (!this.allowWindowsWipe) {
+            await this.api.commandResult(cmd.id, 'failed', 'unsupported: Windows remote wipe is disabled (ALLOW_WINDOWS_WIPE=false)');
+            continue;
+          }
+          const support = this.checkWipeSupportFn();
+          if (!support || !support.supported) {
+            await this.api.commandResult(cmd.id, 'failed', `unsupported: ${support?.reason || 'MDM RemoteWipe unsupported'}`);
+            continue;
+          }
+          // Send Success status to server BEFORE executing wipe
+          await this.api.commandResult(cmd.id, 'success', 'Executing Windows MDM RemoteWipe');
+          if (!this.isMockMode) {
+            await this.runWipeFn();
+          }
+        } catch (err) {
+          logger.error(`Failed to execute wipe for command #${cmd.id}`, err.message);
+          await this.api.commandResult(cmd.id, 'failed', `Wipe error: ${err.message}`).catch(() => {});
+        }
+      } else if (cmd.type === 'install_app') {
+        try {
+          await installManagedApp(cmd.payload, this.appDeployOptions);
+          await this.api.commandResult(cmd.id, 'success', `Installed ${cmd.payload?.name || cmd.payload?.package_id}`);
+        } catch (err) {
+          logger.error(`Failed to install managed app for command #${cmd.id}`, err.message);
+          await this.api.commandResult(cmd.id, 'failed', `Install failed: ${err.message}`).catch(() => {});
+        }
+      } else if (cmd.type === 'uninstall_app') {
+        try {
+          await uninstallManagedApp(cmd.payload, this.appDeployOptions);
+          await this.api.commandResult(cmd.id, 'success', `Uninstalled ${cmd.payload?.name || cmd.payload?.package_id}`);
+        } catch (err) {
+          logger.error(`Failed to uninstall managed app for command #${cmd.id}`, err.message);
+          await this.api.commandResult(cmd.id, 'failed', `Uninstall failed: ${err.message}`).catch(() => {});
         }
       } else if (cmd.type === 'start_remote_session') {
         try {

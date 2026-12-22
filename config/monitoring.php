@@ -20,6 +20,10 @@ return [
         'ttl_seconds' => (int) env('WIPE_COMMAND_TTL_SECONDS', 3600),
         'allow_windows' => (bool) env('ALLOW_WINDOWS_WIPE', false),
     ],
+    'location' => [
+        'retention_days' => (int) env('LOCATION_RETENTION_DAYS', 30),
+        'default_interval_seconds' => (int) env('ANDROID_LOCATION_INTERVAL_SECONDS', 300),
+    ],
     'allowed_server_domains' => array_values(array_filter(array_map(
         'trim',
         explode(',', (string) env('ALLOWED_SERVER_DOMAINS', 'monitor.araza.co.in,deicemonitoring.duckdns.org'))

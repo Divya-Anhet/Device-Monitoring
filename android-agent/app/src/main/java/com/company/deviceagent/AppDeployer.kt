@@ -56,6 +56,9 @@ object AppDeployer {
 
             val installer = c.packageManager.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+            if (Build.VERSION.SDK_INT >= 31) {
+                params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            }
             val sessionId = installer.createSession(params)
             installer.openSession(sessionId).use { session ->
                 session.openWrite("app.apk", 0, tmpApk.length()).use { out ->

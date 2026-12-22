@@ -12,6 +12,7 @@ use App\Models\DeviceActivity;
 use App\Models\DeviceCommand;
 use App\Models\DeviceConsent;
 use App\Models\DeviceInstalledApplication;
+use App\Models\DeviceLocation;
 use App\Models\DevicePolicyStatus;
 use App\Models\DeviceStatusLog;
 use App\Models\DeviceSupportConsent;
@@ -322,6 +323,7 @@ class DeviceEnrollmentController extends Controller
                 'capabilities.consent_valid' => ['sometimes', 'boolean'],
                 'capabilities.extension_policy_enforced' => ['sometimes', 'boolean'],
                 'capabilities.restart' => ['sometimes', 'boolean'],
+                'capabilities.usage_access_granted' => ['sometimes', 'boolean'],
             ]);
 
             $caps = $request->input('capabilities');
@@ -334,6 +336,7 @@ class DeviceEnrollmentController extends Controller
                 'consent_valid' => $device->hasValidConsent('remote_control'),
                 'extension_policy_enforced' => array_key_exists('extension_policy_enforced', $caps) ? (bool) $caps['extension_policy_enforced'] : ($device->capabilities['extension_policy_enforced'] ?? false),
                 'restart' => array_key_exists('restart', $caps) ? (bool) $caps['restart'] : ($device->capabilities['restart'] ?? false),
+                'usage_access_granted' => array_key_exists('usage_access_granted', $caps) ? (bool) $caps['usage_access_granted'] : ($device->capabilities['usage_access_granted'] ?? true),
             ]);
 
             if (($device->capabilities['tamper_protection'] ?? null) === 'full' && ($telemetryData['capabilities']['tamper_protection'] ?? null) === 'limited') {
@@ -341,6 +344,9 @@ class DeviceEnrollmentController extends Controller
             }
             if ($device->platform === 'windows' && $device->browser_token_hash && ($telemetryData['capabilities']['extension_policy_enforced'] ?? true) === false) {
                 SecurityAlert::raiseOnce($device, 'extension_stopped', "Browser extension enterprise policy is not enforced on [{$device->device_uid}].", 'medium');
+            }
+            if ($device->platform === 'android' && array_key_exists('usage_access_granted', $caps) && $telemetryData['capabilities']['usage_access_granted'] === false) {
+                SecurityAlert::raiseOnce($device, 'usage_access_missing', "Usage Access (PACKAGE_USAGE_STATS) is not granted on [{$device->device_uid}].", 'medium');
             }
         }
         if ($device->platform === 'windows' && (RemoteSupport::enabled() || $request->has('capabilities.remote_control'))) {
@@ -847,6 +853,35 @@ class DeviceEnrollmentController extends Controller
                 'reported_at' => now(),
             ]
         );
+
+        return response()->json(['status' => 'recorded']);
+    }
+
+    public function reportLocation(Request $request): JsonResponse
+    {
+        /** @var Device $device */
+        $device = $request->get('device');
+
+        $policy = PolicyProfile::effectiveForDevice($device);
+        $enabled = (bool) ($policy['settings']['location_tracking_enabled'] ?? false);
+        if (! $enabled) {
+            return response()->json(['message' => 'Location tracking is not enabled by policy.'], 403);
+        }
+
+        $data = $request->validate([
+            'latitude' => ['required', 'numeric', 'between:-90,90'],
+            'longitude' => ['required', 'numeric', 'between:-180,180'],
+            'accuracy_meters' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'recorded_at' => ['nullable', 'date'],
+        ]);
+
+        DeviceLocation::create([
+            'device_id' => $device->id,
+            'latitude' => $data['latitude'],
+            'longitude' => $data['longitude'],
+            'accuracy_meters' => $data['accuracy_meters'] ?? null,
+            'recorded_at' => isset($data['recorded_at']) ? Carbon::parse($data['recorded_at']) : now(),
+        ]);
 
         return response()->json(['status' => 'recorded']);
     }

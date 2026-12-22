@@ -41,6 +41,7 @@ Route::prefix('v1/devices')->group(function () {
         Route::post('/commands/{command}/result', [DeviceEnrollmentController::class, 'updateCommandResult'])->name('api.v1.devices.commands.result');
         Route::post('/offline-unlock-event', [DeviceEnrollmentController::class, 'offlineUnlockEvent'])->name('api.v1.devices.offline-unlock-event');
         Route::post('/policy-status', [DeviceEnrollmentController::class, 'reportPolicyStatus'])->name('api.v1.devices.policy-status');
+        Route::post('/location', [DeviceEnrollmentController::class, 'reportLocation'])->name('api.v1.devices.location');
         Route::post('/remote-support/{session}/respond', [DeviceRemoteSupportController::class, 'respond']);
         Route::post('/support-consent', [DeviceEnrollmentController::class, 'acceptSupportConsent']);
         Route::post('/consents', [DeviceEnrollmentController::class, 'acceptConsents'])->name('api.v1.devices.consents');

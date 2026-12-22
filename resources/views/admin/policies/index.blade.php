@@ -23,9 +23,19 @@
                     <label class="block text-xs font-medium text-slate-700 mb-1">Allowed Android Browsers (package IDs)</label>
                     <textarea name="allowed_browsers" rows="3" placeholder="com.android.chrome&#10;com.company.deviceagent" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-mono"></textarea>
                 </div>
-                <div class="flex items-center gap-2">
-                    <input type="checkbox" name="disable_incognito" value="1" checked id="disable_incognito" class="rounded border-slate-300">
-                    <label for="disable_incognito" class="text-sm text-slate-700">Disable Incognito / InPrivate browsing</label>
+                <div class="flex flex-wrap items-center gap-4">
+                    <label class="inline-flex items-center gap-2 text-sm text-slate-700">
+                        <input type="checkbox" name="disable_incognito" value="1" checked class="rounded border-slate-300">
+                        <span>Disable Incognito / InPrivate browsing</span>
+                    </label>
+                    <label class="inline-flex items-center gap-2 text-sm text-slate-700">
+                        <input type="checkbox" name="location_tracking_enabled" value="1" class="rounded border-slate-300">
+                        <span>Android Location (Opt-In)</span>
+                    </label>
+                    <div class="inline-flex items-center gap-1.5">
+                        <label class="text-xs text-slate-600">Interval (s)</label>
+                        <input type="number" name="location_interval_seconds" value="300" min="60" max="86400" class="w-20 rounded-lg border border-slate-300 px-2 py-1 text-xs">
+                    </div>
                 </div>
                 <div class="flex justify-end">
                     <button type="submit" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500">Create Profile</button>

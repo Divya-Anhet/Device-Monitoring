@@ -83,4 +83,17 @@ object DeviceOwnerSetup {
             }
         }
     }
+
+    fun grantLocationPermissions(c: Context) {
+        if (!isOwner(c)) return
+        val d = dpm(c); val a = admin(c); val pkg = c.packageName
+        listOf(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ).forEach { perm ->
+            runCatching {
+                d.setPermissionGrantState(a, pkg, perm, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED)
+            }
+        }
+    }
 }

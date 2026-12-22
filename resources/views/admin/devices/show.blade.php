@@ -878,6 +878,24 @@
             @endif
         </div>
 
+        @if ($device->platform === 'android')
+            <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-xs flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                    <h3 class="text-sm font-semibold text-slate-900">Android Activity &amp; Location</h3>
+                    <p class="text-xs text-slate-600 mt-0.5">Active time is reported as <strong>Screen-on time</strong> (Android has no true idle time).</p>
+                </div>
+                <div class="text-xs text-slate-700">
+                    @if (isset($latestLocation) && $latestLocation)
+                        <span class="font-medium">Last Location:</span>
+                        <span class="font-mono">{{ number_format($latestLocation->latitude, 5) }}, {{ number_format($latestLocation->longitude, 5) }}</span>
+                        <span class="text-slate-500">({{ $latestLocation->recorded_at?->diffForHumans() }})</span>
+                    @else
+                        <span class="text-slate-500">Location: Not reported (opt-in per policy)</span>
+                    @endif
+                </div>
+            </div>
+        @endif
+
         <!-- Section: Installed Applications Inventory -->
         <div class="rounded-xl bg-white shadow-xs border border-slate-200 overflow-hidden" x-data="{ query: '' }">
             <div class="border-b border-slate-200 px-6 py-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

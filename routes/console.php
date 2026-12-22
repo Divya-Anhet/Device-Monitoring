@@ -227,6 +227,13 @@ Artisan::command('monitoring:maintain-screen-sessions', function () {
     $this->info("Maintained {$closedCount} screen sessions.");
 })->purpose('Expire timed-out screen view requests and close stale or over-limit active sessions');
 
+Artisan::command('monitoring:prune-locations', function () {
+    $days = max(1, (int) config('monitoring.location.retention_days', 30));
+    $deleted = \App\Models\DeviceLocation::where('recorded_at', '<', now()->subDays($days))->delete();
+    $this->info("Pruned {$deleted} device location points older than {$days} day(s).");
+})->purpose('Prune old device location points past configured retention');
+
 Schedule::command('monitoring:timeout-commands')->everyMinute();
+Schedule::command('monitoring:prune-locations')->daily();
 Schedule::command('monitoring:detect-offline-devices')->everyMinute();
 Schedule::command('monitoring:maintain-screen-sessions')->everyTenSeconds();

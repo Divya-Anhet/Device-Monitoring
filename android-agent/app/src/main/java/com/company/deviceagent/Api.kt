@@ -93,6 +93,17 @@ object Api {
         true
     )
 
+    fun reportLocation(lat: Double, lon: Double, accuracy: Double, recordedAtIso: String) = post(
+        base() + "/location",
+        "/location",
+        JSONObject()
+            .put("latitude", lat)
+            .put("longitude", lon)
+            .put("accuracy_meters", accuracy)
+            .put("recorded_at", recordedAtIso),
+        true
+    )
+
     fun respondToRemoteSupport(id: Long, allow: Boolean): Res {
         check(isHttps(Store.serverUrl)) { "Remote support requires HTTPS." }
         return post(base() + "/remote-support/$id/respond", "/remote-support/respond", JSONObject().put("allow", allow), true)

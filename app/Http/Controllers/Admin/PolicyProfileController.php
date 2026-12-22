@@ -130,6 +130,8 @@ class PolicyProfileController extends Controller
             'disable_incognito' => ['sometimes', 'boolean'],
             'allowed_browsers' => ['nullable', 'string', 'max:2000'],
             'block_message' => ['nullable', 'string', 'max:255'],
+            'location_tracking_enabled' => ['sometimes', 'boolean'],
+            'location_interval_seconds' => ['sometimes', 'integer', 'min:60', 'max:86400'],
         ]);
     }
 
@@ -158,6 +160,8 @@ class PolicyProfileController extends Controller
             'disable_incognito' => (bool) ($data['disable_incognito'] ?? true),
             'allowed_browsers' => $allowedBrowsers,
             'block_message' => trim((string) ($data['block_message'] ?? 'Blocked by your administrator')),
+            'location_tracking_enabled' => (bool) ($data['location_tracking_enabled'] ?? false),
+            'location_interval_seconds' => (int) ($data['location_interval_seconds'] ?? config('monitoring.location.default_interval_seconds', 300)),
         ];
     }
 }

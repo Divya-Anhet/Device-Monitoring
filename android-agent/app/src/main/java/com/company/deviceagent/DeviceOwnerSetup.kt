@@ -63,11 +63,11 @@ object DeviceOwnerSetup {
 
         val restrictions = mutableListOf(
             UserManager.DISALLOW_APPS_CONTROL,
-            UserManager.DISALLOW_UNINSTALL_APPS,
-            UserManager.DISALLOW_FACTORY_RESET,
-            UserManager.DISALLOW_SAFE_BOOT
+            UserManager.DISALLOW_UNINSTALL_APPS
         )
         if (!BuildConfig.DEBUG) {
+            restrictions += UserManager.DISALLOW_FACTORY_RESET
+            restrictions += UserManager.DISALLOW_SAFE_BOOT
             restrictions += UserManager.DISALLOW_DEBUGGING_FEATURES
         }
         restrictions.forEach { r ->

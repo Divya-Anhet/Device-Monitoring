@@ -79,6 +79,7 @@ function clearEnrollmentStateFiles({ baseDir = DATA_DIR, config = {}, saveConfig
   }
 
   const filesToRemove = [
+    'secrets.dpapi',
     'device_secret.dpapi',
     'lock_state.json',
     'offline_unlock_queue.json',

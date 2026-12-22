@@ -17,7 +17,7 @@ const { DEFAULT_OFFLINE_GRACE_SECONDS } = require('./offline_unlock_crypto');
 class DpapiSecretStore {
   constructor(options = {}) {
     this.baseDir = options.baseDir || __dirname;
-    this.filePath = options.filePath || path.join(this.baseDir, 'device_secret.dpapi');
+    this.filePath = options.filePath || path.join(this.baseDir, 'secrets.dpapi');
     this.protectFn = options.protectFn || ((plainJson) => this.dpapiProtect(plainJson));
     this.unprotectFn = options.unprotectFn || ((blobBase64) => this.dpapiUnprotect(blobBase64));
   }

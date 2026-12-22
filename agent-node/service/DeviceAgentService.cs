@@ -912,6 +912,7 @@ namespace DeviceAgentService
 
             string[] filesToDelete =
             {
+                "secrets.dpapi",
                 "device_secret.dpapi",
                 "lock_state.json",
                 "offline_unlock_queue.json",

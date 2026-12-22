@@ -169,6 +169,13 @@ begin
   Exec('schtasks.exe', '/Change /TN "DeviceMonitoringAgent" /Enable', '', SW_HIDE, ewWaitUntilTerminated, SchtasksExit);
 end;
 
+function GetEffectiveServerUrl(): string;
+begin
+  Result := Trim(ExpandConstant('{param:SERVERURL|{#DefaultServerUrl}}'));
+  if Result = '' then
+    Result := '{#DefaultServerUrl}';
+end;
+
 procedure InitializeWizard;
 var
   Memo: TNewMemo;
@@ -216,7 +223,7 @@ begin
   EnrollNoteLabel.Top := WizardForm.FinishedLabel.Top + WizardForm.FinishedLabel.Height + ScaleY(18);
   EnrollNoteLabel.Width := WizardForm.FinishedLabel.Width;
   EnrollNoteLabel.WordWrap := True;
-  EnrollNoteLabel.Caption := 'Enter only the ENROLL token provided by your IT administrator in http://127.0.0.1:7878/setup (Server URL is pre-configured: {#DefaultServerUrl}).';
+  EnrollNoteLabel.Caption := 'Enter only the ENROLL token provided by your IT administrator in http://127.0.0.1:7878/setup (Server URL is pre-configured: ' + GetEffectiveServerUrl() + ').';
   EnrollNoteLabel.Visible := False;
 end;
 
@@ -256,9 +263,9 @@ begin
       ForceDirectories(DataDir);
 
     BuildCfgFile := AddBackslash(AppDir) + 'build_config.json';
-    BuildCfgJson := '{"server_url":"{#DefaultServerUrl}"}' + #13#10;
+    BuildCfgJson := '{"server_url":"' + GetEffectiveServerUrl() + '"}' + #13#10;
     SaveStringToFile(BuildCfgFile, BuildCfgJson, False);
-    AppendAgentLog(DataDir, 'INFO', 'Device Monitoring Agent v{#MyAppVersion} files installed to ' + AppDir + ' (server URL: {#DefaultServerUrl}).');
+    AppendAgentLog(DataDir, 'INFO', 'Device Monitoring Agent v{#MyAppVersion} files installed to ' + AppDir + ' (server URL: ' + GetEffectiveServerUrl() + ').');
 
     // Migrate any legacy per-user installs across all user profiles (fresh token required for credential rotation)
     if FileExists(AddBackslash(AppDir) + 'migrate-legacy-agent.ps1') then
@@ -311,7 +318,7 @@ begin
         '-NoProfile -ExecutionPolicy Bypass -Command "' +
         '$p = ''' + AddBackslash(DataDir) + 'config.json''; ' +
         '$cfg = Get-Content -LiteralPath $p -Raw | ConvertFrom-Json; ' +
-        '$cfg | Add-Member -NotePropertyName ''server_url'' -NotePropertyValue ''{#DefaultServerUrl}'' -Force; ' +
+        '$cfg | Add-Member -NotePropertyName ''server_url'' -NotePropertyValue ''' + GetEffectiveServerUrl() + ''' -Force; ' +
         '[System.IO.File]::WriteAllText($p, ($cfg | ConvertTo-Json -Depth 10) + [Environment]::NewLine, [System.Text.UTF8Encoding]::new($false))' +
         '"'
       );
@@ -366,6 +373,7 @@ begin
     if ShouldDeleteState then
     begin
       DeleteFile(AddBackslash(DataDir) + 'config.json');
+      DeleteFile(AddBackslash(DataDir) + 'secrets.dpapi');
       DeleteFile(AddBackslash(DataDir) + 'device_secret.dpapi');
       DeleteFile(AddBackslash(DataDir) + 'lock_state.json');
       DeleteFile(AddBackslash(DataDir) + 'executed_commands.json');

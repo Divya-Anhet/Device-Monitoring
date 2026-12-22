@@ -8,7 +8,7 @@
    - **Expected:** Files install to `C:\Program Files\DeviceAgent` (including `node.exe`, `DeviceAgentService.exe`, `MONITORING_POLICY.txt`); `C:\ProgramData\DeviceAgent` is readable/writable only by `SYSTEM` and `Administrators` (standard user gets `Access Denied`).
 2. **Enrollment & Setup Server Shutdown**
    - Open `http://127.0.0.1:7878/setup` as Admin, enter a one-time enrollment token (`ENROLL-...`), and submit.
-   - **Expected:** `config.json` in `C:\ProgramData\DeviceAgent` contains no `api_token`; `api_token` and `device_secret` are stored in `device_secret.dpapi` encrypted with `SYSTEM` DPAPI `CurrentUser` scope; port `7878` stops listening immediately.
+   - **Expected:** `config.json` in `C:\ProgramData\DeviceAgent` contains no `api_token`; `api_token` and `device_secret` are stored in `secrets.dpapi` encrypted with `SYSTEM` DPAPI `CurrentUser` scope; port `7878` stops listening immediately.
 3. **Standard User Isolation & Service Protection**
    - Log in as a **Standard User**.
    - **Expected:** System tray shows `"Monitored by Company IT"` icon with `"View Monitoring Policy"` opening `MONITORING_POLICY.txt`. Running `sc stop DeviceMonitoringAgent` fails with `Access is denied`.

@@ -2,7 +2,7 @@
 .SYNOPSIS
     Migrates legacy per-user DeviceAgent installs (%LocalAppData%\DeviceAgent) across all user profiles
     to the machine-wide Program Files / ProgramData service layout.
-    - Never reuses old api_token or user-scoped device_secret.dpapi (fresh admin enrollment required).
+    - Never reuses old api_token or user-scoped device_secret.dpapi/secrets.dpapi (fresh admin enrollment required).
     - Never treats legacy lock_state.json as authoritative (server lock state is authoritative).
 #>
 param(

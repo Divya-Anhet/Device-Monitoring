@@ -58,7 +58,8 @@ function run() {
     assert.strictEqual(fs.existsSync(legacyA), false, 'UserA legacy folder must be removed');
     assert.strictEqual(fs.existsSync(legacyB), false, 'UserB legacy folder must be removed');
 
-    // Old api_token, old device_secret.dpapi, and legacy lock_state.json must NOT be copied
+    // Old api_token, old secrets.dpapi, and legacy lock_state.json must NOT be copied
+    assert.strictEqual(fs.existsSync(path.join(dataDir, 'secrets.dpapi')), false, 'Old DPAPI secret must not be reused');
     assert.strictEqual(fs.existsSync(path.join(dataDir, 'device_secret.dpapi')), false, 'Old DPAPI secret must not be reused');
     assert.strictEqual(fs.existsSync(path.join(dataDir, 'lock_state.json')), false, 'Legacy lock_state.json must not override server state');
 

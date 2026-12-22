@@ -24,6 +24,7 @@ const { flushActivityQueue } = require('./activity_uploader');
 const { startSetupServer, openBrowser, SETUP_PORT, SETUP_HOST } = require('./setup_server');
 const { acquireSingleInstanceLock } = require('./single_instance');
 const { resolveServerUrl } = require('./server_config');
+const { ServiceSessionCoordinator } = require('./ipc_bridge');
 const pkg = require('./package.json');
 
 const isMockMode = process.argv.includes('--mock');
@@ -362,6 +363,8 @@ async function main() {
   let heartbeatTimer = null;
 
   // Initialize Modules
+  let sessionCoordinator = null;
+  const serviceNoopProc = () => ({ pid: 99999, killed: false, stdout: { on: () => {} }, stdin: { write: () => {}, destroyed: false }, on: () => {}, kill: () => {} });
   const lockManager = new LockManager({
     baseDir: DATA_DIR,
     overlayScript: path.join(__dirname, 'lock_overlay.ps1'),
@@ -369,9 +372,24 @@ async function main() {
     isMockMode,
     secretStore,
     offlineUnlockQueue,
+    ...(isServiceMode
+      ? {
+          spawnFn: serviceNoopProc,
+          killFn: () => {},
+          isProcessAliveFn: () => true,
+          enableIpcServer: false,
+          cleanupOrphanOverlaysFn: () => 0,
+        }
+      : {}),
     checkReachableFn: () => apiClient.checkServerReachable(),
     onLockChange: (activityType) => {
       currentLockedState = activityType === 'lock';
+      if (sessionCoordinator) {
+        sessionCoordinator.setLocked(currentLockedState, {
+          message: lockManager.lockMessage,
+          challenge: lockManager.challenge || '000000',
+        });
+      }
       queue.push({
         client_event_id: uuidv4(),
         type: activityType,
@@ -433,7 +451,90 @@ async function main() {
   });
 
   // Start Tracker & Scanners
-  if (!isMockMode) {
+  if (isServiceMode) {
+    sessionCoordinator = new ServiceSessionCoordinator({
+      handlers: {
+        onSessionConnectedWhileLocked: (sid) => {
+          sessionCoordinator.sendToService({
+            type: 'lock',
+            session_id: sid,
+            message: lockManager.lockMessage,
+            challenge: lockManager.challenge || '000000',
+          });
+        },
+        onActivity: (msg) => {
+          queue.push(msg.activity);
+        },
+        onSessionEvent: (msg) => {
+          if (msg.username) currentUsername = msg.username;
+          if (msg.event_type === 'lock') currentLockedState = true;
+          if (msg.event_type === 'unlock') currentLockedState = false;
+          if (msg.event_type === 'logout') currentUsername = null;
+          queue.push({
+            client_event_id: uuidv4(),
+            type: msg.event_type,
+            windows_username: currentUsername,
+            started_at: msg.timestamp || formatDateTime(new Date()),
+            ...(msg.duration_seconds ? { duration_seconds: msg.duration_seconds } : {}),
+          });
+        },
+        onScreenConsentResult: async (msg) => {
+          try {
+            await apiClient.respondScreenSession(msg.screen_session_id, msg.decision, msg.remember);
+            if (msg.decision === 'allow') {
+              sessionCoordinator.sendToService({
+                type: 'screen_request',
+                session_id: msg.session_id,
+                screen_session_id: msg.screen_session_id,
+                status: 'active',
+              });
+            }
+          } catch (err) {
+            logger.warn('Failed to forward screen consent result', err.message);
+          }
+        },
+        onScreenFrame: async (msg) => {
+          try {
+            await apiClient.uploadScreenFrame(msg.screen_session_id, Buffer.from(msg.frame_base64, 'base64'));
+          } catch (err) {
+            logger.warn('Failed to upload relayed screen frame', err.message);
+          }
+        },
+        onScreenStop: async (msg) => {
+          try {
+            await apiClient.endScreenSession(msg.screen_session_id, msg.reason || 'employee_stopped');
+          } catch (err) {
+            logger.warn('Failed to end relayed screen session', err.message);
+          }
+        },
+        onOfflineUnlockAttempt: async (msg) => {
+          const result = await lockManager.submitOfflineCode(msg.code);
+          if (result && result.ok) {
+            sessionCoordinator.setLocked(false);
+          } else {
+            sessionCoordinator.sendToService({
+              type: 'lock_error',
+              session_id: msg.session_id,
+              message: result?.message || 'Invalid unlock code',
+            });
+          }
+        },
+      },
+    });
+
+    if (lockManager.adminLocked || lockManager.graceLocked) {
+      sessionCoordinator.setLocked(true, {
+        message: lockManager.lockMessage,
+        challenge: lockManager.challenge || '000000',
+      });
+    }
+
+    const stdinRl = readline.createInterface({ input: process.stdin });
+    stdinRl.on('line', (line) => sessionCoordinator.handleRawLine(line));
+    setInterval(() => sessionCoordinator.checkHeartbeats(), 2000);
+    appScanner.start();
+    setInterval(() => flushActivityQueue(apiClient).catch(() => {}), 10000);
+  } else if (!isMockMode) {
     await windowTracker.init();
     windowTracker.start(() => currentUsername);
     sessionMonitor.start();
@@ -656,9 +757,30 @@ async function main() {
       }
 
       // Run screen viewing consent/streaming asynchronously without blocking heartbeat loop
-      screenManager.handleHeartbeat(res.screen_session || null).catch((err) => {
-        logger.warn(`Screen manager heartbeat handler error: ${err?.message || err}`);
-      });
+      if (!isServiceMode) {
+        screenManager.handleHeartbeat(res.screen_session || null).catch((err) => {
+          logger.warn(`Screen manager heartbeat handler error: ${err?.message || err}`);
+        });
+      } else if (sessionCoordinator && sessionCoordinator.activeSessionId) {
+        if (res.screen_session) {
+          sessionCoordinator.sendToService({
+            type: 'screen_request',
+            session_id: sessionCoordinator.activeSessionId,
+            screen_session_id: res.screen_session.id,
+            status: res.screen_session.status,
+            admin_name: res.screen_session.admin_name,
+            requires_consent: res.screen_session.requires_consent,
+            consent_timeout_seconds: res.screen_session.consent_timeout_seconds,
+            frame_interval_seconds: res.screen_session.frame_interval_seconds,
+            max_duration_seconds: res.screen_session.max_duration_seconds,
+          });
+        } else {
+          sessionCoordinator.sendToService({
+            type: 'screen_stop',
+            session_id: sessionCoordinator.activeSessionId,
+          });
+        }
+      }
     } catch (err) {
       logger.warn(`Heartbeat warning (${err.message}). Will retry next cycle.`);
       if (err?.status === 401) {

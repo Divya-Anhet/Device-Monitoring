@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -9,6 +10,7 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 using System.ServiceProcess;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 
 namespace DeviceAgentService
@@ -16,19 +18,33 @@ namespace DeviceAgentService
     internal static class NativeMethods
     {
         public const uint PIPE_ACCESS_DUPLEX = 0x00000003;
-        public const uint FILE_FLAG_OVERLAPPED = 0x40000000;
         public const uint FILE_FLAG_FIRST_PIPE_INSTANCE = 0x00080000;
 
-        public const uint PIPE_TYPE_MESSAGE = 0x00000004;
-        public const uint PIPE_READMODE_MESSAGE = 0x00000002;
+        public const uint PIPE_TYPE_BYTE = 0x00000000;
+        public const uint PIPE_READMODE_BYTE = 0x00000000;
         public const uint PIPE_WAIT = 0x00000000;
         public const uint PIPE_REJECT_REMOTE_CLIENTS = 0x00000008;
         public const uint PIPE_UNLIMITED_INSTANCES = 255;
 
         public const int ERROR_PIPE_CONNECTED = 535;
-        public const int ERROR_IO_PENDING = 997;
+        public const uint CREATE_UNICODE_ENVIRONMENT = 0x00000400;
+        public const uint CREATE_NO_WINDOW = 0x08000000;
 
         public static readonly IntPtr INVALID_HANDLE_VALUE = new IntPtr(-1);
+
+        public enum WTS_CONNECTSTATE_CLASS
+        {
+            WTSActive,
+            WTSConnected,
+            WTSConnectQuery,
+            WTSShadow,
+            WTSDisconnected,
+            WTSIdle,
+            WTSListen,
+            WTSReset,
+            WTSDown,
+            WTSInit
+        }
 
         [StructLayout(LayoutKind.Sequential)]
         public struct SECURITY_ATTRIBUTES
@@ -37,6 +53,46 @@ namespace DeviceAgentService
             public IntPtr lpSecurityDescriptor;
             [MarshalAs(UnmanagedType.Bool)]
             public bool bInheritHandle;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct WTS_SESSION_INFO
+        {
+            public int SessionId;
+            public IntPtr pWinStationName;
+            public WTS_CONNECTSTATE_CLASS State;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        public struct STARTUPINFO
+        {
+            public int cb;
+            public string lpReserved;
+            public string lpDesktop;
+            public string lpTitle;
+            public int dwX;
+            public int dwY;
+            public int dwXSize;
+            public int dwYSize;
+            public int dwXCountChars;
+            public int dwYCountChars;
+            public int dwFillAttribute;
+            public int dwFlags;
+            public short wShowWindow;
+            public short cbReserved2;
+            public IntPtr lpReserved2;
+            public IntPtr hStdInput;
+            public IntPtr hStdOutput;
+            public IntPtr hStdError;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct PROCESS_INFORMATION
+        {
+            public IntPtr hProcess;
+            public IntPtr hThread;
+            public int dwProcessId;
+            public int dwThreadId;
         }
 
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
@@ -86,24 +142,76 @@ namespace DeviceAgentService
 
         [DllImport("wtsapi32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool WTSEnumerateSessions(
+            IntPtr hServer,
+            int Reserved,
+            int Version,
+            out IntPtr ppSessionInfo,
+            out int pCount);
+
+        [DllImport("wtsapi32.dll")]
+        public static extern void WTSFreeMemory(IntPtr pMemory);
+
+        [DllImport("wtsapi32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool WTSQueryUserToken(int SessionId, out IntPtr phToken);
+
+        [DllImport("wtsapi32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
         public static extern bool WTSDisconnectSession(IntPtr hServer, int sessionId, [MarshalAs(UnmanagedType.Bool)] bool bWait);
+
+        [DllImport("userenv.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool CreateEnvironmentBlock(out IntPtr lpEnvironment, IntPtr hToken, [MarshalAs(UnmanagedType.Bool)] bool bInherit);
+
+        [DllImport("userenv.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool DestroyEnvironmentBlock(IntPtr lpEnvironment);
+
+        [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool CreateProcessAsUserW(
+            IntPtr hToken,
+            string lpApplicationName,
+            string lpCommandLine,
+            IntPtr lpProcessAttributes,
+            IntPtr lpThreadAttributes,
+            [MarshalAs(UnmanagedType.Bool)] bool bInheritHandles,
+            uint dwCreationFlags,
+            IntPtr lpEnvironment,
+            string lpCurrentDirectory,
+            ref STARTUPINFO lpStartupInfo,
+            out PROCESS_INFORMATION lpProcessInformation);
     }
 
     public sealed class AgentService : ServiceBase
     {
         public const string DefaultPipeName = @"\\.\pipe\DeviceAgentIpc";
+        private const string IpcOutPrefix = "@@IPC_OUT@@";
         private const int MaxMessageBytes = 2 * 1024 * 1024;
+        private const int HelperHeartbeatTimeoutMs = 10000;
 
         private readonly string _installDir;
         private readonly string _dataDir;
         private readonly string _pipeName;
+
+        // PID -> SessionId (only PIDs launched by this service)
         private readonly ConcurrentDictionary<int, int> _allowedHelperPids = new ConcurrentDictionary<int, int>();
+        // SessionId -> Helper PID
+        private readonly ConcurrentDictionary<int, int> _sessionHelperPids = new ConcurrentDictionary<int, int>();
+        // SessionId -> Connected pipe handle
+        private readonly ConcurrentDictionary<int, IntPtr> _sessionPipes = new ConcurrentDictionary<int, IntPtr>();
+        // SessionId -> Last helper heartbeat UTC ticks
+        private readonly ConcurrentDictionary<int, long> _sessionHeartbeats = new ConcurrentDictionary<int, long>();
 
         private volatile bool _stopping;
+        private volatile bool _isLocked;
         private Thread _agentThread;
         private Thread _pipeThread;
+        private Thread _sessionMonitorThread;
         private Process _nodeProcess;
         private readonly object _nodeLock = new object();
+        private readonly object _pipeWriteLock = new object();
 
         public AgentService(string installDir = null, string dataDir = null, string pipeName = null)
         {
@@ -125,12 +233,22 @@ namespace DeviceAgentService
         public void RegisterAllowedHelperPid(int pid, int sessionId)
         {
             _allowedHelperPids[pid] = sessionId;
+            _sessionHelperPids[sessionId] = pid;
+            _sessionHeartbeats[sessionId] = DateTime.UtcNow.Ticks;
         }
 
         public void UnregisterAllowedHelperPid(int pid)
         {
-            int ignored;
-            _allowedHelperPids.TryRemove(pid, out ignored);
+            int sessionId;
+            if (_allowedHelperPids.TryRemove(pid, out sessionId))
+            {
+                int currentPid;
+                if (_sessionHelperPids.TryGetValue(sessionId, out currentPid) && currentPid == pid)
+                {
+                    int ignored;
+                    _sessionHelperPids.TryRemove(sessionId, out ignored);
+                }
+            }
         }
 
         public bool IsAllowedHelperPid(uint pid)
@@ -153,7 +271,7 @@ namespace DeviceAgentService
             var usersSid = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null);
             security.AddAccessRule(new PipeAccessRule(
                 usersSid,
-                PipeAccessRights.ReadData | PipeAccessRights.WriteData | PipeAccessRights.Synchronize,
+                PipeAccessRights.ReadWrite,
                 AccessControlType.Allow));
 
             return security;
@@ -181,8 +299,8 @@ namespace DeviceAgentService
                     openMode |= NativeMethods.FILE_FLAG_FIRST_PIPE_INSTANCE;
                 }
 
-                uint pipeMode = NativeMethods.PIPE_TYPE_MESSAGE |
-                                NativeMethods.PIPE_READMODE_MESSAGE |
+                uint pipeMode = NativeMethods.PIPE_TYPE_BYTE |
+                                NativeMethods.PIPE_READMODE_BYTE |
                                 NativeMethods.PIPE_WAIT |
                                 NativeMethods.PIPE_REJECT_REMOTE_CLIENTS;
 
@@ -235,6 +353,9 @@ namespace DeviceAgentService
 
             _agentThread = new Thread(RunNodeAgentLoop) { IsBackground = true, Name = "DeviceAgentNodeHost" };
             _agentThread.Start();
+
+            _sessionMonitorThread = new Thread(RunSessionMonitorLoop) { IsBackground = true, Name = "DeviceAgentSessionMonitor" };
+            _sessionMonitorThread.Start();
         }
 
         protected override void OnStop()
@@ -272,6 +393,177 @@ namespace DeviceAgentService
             }
         }
 
+        private static bool IsProcessAlive(int pid)
+        {
+            if (pid <= 0) return false;
+            try
+            {
+                var p = Process.GetProcessById(pid);
+                return !p.HasExited;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private List<int> GetActiveInteractiveSessions()
+        {
+            var active = new List<int>();
+            IntPtr pSessions = IntPtr.Zero;
+            int count = 0;
+
+            if (!NativeMethods.WTSEnumerateSessions(IntPtr.Zero, 0, 1, out pSessions, out count))
+            {
+                return active;
+            }
+
+            try
+            {
+                int dataSize = Marshal.SizeOf(typeof(NativeMethods.WTS_SESSION_INFO));
+                for (int i = 0; i < count; i++)
+                {
+                    IntPtr current = new IntPtr(pSessions.ToInt64() + (i * dataSize));
+                    var info = (NativeMethods.WTS_SESSION_INFO)Marshal.PtrToStructure(current, typeof(NativeMethods.WTS_SESSION_INFO));
+                    if (info.SessionId > 0 && info.State == NativeMethods.WTS_CONNECTSTATE_CLASS.WTSActive)
+                    {
+                        active.Add(info.SessionId);
+                    }
+                }
+            }
+            finally
+            {
+                if (pSessions != IntPtr.Zero)
+                {
+                    NativeMethods.WTSFreeMemory(pSessions);
+                }
+            }
+
+            return active;
+        }
+
+        private bool LaunchHelperInSession(int sessionId)
+        {
+            string nodeExe = Path.Combine(_installDir, "node.exe");
+            if (!File.Exists(nodeExe))
+            {
+                Log("ERROR", "Bundled node.exe not found at " + nodeExe);
+                return false;
+            }
+            string helperJs = Path.Combine(_installDir, "session_helper_agent.js");
+            if (!File.Exists(helperJs))
+            {
+                Log("ERROR", "session_helper_agent.js not found at " + helperJs);
+                return false;
+            }
+
+            IntPtr userToken = IntPtr.Zero;
+            IntPtr envBlock = IntPtr.Zero;
+            var pi = new NativeMethods.PROCESS_INFORMATION();
+
+            try
+            {
+                if (!NativeMethods.WTSQueryUserToken(sessionId, out userToken))
+                {
+                    Log("WARN", "WTSQueryUserToken failed for session " + sessionId + " (err=" + Marshal.GetLastWin32Error() + ")");
+                    return false;
+                }
+
+                NativeMethods.CreateEnvironmentBlock(out envBlock, userToken, false);
+
+                var si = new NativeMethods.STARTUPINFO
+                {
+                    cb = Marshal.SizeOf(typeof(NativeMethods.STARTUPINFO)),
+                    lpDesktop = @"winsta0\default"
+                };
+
+                string cmdLine = "\"" + nodeExe + "\" \"" + helperJs + "\" --session-id " + sessionId;
+                uint flags = NativeMethods.CREATE_UNICODE_ENVIRONMENT | NativeMethods.CREATE_NO_WINDOW;
+
+                if (!NativeMethods.CreateProcessAsUserW(
+                    userToken,
+                    nodeExe,
+                    cmdLine,
+                    IntPtr.Zero,
+                    IntPtr.Zero,
+                    false,
+                    flags,
+                    envBlock,
+                    _installDir,
+                    ref si,
+                    out pi))
+                {
+                    Log("ERROR", "CreateProcessAsUserW failed for session " + sessionId + " (err=" + Marshal.GetLastWin32Error() + ")");
+                    return false;
+                }
+
+                RegisterAllowedHelperPid(pi.dwProcessId, sessionId);
+                Log("INFO", "Launched session helper PID=" + pi.dwProcessId + " in session " + sessionId);
+                return true;
+            }
+            finally
+            {
+                if (pi.hThread != IntPtr.Zero) NativeMethods.CloseHandle(pi.hThread);
+                if (pi.hProcess != IntPtr.Zero) NativeMethods.CloseHandle(pi.hProcess);
+                if (envBlock != IntPtr.Zero) NativeMethods.DestroyEnvironmentBlock(envBlock);
+                if (userToken != IntPtr.Zero) NativeMethods.CloseHandle(userToken);
+            }
+        }
+
+        private void RunSessionMonitorLoop()
+        {
+            while (!_stopping)
+            {
+                try
+                {
+                    var activeSessions = GetActiveInteractiveSessions();
+                    long nowTicks = DateTime.UtcNow.Ticks;
+
+                    foreach (int sessionId in activeSessions)
+                    {
+                        int existingPid;
+                        bool hasPid = _sessionHelperPids.TryGetValue(sessionId, out existingPid);
+                        bool alive = hasPid && IsProcessAlive(existingPid);
+
+                        if (!alive)
+                        {
+                            if (hasPid)
+                            {
+                                UnregisterAllowedHelperPid(existingPid);
+                                SendToNodeAgent("{\"type\":\"helper_exited\",\"session_id\":" + sessionId + ",\"pid\":" + existingPid + "}");
+                                if (_isLocked)
+                                {
+                                    Log("WARN", "Helper died while locked in session " + sessionId + "; disconnecting session.");
+                                    NativeMethods.WTSDisconnectSession(IntPtr.Zero, sessionId, false);
+                                }
+                            }
+                            LaunchHelperInSession(sessionId);
+                        }
+                        else if (_isLocked)
+                        {
+                            long lastHbTicks;
+                            if (_sessionHeartbeats.TryGetValue(sessionId, out lastHbTicks))
+                            {
+                                double elapsedMs = TimeSpan.FromTicks(nowTicks - lastHbTicks).TotalMilliseconds;
+                                if (elapsedMs > HelperHeartbeatTimeoutMs)
+                                {
+                                    Log("WARN", "Helper heartbeat timed out while locked in session " + sessionId + "; disconnecting session.");
+                                    NativeMethods.WTSDisconnectSession(IntPtr.Zero, sessionId, false);
+                                    _sessionHeartbeats[sessionId] = nowTicks;
+                                }
+                            }
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log("ERROR", "Session monitor error: " + ex.Message);
+                }
+
+                Thread.Sleep(2000);
+            }
+        }
+
         private void RunPipeServerLoop()
         {
             bool first = true;
@@ -299,9 +591,27 @@ namespace DeviceAgentService
                         continue;
                     }
 
+                    int sessionId;
+                    if (!_allowedHelperPids.TryGetValue((int)clientPid, out sessionId))
+                    {
+                        NativeMethods.DisconnectNamedPipe(pipeHandle);
+                        NativeMethods.CloseHandle(pipeHandle);
+                        continue;
+                    }
+
+                    // One active pipe connection per session
+                    IntPtr oldPipe;
+                    if (_sessionPipes.TryGetValue(sessionId, out oldPipe) && oldPipe != IntPtr.Zero)
+                    {
+                        Log("WARN", "Replacing existing pipe handle for session " + sessionId);
+                        try { NativeMethods.DisconnectNamedPipe(oldPipe); NativeMethods.CloseHandle(oldPipe); } catch { }
+                    }
+                    _sessionPipes[sessionId] = pipeHandle;
+
                     var handleForThread = pipeHandle;
                     var pidForThread = (int)clientPid;
-                    var clientThread = new Thread(() => HandleVerifiedPipeClient(handleForThread, pidForThread))
+                    var sessionForThread = sessionId;
+                    var clientThread = new Thread(() => HandleVerifiedPipeClient(handleForThread, pidForThread, sessionForThread))
                     {
                         IsBackground = true
                     };
@@ -319,17 +629,39 @@ namespace DeviceAgentService
             }
         }
 
-        private void HandleVerifiedPipeClient(IntPtr pipeHandle, int clientPid)
+        private void HandleVerifiedPipeClient(IntPtr pipeHandle, int clientPid, int sessionId)
         {
+            var lineBuffer = new StringBuilder();
+            byte[] buffer = new byte[65536];
             try
             {
-                byte[] buffer = new byte[65536];
                 while (!_stopping)
                 {
                     uint bytesRead;
                     bool ok = NativeMethods.ReadFile(pipeHandle, buffer, (uint)buffer.Length, out bytesRead, IntPtr.Zero);
                     if (!ok || bytesRead == 0) break;
-                    // Phase 2 will relay validated JSON messages between this verified helper PID and agent.js.
+
+                    string chunk = Encoding.UTF8.GetString(buffer, 0, (int)bytesRead);
+                    lineBuffer.Append(chunk);
+                    if (lineBuffer.Length > MaxMessageBytes)
+                    {
+                        Log("WARN", "Oversized pipe message from PID=" + clientPid + "; disconnecting.");
+                        break;
+                    }
+
+                    while (true)
+                    {
+                        string current = lineBuffer.ToString();
+                        int nl = current.IndexOf('\n');
+                        if (nl < 0) break;
+
+                        string line = current.Substring(0, nl).Trim();
+                        lineBuffer.Remove(0, nl + 1);
+                        if (line.Length == 0) continue;
+
+                        _sessionHeartbeats[sessionId] = DateTime.UtcNow.Ticks;
+                        SendToNodeAgent(line);
+                    }
                 }
             }
             catch (Exception ex)
@@ -338,8 +670,82 @@ namespace DeviceAgentService
             }
             finally
             {
+                IntPtr currentPipe;
+                if (_sessionPipes.TryGetValue(sessionId, out currentPipe) && currentPipe == pipeHandle)
+                {
+                    IntPtr ignored;
+                    _sessionPipes.TryRemove(sessionId, out ignored);
+                }
                 NativeMethods.DisconnectNamedPipe(pipeHandle);
                 NativeMethods.CloseHandle(pipeHandle);
+            }
+        }
+
+        private void SendToNodeAgent(string jsonLine)
+        {
+            lock (_nodeLock)
+            {
+                try
+                {
+                    if (_nodeProcess != null && !_nodeProcess.HasExited)
+                    {
+                        _nodeProcess.StandardInput.WriteLine(jsonLine);
+                        _nodeProcess.StandardInput.Flush();
+                    }
+                }
+                catch { }
+            }
+        }
+
+        private void SendToSessionPipe(int sessionId, string jsonLine)
+        {
+            IntPtr pipeHandle;
+            if (!_sessionPipes.TryGetValue(sessionId, out pipeHandle) || pipeHandle == IntPtr.Zero)
+            {
+                return;
+            }
+            byte[] bytes = Encoding.UTF8.GetBytes(jsonLine + "\n");
+            lock (_pipeWriteLock)
+            {
+                uint written;
+                NativeMethods.WriteFile(pipeHandle, bytes, (uint)bytes.Length, out written, IntPtr.Zero);
+            }
+        }
+
+        private void HandleNodeStdoutLine(string line)
+        {
+            if (string.IsNullOrEmpty(line) || !line.StartsWith(IpcOutPrefix)) return;
+            string json = line.Substring(IpcOutPrefix.Length).Trim();
+
+            if (json.Contains("\"type\":\"set_lock_state\""))
+            {
+                _isLocked = json.Contains("\"locked\":true");
+                return;
+            }
+            if (json.Contains("\"type\":\"disconnect_session\""))
+            {
+                Match m = Regex.Match(json, "\"session_id\"\\s*:\\s*(\\d+)");
+                if (m.Success)
+                {
+                    int sid = int.Parse(m.Groups[1].Value);
+                    NativeMethods.WTSDisconnectSession(IntPtr.Zero, sid, false);
+                }
+                return;
+            }
+
+            // Route to specific session_id or broadcast to all connected session pipes
+            Match targetMatch = Regex.Match(json, "\"session_id\"\\s*:\\s*(\\d+)");
+            if (targetMatch.Success)
+            {
+                int sid = int.Parse(targetMatch.Groups[1].Value);
+                SendToSessionPipe(sid, json);
+            }
+            else
+            {
+                foreach (int sid in _sessionPipes.Keys)
+                {
+                    SendToSessionPipe(sid, json);
+                }
             }
         }
 
@@ -367,8 +773,10 @@ namespace DeviceAgentService
                     psi.EnvironmentVariables["DEVICE_MONITORING_DATA_DIR"] = _dataDir;
 
                     var proc = new Process { StartInfo = psi };
+                    proc.OutputDataReceived += (s, e) => { if (e.Data != null) HandleNodeStdoutLine(e.Data); };
                     lock (_nodeLock) { _nodeProcess = proc; }
                     proc.Start();
+                    proc.BeginOutputReadLine();
                     Log("INFO", "Started agent.js --service (PID=" + proc.Id + ")");
 
                     proc.WaitForExit();
@@ -388,14 +796,15 @@ namespace DeviceAgentService
 
         public static int RunPipeSelfTest()
         {
-            string testPipe = @"\\.\pipe\DeviceAgentIpcTest_" + Guid.NewGuid().ToString("N");
+            string pipeSuffix = "DeviceAgentIpcTest_" + Guid.NewGuid().ToString("N");
+            string testPipe = @"\\.\pipe\" + pipeSuffix;
             IntPtr h1 = NativeMethods.INVALID_HANDLE_VALUE;
             try
             {
                 h1 = CreateSecuredPipeInstance(testPipe, true);
 
-                // Verify FILE_FLAG_FIRST_PIPE_INSTANCE blocks a second first-instance handle on the same name
-                bool secondBlocked = false;
+                // 1. Verify FILE_FLAG_FIRST_PIPE_INSTANCE blocks a second pipe server on the same name
+                bool secondServerBlocked = false;
                 try
                 {
                     IntPtr h2 = CreateSecuredPipeInstance(testPipe, true);
@@ -403,21 +812,63 @@ namespace DeviceAgentService
                 }
                 catch (Win32Exception)
                 {
-                    secondBlocked = true;
+                    secondServerBlocked = true;
                 }
-                if (!secondBlocked)
+                if (!secondServerBlocked)
                 {
                     Console.Error.WriteLine("FAIL: FILE_FLAG_FIRST_PIPE_INSTANCE did not reject duplicate pipe instance");
                     return 1;
                 }
 
-                // Verify unauthorized PID rejection
+                // 2. Spawn a second unauthorized client process trying to connect to the pipe and verify it gets rejected
                 var svc = new AgentService(null, Path.GetTempPath(), testPipe);
-                if (svc.IsAllowedHelperPid((uint)Process.GetCurrentProcess().Id))
+                bool rejectedUnauthorizedClient = false;
+                var serverThread = new Thread(() =>
                 {
-                    Console.Error.WriteLine("FAIL: Unregistered PID should not be allowed");
+                    if (NativeMethods.ConnectNamedPipe(h1, IntPtr.Zero) || Marshal.GetLastWin32Error() == NativeMethods.ERROR_PIPE_CONNECTED)
+                    {
+                        uint clientPid;
+                        if (NativeMethods.GetNamedPipeClientProcessId(h1, out clientPid) && !svc.IsAllowedHelperPid(clientPid))
+                        {
+                            rejectedUnauthorizedClient = true;
+                            NativeMethods.DisconnectNamedPipe(h1);
+                        }
+                    }
+                });
+                serverThread.IsBackground = true;
+                serverThread.Start();
+
+                var clientPsi = new ProcessStartInfo
+                {
+                    FileName = "powershell.exe",
+                    Arguments = "-NoProfile -Command \"try { $p = New-Object System.IO.Pipes.NamedPipeClientStream('.', '" + pipeSuffix + "', [System.IO.Pipes.PipeDirection]::InOut); $p.Connect(2000); $p.WriteByte(65); $p.Flush(); $p.Dispose() } catch {}\"",
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+                using (var rogue = Process.Start(clientPsi))
+                {
+                    rogue.WaitForExit(5000);
+                }
+                if (!serverThread.Join(1500))
+                {
+                    // Unblock ConnectNamedPipe if the child process could not connect
+                    try
+                    {
+                        using (var unblocker = new NamedPipeClientStream(".", pipeSuffix, PipeDirection.InOut))
+                        {
+                            unblocker.Connect(500);
+                        }
+                    }
+                    catch { }
+                    serverThread.Join(1500);
+                }
+
+                if (!rejectedUnauthorizedClient)
+                {
+                    Console.Error.WriteLine("FAIL: Unauthorized second process was not rejected by PID check");
                     return 1;
                 }
+
                 svc.RegisterAllowedHelperPid(Process.GetCurrentProcess().Id, 1);
                 if (!svc.IsAllowedHelperPid((uint)Process.GetCurrentProcess().Id))
                 {
@@ -425,7 +876,7 @@ namespace DeviceAgentService
                     return 1;
                 }
 
-                Console.WriteLine("PASS: C# service named pipe ACL, FILE_FLAG_FIRST_PIPE_INSTANCE, and PID allowlist checks passed.");
+                Console.WriteLine("PASS: C# service named pipe ACL, FILE_FLAG_FIRST_PIPE_INSTANCE, and unauthorized second-process rejection passed.");
                 return 0;
             }
             finally
@@ -475,9 +926,8 @@ namespace DeviceAgentService
             string cfgPath = Path.Combine(targetDataDir, "config.json");
             if (File.Exists(cfgPath))
             {
-                // Preserve only server_url if present by removing enrolled/device_uid/api_token
                 string text = File.ReadAllText(cfgPath, Encoding.UTF8);
-                var filtered = new System.Collections.Generic.List<string>();
+                var filtered = new List<string>();
                 foreach (string line in text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
                 {
                     if (line.Contains("\"server_url\""))

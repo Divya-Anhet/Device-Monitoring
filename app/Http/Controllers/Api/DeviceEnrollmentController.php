@@ -224,9 +224,15 @@ class DeviceEnrollmentController extends Controller
             'conflicting_status' => $conflictingDevice?->status,
         ], fn ($val) => ! is_null($val)));
 
-        return response()->json([
-            'message' => 'This device is already enrolled. Revoke the existing record first.',
-        ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        $message = $conflictingDevice && $conflictingDevice->isPending()
+            ? "This device is already pending enrollment under [{$conflictingDevice->device_uid}]. Revoke the existing record first."
+            : 'This device is already enrolled. Revoke the existing record first.';
+
+        return response()->json(array_filter([
+            'message' => $message,
+            'conflicting_device_uid' => $conflictingDevice?->device_uid,
+            'conflicting_status' => $conflictingDevice?->status,
+        ], fn ($val) => ! is_null($val)), Response::HTTP_UNPROCESSABLE_ENTITY);
     }
 
     /**

@@ -442,14 +442,11 @@ class DeviceController extends Controller
     }
 
     /**
-     * Reset enrollment credentials for a pending/enrolled device while preserving history and hardware_uuid.
+     * Reset enrollment credentials for a pending, enrolled, or revoked device while preserving history.
+     * Active/pending devices keep their hardware_uuid binding; revoked devices already have hardware_uuid cleared.
      */
     public function resetEnrollment(Device $device): RedirectResponse
     {
-        if ($device->isRevoked()) {
-            return back()->with('error', 'Revoked devices cannot be reset for enrollment. Provision a new device instead.');
-        }
-
         $previousStatus = $device->status;
         $plainEnrollmentToken = 'ENROLL-' . strtoupper(Str::random(4)) . '-' . strtoupper(Str::random(4)) . '-' . strtoupper(Str::random(4));
 
@@ -468,10 +465,14 @@ class DeviceController extends Controller
             'previous_status' => $previousStatus,
         ]);
 
+        $statusMessage = $previousStatus === 'revoked'
+            ? "Re-enrollment prepared for revoked device [{$device->device_uid}]. Share the new 48h enrollment token."
+            : "Enrollment reset for [{$device->device_uid}]. Existing agent access has been invalidated; share the new 48h enrollment token.";
+
         return redirect()
             ->route('admin.devices.show', $device)
             ->with([
-                'status' => "Enrollment reset for [{$device->device_uid}]. Existing agent access has been invalidated; share the new 48h enrollment token.",
+                'status' => $statusMessage,
                 'plain_enrollment_token' => $plainEnrollmentToken,
             ]);
     }

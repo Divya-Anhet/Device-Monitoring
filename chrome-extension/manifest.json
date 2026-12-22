@@ -4,6 +4,7 @@
   "name": "Device Monitoring Chrome Activity",
   "description": "Shares work-profile site visits and completed download names with your organization's Device Monitoring dashboard when you enable reporting.",
   "version": "1.0.3",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuzhN+OEg+9Q37W8BAU/6QFbc6cjLQjvffgdeL4jIrxuaY4i+IWjKxN2YqqSlXcLVJUrmDC4Lkj+iUWLqhnRvC2kXH9WTtlsdQpa0AC1lFev2x3KI9H+KQPTxwCQ12J8sgSTAdNyPD+yzlA4ZAmYrogIs6mf1M5RakYimNqPJZuMUuMHmyngUPbjEcWusjP6yW+cQMbQqStNWxMdp0L3YgQA5l8yzPy2kt2FqJ49b+UMDFIRqlEYKVpa9/eXQyZjVHW1SZIuV0Aaxkuun/wMqBIW4C7gjky9wuT+X11n4aTmYoYdu8GNQmWskfSf2XGpBGNO4sPWRXLkxZ+CPPd3FGQIDAQAB",
   "incognito": "not_allowed",
   "permissions": ["storage", "alarms"],
   "optional_permissions": ["history", "downloads"],

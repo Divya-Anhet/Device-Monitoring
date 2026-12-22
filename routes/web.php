@@ -28,6 +28,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
     Route::middleware('guest')->group(function () {
         Route::get('/login', [AuthController::class, 'showLoginForm'])->name('login');
         Route::post('/login', [AuthController::class, 'login'])->name('login.submit');
+        Route::get('/two-factor', [AuthController::class, 'showTwoFactor'])->name('two-factor.show');
+        Route::post('/two-factor', [AuthController::class, 'verifyTwoFactor'])->middleware('throttle:10,1')->name('two-factor.verify');
     });
 
     // Authenticated Super Admin Routes
@@ -35,6 +37,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/', fn () => redirect()->route('admin.dashboard'));
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
         Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+        Route::post('/two-factor/enable', [AuthController::class, 'enableTwoFactor'])->name('two-factor.enable');
+        Route::post('/two-factor/disable', [AuthController::class, 'disableTwoFactor'])->name('two-factor.disable');
 
         Route::prefix('master')->name('masters.')->group(function () {
             Route::get('/zones', [PlacementMasterController::class, 'zones'])->name('zones');
@@ -107,6 +111,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('/remote-sessions', [ReportController::class, 'remoteSessions'])->name('remote-sessions');
             Route::get('/consents', [ReportController::class, 'consents'])->name('consents');
             Route::get('/tamper-alerts', [ReportController::class, 'tamperAlerts'])->name('tamper-alerts');
+            Route::get('/device-activity', [ReportController::class, 'deviceActivity'])->name('device-activity');
+            Route::get('/employee-activity', [ReportController::class, 'employeeActivity'])->name('employee-activity');
+            Route::get('/screen-time', [ReportController::class, 'screenTime'])->name('screen-time');
         });
 
         // Audit Logs

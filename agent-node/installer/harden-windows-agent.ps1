@@ -10,7 +10,7 @@ param(
     [string]$ServerUrl = "https://monitor.araza.co.in",
     [string]$DeviceUid = "",
     [string]$BrowserKey = "",
-    [string]$ChromeExtensionId = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    [string]$ChromeExtensionId = "kfhcmfhabhkpmoddeoliegffkkpaaomd",
     [string]$ExtensionUpdateUrl = "https://monitor.araza.co.in/downloads/extension-update.xml"
 )
 

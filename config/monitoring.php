@@ -17,6 +17,7 @@ return [
         'uninstall_app',
     ],
     'wipe' => [
+        'enabled' => (bool) env('WIPE_DEVICE_ENABLED', false),
         'ttl_seconds' => (int) env('WIPE_COMMAND_TTL_SECONDS', 3600),
         'allow_windows' => (bool) env('ALLOW_WINDOWS_WIPE', false),
     ],

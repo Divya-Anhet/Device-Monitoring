@@ -46,6 +46,7 @@ class AgentService : Service() {
     private var networkCallbackRegistered = false
     private var pendingLockNow: Runnable? = null
     private var consecutiveReachabilityFailures = 0
+    private var nextDownloadPollAt = 0L
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -260,6 +261,10 @@ class AgentService : Service() {
                 }
                 UsageCollector.collect(this)
                 ActivityQueue.flush()
+                if (SystemClock.elapsedRealtime() >= nextDownloadPollAt) {
+                    DownloadWatcher.collect(this)
+                    nextDownloadPollAt = SystemClock.elapsedRealtime() + 60_000L
+                }
                 runCatching { BrowserEventQueue.flush(this) }
                     .onFailure { Log.w(TAG, "Work Browser reporting will retry", it) }
             } catch (e: Exception) {

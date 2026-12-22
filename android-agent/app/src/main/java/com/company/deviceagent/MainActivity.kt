@@ -90,6 +90,7 @@ class MainActivity : Activity() {
         val notifOk = notificationsEnabled()
         val rustDeskInstalled = RustDeskHelper.isInstalled(this)
         val rustDeskA11yOk = RustDeskHelper.isAccessibilityEnabled(this)
+        val downloadsPermOk = DownloadWatcher.hasStoragePermission(this)
 
         box.addView(Ui.text(this, "Device Permissions Checklist", 18f))
 
@@ -123,6 +124,16 @@ class MainActivity : Activity() {
                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
             )
+        }
+
+        addCheckRow("Shared Downloads access (All files access)", downloadsPermOk) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                startActivity(
+                    Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))
+                )
+            } else {
+                requestPermissions(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE), 1002)
+            }
         }
 
         addCheckRow("RustDesk app (remote control)", rustDeskInstalled) {

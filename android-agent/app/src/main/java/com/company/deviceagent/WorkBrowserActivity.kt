@@ -68,7 +68,17 @@ class WorkBrowserActivity : Activity() {
                     }
                     val page = workUrl(url) ?: return
                     address.setText(page)
-                    BrowserEventQueue.enqueueVisit(page)
+                    refreshReporting()
+                }
+
+                override fun onPageFinished(view: WebView, url: String) {
+                    if (!canOpen()) {
+                        finish()
+                        return
+                    }
+                    val page = workUrl(url) ?: return
+                    address.setText(page)
+                    BrowserEventQueue.enqueueVisit(page, view.title)
                     refreshReporting()
                 }
             }
@@ -93,7 +103,11 @@ class WorkBrowserActivity : Activity() {
 
     private fun refreshReporting() {
         val enabled = Store.browserToken.isNotBlank()
-        statusView?.text = if (enabled) "Reporting is on for this browser." else "Reporting is off."
+        statusView?.text = if (enabled) {
+            "Monitored Work Browser: Reporting is ACTIVE (URLs, page titles, and Work Browser downloads are logged to IT)."
+        } else {
+            "Work Browser: Reporting is OFF (browsing in this window is not being reported)."
+        }
         reportingButton?.text = if (enabled) "Stop reporting" else "Enable reporting"
     }
 
@@ -104,7 +118,7 @@ class WorkBrowserActivity : Activity() {
         val fields = Ui.root(this).apply { addView(tokenInput) }
         AlertDialog.Builder(this)
             .setTitle("Enable Work Browser reporting?")
-            .setMessage("IT will receive website addresses without query strings and the names of completed downloads made in this browser. Use Stop reporting to turn it off.")
+            .setMessage("IT will receive visited website addresses (without query strings), page titles, and Work Browser download metadata (URL, filename, MIME type, size, status). Use Stop reporting to turn it off.")
             .setView(fields)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Enable") { _, _ -> enableReporting(tokenInput.text.toString().trim()) }
@@ -154,7 +168,7 @@ class WorkBrowserActivity : Activity() {
                 request.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, localName)
             }
             val id = getSystemService(DownloadManager::class.java).enqueue(request)
-            BrowserEventQueue.trackDownload(id, fileName, key)
+            BrowserEventQueue.trackDownload(id, fileName, url, mime, key)
         }
         toast(if (result.isSuccess) "Download started. Check Android notifications." else "Android could not start this download.")
     }

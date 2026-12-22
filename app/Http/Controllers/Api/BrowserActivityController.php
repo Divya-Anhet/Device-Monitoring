@@ -27,12 +27,18 @@ class BrowserActivityController extends Controller
 
             $data = $request->validate([
                 'events' => ['present', 'array', 'list', 'max:50'],
-                'events.*' => ['required', 'array:event_id,type,occurred_at,url,file_name'],
+                'events.*' => ['required', 'array:event_id,type,source,occurred_at,url,page_title,file_name,download_url,mime_type,file_size,download_status'],
                 'events.*.event_id' => ['required', 'uuid', 'distinct:ignore_case'],
                 'events.*.type' => ['required', Rule::in(['visit', 'download'])],
+                'events.*.source' => ['sometimes', 'nullable', Rule::in(['work_browser', 'shared_downloads', 'extension'])],
                 'events.*.occurred_at' => ['required', 'date_format:Y-m-d\TH:i:s.v\Z'],
                 'events.*.url' => ['required_if:events.*.type,visit', 'prohibited_if:events.*.type,download', 'url:http,https', 'max:4096', 'regex:~^https?://[^/?#@]+(?:/[^?#]*)?$~i'],
+                'events.*.page_title' => ['sometimes', 'nullable', 'prohibited_if:events.*.type,download', 'string', 'max:255'],
                 'events.*.file_name' => ['required_if:events.*.type,download', 'prohibited_if:events.*.type,visit', 'string', 'max:255', 'not_regex:~[/\\\\]~'],
+                'events.*.download_url' => ['sometimes', 'nullable', 'prohibited_if:events.*.type,visit', 'url:http,https', 'max:4096', 'regex:~^https?://[^/?#@]+(?:/[^?#]*)?$~i'],
+                'events.*.mime_type' => ['sometimes', 'nullable', 'prohibited_if:events.*.type,visit', 'string', 'max:127'],
+                'events.*.file_size' => ['sometimes', 'nullable', 'prohibited_if:events.*.type,visit', 'integer', 'min:0'],
+                'events.*.download_status' => ['sometimes', 'nullable', 'prohibited_if:events.*.type,visit', Rule::in(['completed', 'failed'])],
             ]);
 
             if ($data['events'] === []) {
@@ -46,15 +52,29 @@ class BrowserActivityController extends Controller
                     ? pathinfo($fileName, PATHINFO_EXTENSION)
                     : '';
 
+                $source = $event['source'] ?? 'work_browser';
+                $pageTitle = isset($event['page_title']) && trim((string) $event['page_title']) !== ''
+                    ? trim((string) $event['page_title'])
+                    : null;
+                $mimeType = isset($event['mime_type']) && trim((string) $event['mime_type']) !== ''
+                    ? trim((string) $event['mime_type'])
+                    : null;
+
                 $rows[] = [
                     'device_id' => $device->id,
                     'employee_id' => $device->employee_id,
                     'event_id' => strtolower($event['event_id']),
                     'type' => $event['type'],
+                    'source' => $source,
                     'occurred_at' => CarbonImmutable::parse($event['occurred_at'])->utc()->toDateTimeString(),
                     'url' => $event['url'] ?? null,
+                    'page_title' => $pageTitle,
+                    'download_url' => $event['download_url'] ?? null,
                     'file_name' => $fileName,
                     'file_extension' => $extension === '' ? null : mb_strtolower($extension),
+                    'mime_type' => $mimeType,
+                    'file_size' => array_key_exists('file_size', $event) && $event['file_size'] !== null ? (int) $event['file_size'] : null,
+                    'download_status' => $event['download_status'] ?? null,
                 ];
             }
 

@@ -85,4 +85,108 @@ class MobileBrowserActivityTest extends TestCase
         $this->withToken($browserToken)->postJson("/api/v1/devices/{$device->device_uid}/browser-activity", ['events' => []])
             ->assertUnauthorized();
     }
+
+    public function test_work_browser_and_shared_downloads_sources_and_permission_status(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin']);
+        $employee = Employee::factory()->create(['status' => 'active']);
+        $device = Device::factory()->enrolled()->create([
+            'employee_id' => $employee->id,
+            'platform' => 'android',
+            'api_token_hash' => hash('sha256', 'dvt_android_sources_test_01'),
+            'capabilities' => [
+                'shared_downloads_permission' => false,
+                'external_chrome_history_supported' => false,
+            ],
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.devices.browser.issue-token', $device))
+            ->assertRedirect();
+        $browserToken = session('browser_token');
+
+        $nowIsoMs = now()->utc()->format('Y-m-d\TH:i:s.v\Z');
+        $sharedEventId = (string) Str::uuid();
+
+        $payload = [
+            'events' => [
+                [
+                    'event_id' => (string) Str::uuid(),
+                    'type' => 'visit',
+                    'source' => 'work_browser',
+                    'occurred_at' => $nowIsoMs,
+                    'url' => 'https://portal.example.com/docs',
+                    'page_title' => 'Employee Portal Docs',
+                ],
+                [
+                    'event_id' => (string) Str::uuid(),
+                    'type' => 'download',
+                    'source' => 'work_browser',
+                    'occurred_at' => $nowIsoMs,
+                    'file_name' => 'handbook.pdf',
+                    'download_url' => 'https://portal.example.com/files/handbook.pdf',
+                    'mime_type' => 'application/pdf',
+                    'file_size' => 204800,
+                    'download_status' => 'completed',
+                ],
+                [
+                    'event_id' => (string) Str::uuid(),
+                    'type' => 'download',
+                    'source' => 'work_browser',
+                    'occurred_at' => $nowIsoMs,
+                    'file_name' => 'broken.zip',
+                    'download_url' => 'https://portal.example.com/files/broken.zip',
+                    'download_status' => 'failed',
+                ],
+                [
+                    'event_id' => $sharedEventId,
+                    'type' => 'download',
+                    'source' => 'shared_downloads',
+                    'occurred_at' => $nowIsoMs,
+                    'file_name' => 'shared_invoice.pdf',
+                    'mime_type' => 'application/pdf',
+                    'file_size' => 51200,
+                    'download_status' => 'completed',
+                ],
+            ],
+        ];
+
+        $this->withToken($browserToken)
+            ->postJson("/api/v1/devices/{$device->device_uid}/browser-activity", $payload)
+            ->assertNoContent();
+
+        // Duplicate shared_downloads event_id is ignored
+        $this->withToken($browserToken)
+            ->postJson("/api/v1/devices/{$device->device_uid}/browser-activity", [
+                'events' => [$payload['events'][3]],
+            ])
+            ->assertNoContent();
+
+        $this->assertDatabaseCount('device_browser_events', 4);
+
+        // Permission required & unsupported Chrome history displayed clearly
+        $this->actingAs($admin)
+            ->get(route('admin.devices.browser', ['device' => $device, 'type' => 'visit']))
+            ->assertOk()
+            ->assertSee('Employee Portal Docs')
+            ->assertSee('Unsupported (Not Collected)')
+            ->assertSee('Permission Required')
+            ->assertDontSee('Chrome Downloads');
+
+        // Shared Downloads filter shows shared_invoice.pdf under Shared Downloads Folder
+        $this->actingAs($admin)
+            ->get(route('admin.devices.browser', ['device' => $device, 'type' => 'download', 'source' => 'shared_downloads']))
+            ->assertOk()
+            ->assertSee('shared_invoice.pdf')
+            ->assertSee('Shared Downloads Folder')
+            ->assertDontSee('handbook.pdf');
+
+        // Permission granted updates dashboard status
+        $device->update(['capabilities' => ['shared_downloads_permission' => true]]);
+        $this->actingAs($admin)
+            ->get(route('admin.devices.browser', ['device' => $device, 'type' => 'download']))
+            ->assertOk()
+            ->assertSee('Storage Permission Granted')
+            ->assertSee('Failed');
+    }
 }

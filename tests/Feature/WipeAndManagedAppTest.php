@@ -45,8 +45,83 @@ class WipeAndManagedAppTest extends TestCase
         ]);
     }
 
+    public function test_wipe_device_is_hidden_and_blocked_when_temporarily_disabled(): void
+    {
+        $this->assertFalse(config('monitoring.wipe.enabled'));
+
+        $androidToken = 'dvt_android_wipe_block_token';
+        $androidDevice = Device::factory()->enrolled()->create([
+            'name' => 'ANDROID-TAB-01',
+            'platform' => 'android',
+            'api_token_hash' => hash('sha256', $androidToken),
+            'last_seen_at' => now(),
+        ]);
+
+        // 1. Wipe Device button and modal are hidden from the admin UI (Android & Windows)
+        foreach ([$androidDevice, $this->windowsDevice] as $targetDevice) {
+            $this->actingAs($this->admin)
+                ->get(route('admin.devices.show', $targetDevice))
+                ->assertOk()
+                ->assertDontSee('Wipe Device')
+                ->assertDontSee('Confirm Remote Device Wipe');
+        }
+
+        // 2. Direct web POST is blocked and creates no command or audit log
+        $this->actingAs($this->admin)
+            ->post(route('admin.devices.commands.store', $androidDevice), [
+                'type' => 'wipe',
+                'confirm_device_name' => $androidDevice->name,
+                'password' => 'AdminPass123!',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('error', 'Wipe Device is temporarily disabled.');
+
+        // 3. Direct JSON/API request cannot bypass the UI restriction
+        $this->actingAs($this->admin)
+            ->postJson(route('admin.devices.commands.store', $androidDevice), [
+                'type' => 'wipe',
+                'confirm_device_name' => $androidDevice->name,
+                'password' => 'AdminPass123!',
+            ])
+            ->assertStatus(503)
+            ->assertJson(['message' => 'Wipe Device is temporarily disabled.']);
+
+        $this->assertEquals(0, DeviceCommand::where('type', 'wipe')->count());
+        $this->assertEquals(0, AuditLog::where('action', 'device.wipe')->count());
+
+        // 4. Even if a pending wipe command existed, heartbeat will not deliver it
+        DeviceCommand::create([
+            'device_id' => $androidDevice->id,
+            'type' => 'wipe',
+            'status' => 'pending',
+            'issued_by' => $this->admin->id,
+            'expires_at' => now()->addHour(),
+        ]);
+
+        $this->withToken($androidToken)
+            ->postJson(route('api.v1.devices.heartbeat'))
+            ->assertOk()
+            ->assertJson(['pending_commands' => []]);
+
+        // 5. Other device actions (lock) continue working normally
+        $this->actingAs($this->admin)
+            ->post(route('admin.devices.commands.store', $this->windowsDevice), [
+                'type' => 'lock',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('status');
+
+        $this->assertDatabaseHas('device_commands', [
+            'device_id' => $this->windowsDevice->id,
+            'type' => 'lock',
+            'status' => 'pending',
+        ]);
+    }
+
     public function test_wipe_requires_super_admin_device_name_and_password_and_logs_audit(): void
     {
+        config(['monitoring.wipe.enabled' => true]);
+
         // Non-admin cannot issue wipe
         $this->actingAs($this->employeeUser)
             ->post(route('admin.devices.commands.store', $this->windowsDevice), [

@@ -7,7 +7,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-/** Opt-in Work Browser reporting. Only download IDs issued by Work Browser are queried. */
+/** Opt-in Work Browser & Shared Downloads reporting queue. */
 object BrowserEventQueue {
     private const val MAX_ITEMS = 200
     private const val BATCH_SIZE = 50
@@ -27,26 +27,62 @@ object BrowserEventQueue {
         Store.workDownloadsJson = ""
     }
 
-    fun enqueueVisit(url: String, occurredAtMs: Long = System.currentTimeMillis()) {
+    fun sanitizeUrl(url: String?): String? {
+        if (url.isNullOrBlank()) return null
         val page = url.toHttpUrlOrNull()?.newBuilder()
-            ?.username("")?.password("")?.query(null)?.fragment(null)?.build()?.toString() ?: return
-        if (page.length > 4096) return
+            ?.username("")?.password("")?.query(null)?.fragment(null)?.build()?.toString() ?: return null
+        return page.takeIf { it.length <= 4096 }
+    }
+
+    fun enqueueVisit(
+        url: String,
+        pageTitle: String? = null,
+        occurredAtMs: Long = System.currentTimeMillis(),
+        source: String = "work_browser"
+    ) {
+        val page = sanitizeUrl(url) ?: return
+        val cleanTitle = pageTitle?.trim()?.takeIf { it.isNotEmpty() }?.take(255)
         synchronized(lock) {
-            enqueue(event("visit", occurredAtMs).put("url", page))
+            val item = event("visit", occurredAtMs, source = source).put("url", page)
+            if (cleanTitle != null) item.put("page_title", cleanTitle)
+            enqueue(item)
         }
     }
 
-    fun enqueueDownload(fileName: String, occurredAtMs: Long = System.currentTimeMillis()) {
+    fun enqueueSharedDownload(
+        eventId: String,
+        fileName: String,
+        fileSize: Long?,
+        mimeType: String?,
+        occurredAtMs: Long
+    ) {
+        val cleanName = fileName.substringAfterLast('/').substringAfterLast('\\').trim().take(255)
+        if (cleanName.isEmpty()) return
         synchronized(lock) {
-            enqueue(event("download", occurredAtMs).put("file_name", fileName))
+            val item = event("download", occurredAtMs, eventId, "shared_downloads")
+                .put("file_name", cleanName)
+                .put("download_status", "completed")
+            if (fileSize != null && fileSize >= 0L) item.put("file_size", fileSize)
+            mimeType?.trim()?.takeIf { it.isNotEmpty() }?.take(127)?.let { item.put("mime_type", it) }
+            enqueue(item)
         }
     }
 
-    fun trackDownload(downloadId: Long, fileName: String, key: String) = synchronized(lock) {
+    fun trackDownload(
+        downloadId: Long,
+        fileName: String,
+        downloadUrl: String?,
+        mimeType: String?,
+        key: String
+    ) = synchronized(lock) {
         if (!Store.enrolled || key.isBlank() || key != Store.browserToken) return
         val pending = objectFrom(Store.workDownloadsJson)
         if (pending.length() >= MAX_ITEMS) return
-        pending.put(downloadId.toString(), fileName)
+        val meta = JSONObject()
+            .put("file_name", fileName)
+        sanitizeUrl(downloadUrl)?.let { meta.put("download_url", it) }
+        mimeType?.trim()?.takeIf { it.isNotEmpty() }?.take(127)?.let { meta.put("mime_type", it) }
+        pending.put(downloadId.toString(), meta)
         Store.workDownloadsJson = pending.toString()
     }
 
@@ -83,24 +119,60 @@ object BrowserEventQueue {
         val pending = objectFrom(Store.workDownloadsJson)
         if (pending.length() == 0) return
         for (id in pending.keys().asSequence().toList()) {
-            val status = manager.query(DownloadManager.Query().setFilterById(id.toLong()))?.use { cursor ->
-                if (cursor.moveToFirst()) cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-                else 0
+            var status = 0
+            var totalSize: Long? = null
+            var dmMime: String? = null
+            manager.query(DownloadManager.Query().setFilterById(id.toLong()))?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                    val sizeIdx = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+                    if (sizeIdx >= 0) totalSize = cursor.getLong(sizeIdx).takeIf { it >= 0L }
+                    val mimeIdx = cursor.getColumnIndex(DownloadManager.COLUMN_MEDIA_TYPE)
+                    if (mimeIdx >= 0) dmMime = cursor.getString(mimeIdx)?.trim()?.takeIf { it.isNotEmpty() }
+                }
             } ?: continue
+
+            val rawEntry = pending.opt(id)
+            val fileName = when (rawEntry) {
+                is JSONObject -> rawEntry.optString("file_name", "download")
+                is String -> rawEntry
+                else -> "download"
+            }
+            val downloadUrl = (rawEntry as? JSONObject)?.optString("download_url")?.takeIf { it.isNotBlank() }
+            val fallbackMime = (rawEntry as? JSONObject)?.optString("mime_type")?.takeIf { it.isNotBlank() }
+            val resolvedMime = dmMime ?: fallbackMime
+
             when (status) {
-                DownloadManager.STATUS_SUCCESSFUL -> {
+                DownloadManager.STATUS_SUCCESSFUL, DownloadManager.STATUS_FAILED -> {
+                    val dlStatus = if (status == DownloadManager.STATUS_SUCCESSFUL) "completed" else "failed"
                     val eventId = UUID.nameUUIDFromBytes("work-download:${Store.deviceUid}:$id".toByteArray()).toString()
-                    enqueue(event("download", System.currentTimeMillis(), eventId).put("file_name", pending.getString(id)))
+                    val item = event("download", System.currentTimeMillis(), eventId, "work_browser")
+                        .put("file_name", fileName)
+                        .put("download_status", dlStatus)
+                    downloadUrl?.let { item.put("download_url", it) }
+                    resolvedMime?.take(127)?.let { item.put("mime_type", it) }
+                    if (status == DownloadManager.STATUS_SUCCESSFUL && totalSize != null) {
+                        item.put("file_size", totalSize)
+                    }
+                    enqueue(item)
                     pending.remove(id)
                 }
-                DownloadManager.STATUS_FAILED, 0 -> pending.remove(id)
+                0 -> pending.remove(id)
             }
         }
         Store.workDownloadsJson = pending.toString()
     }
 
-    private fun event(type: String, at: Long, id: String = UUID.randomUUID().toString()) =
-        JSONObject().put("event_id", id).put("type", type).put("occurred_at", Fmt.utcIsoMs(at))
+    private fun event(
+        type: String,
+        at: Long,
+        id: String = UUID.randomUUID().toString(),
+        source: String = "work_browser"
+    ) = JSONObject()
+        .put("event_id", id)
+        .put("type", type)
+        .put("source", source)
+        .put("occurred_at", Fmt.utcIsoMs(at))
 
     private fun enqueue(item: JSONObject) {
         if (!Store.enrolled || Store.browserToken.isBlank()) return

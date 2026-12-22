@@ -393,6 +393,7 @@ class DeviceEnrollmentController extends Controller
 
             $commands = DeviceCommand::where('device_id', $device->id)
                 ->where('status', 'pending')
+                ->when(! config('monitoring.wipe.enabled', false), fn ($query) => $query->where('type', '!=', 'wipe'))
                 ->lockForUpdate()
                 ->get();
 

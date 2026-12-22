@@ -9,16 +9,30 @@ use App\Models\DeviceCommand;
 use App\Models\ManagedApp;
 use App\Models\ScreenSession;
 use App\Services\AuditLogger;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\Response;
 
 class DeviceCommandController extends Controller
 {
     /**
      * Issue a command to an enrolled, online device.
      */
-    public function store(IssueDeviceCommandRequest $request, Device $device): RedirectResponse
+    public function store(IssueDeviceCommandRequest $request, Device $device): RedirectResponse|JsonResponse
     {
+        $type = $request->validated('type');
+
+        if ($type === 'wipe' && ! config('monitoring.wipe.enabled', false)) {
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => 'Wipe Device is temporarily disabled.',
+                ], Response::HTTP_SERVICE_UNAVAILABLE);
+            }
+
+            return back()->with('error', 'Wipe Device is temporarily disabled.');
+        }
+
         if (! $device->isEnrolled()) {
             return back()->with('error', 'Commands can only be sent to enrolled devices.');
         }
@@ -26,8 +40,6 @@ class DeviceCommandController extends Controller
         if (! $device->isOnline()) {
             return back()->with('error', 'Device is currently offline. Commands can only be sent to online devices.');
         }
-
-        $type = $request->validated('type');
 
         if ($type === 'restart' && ! $device->supportsRestart()) {
             return back()->with('error', 'Remote restart requires an updated Android agent provisioned as Device Owner.');

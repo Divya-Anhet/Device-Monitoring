@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DeviceBrowserController;
 use App\Http\Controllers\Admin\DeviceCommandController;
 use App\Http\Controllers\Admin\DeviceController;
+use App\Http\Controllers\Admin\EmmController;
 use App\Http\Controllers\Admin\EmployeeController;
 use App\Http\Controllers\Admin\ManagedAppController;
 use App\Http\Controllers\Admin\PlacementMasterController;
@@ -118,6 +119,19 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
         // Audit Logs
         Route::get('/audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
+
+        // Android EMM (Fully Managed / Device Owner via third-party EMM provider)
+        Route::prefix('emm')->name('emm.')->group(function () {
+            Route::get('/', [EmmController::class, 'index'])->name('index');
+            Route::post('/devices/sync', [EmmController::class, 'syncDevices'])->name('devices.sync');
+            Route::get('/devices/{emmDevice}', [EmmController::class, 'showDevice'])->name('devices.show');
+            Route::post('/devices/{emmDevice}/sync-compliance', [EmmController::class, 'syncCompliance'])->name('devices.sync-compliance');
+            Route::patch('/devices/{emmDevice}/link', [EmmController::class, 'linkDevice'])->name('devices.link');
+            Route::post('/devices/{emmDevice}/commands', [EmmController::class, 'issueCommand'])->name('devices.commands');
+            Route::post('/policies', [EmmController::class, 'storePolicy'])->name('policies.store');
+            Route::patch('/policies/{emmPolicy}', [EmmController::class, 'updatePolicy'])->name('policies.update');
+            Route::post('/policies/{emmPolicy}/assign', [EmmController::class, 'assignPolicy'])->name('policies.assign');
+        });
     });
 });
 

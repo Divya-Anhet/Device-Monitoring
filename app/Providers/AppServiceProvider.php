@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Services\Emm\EmmProvider;
+use App\Services\Emm\ManageEngineProvider;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -15,7 +17,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(EmmProvider::class, ManageEngineProvider::class);
     }
 
     /**

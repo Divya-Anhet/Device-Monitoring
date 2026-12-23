@@ -7,6 +7,7 @@ use App\Http\Requests\Api\DeviceEnrollmentRequest;
 use App\Http\Requests\Api\StoreDeviceActivitiesRequest;
 use App\Http\Requests\Api\SyncApplicationsRequest;
 use App\Http\Requests\Api\UpdateCommandResultRequest;
+use App\Models\AndroidManagementEnrollment;
 use App\Models\Device;
 use App\Models\DeviceActivity;
 use App\Models\DeviceCommand;
@@ -40,15 +41,28 @@ class DeviceEnrollmentController extends Controller
     {
         $tokenHash = hash('sha256', $request->enrollment_token);
 
-        $device = Device::where('enrollment_token_hash', $tokenHash)->first();
+        $managed = str_starts_with($request->enrollment_token, 'DPC-');
+        if ($managed) {
+            abort_unless(config('android_management.enabled'), 404);
+            abort_unless($request->isSecure(), 403);
+            abort_unless(preg_match('/^DPC-[A-Za-z0-9]{48}$/D', $request->enrollment_token), 401);
+            abort_unless($request->platform === 'android' && $request->filled('android_management.enrollment_id')
+                && $request->boolean('android_management.device_owner')
+                && $request->boolean('android_management.device_admin_active')
+                && $request->boolean('accepted_consent') && $request->filled('support_consent_version'),
+                422, 'Fully Managed enrollment requires an active Device Owner and consent.');
+            $device = AndroidManagementEnrollment::with('device')->where('ticket_hash', $tokenHash)->first()?->device;
+        } else {
+            $device = Device::where('enrollment_token_hash', $tokenHash)->first();
+        }
 
-        if (! $device || ! $device->isPending()) {
+        if (! $device || ($managed ? $device->isRevoked() : ! $device->isPending())) {
             return response()->json([
                 'message' => 'Invalid or expired device enrollment credentials.',
             ], Response::HTTP_UNAUTHORIZED);
         }
 
-        if ($device->enrollment_token_expires_at && $device->enrollment_token_expires_at->isPast()) {
+        if (! $managed && $device->enrollment_token_expires_at && $device->enrollment_token_expires_at->isPast()) {
             return response()->json([
                 'message' => 'Enrollment token has expired. Please contact your system administrator to generate a new enrollment token.',
             ], Response::HTTP_UNAUTHORIZED);
@@ -61,15 +75,31 @@ class DeviceEnrollmentController extends Controller
         }
 
         try {
-            $outcome = DB::transaction(function () use ($request, $device) {
+            $outcome = DB::transaction(function () use ($request, $device, $managed, $tokenHash) {
                 $lockedDevice = Device::whereKey($device->id)->lockForUpdate()->first();
 
-                if (! $lockedDevice || ! $lockedDevice->isPending()) {
+                if (! $lockedDevice || $lockedDevice->isRevoked()) {
                     return ['status' => 'unauthorized'];
                 }
 
-                // If this record was reset for re-enrollment, bind it strictly to its existing hardware_uuid
-                if ($lockedDevice->hardware_uuid && $lockedDevice->hardware_uuid !== $request->hardware_uuid) {
+                $management = AndroidManagementEnrollment::find($lockedDevice->id);
+                $identityHash = null;
+                if ($managed) {
+                    if (! $management?->acceptsTicket($tokenHash)) {
+                        return ['status' => 'unauthorized'];
+                    }
+                    $identityHash = hash('sha256', $management->organization_id.':'.$request->input('android_management.enrollment_id'));
+                    if ($management->identity_hash && ! hash_equals($management->identity_hash, $identityHash)) {
+                        return ['status' => 'managed_identity_conflict'];
+                    }
+                } elseif (! $lockedDevice->isPending() || ! hash_equals((string) $lockedDevice->enrollment_token_hash, $tokenHash)
+                    || $lockedDevice->enrollment_token_expires_at?->isPast() || $management !== null) {
+                    return ['status' => 'unauthorized'];
+                }
+
+                // A previously bound managed device uses its enrollment-specific ID across a reset.
+                if ((! $managed || ! $management->identity_hash)
+                    && $lockedDevice->hardware_uuid && $lockedDevice->hardware_uuid !== $request->hardware_uuid) {
                     return [
                         'status' => 'hardware_mismatch',
                         'device' => $lockedDevice,
@@ -83,6 +113,9 @@ class DeviceEnrollmentController extends Controller
                     ->first();
 
                 if ($existingDevice) {
+                    if ($managed) {
+                        return ['status' => 'managed_identity_conflict'];
+                    }
                     if ($existingDevice->isRevoked()) {
                         // Release the UUID from the revoked row while keeping the row and its history
                         $existingDevice->update(['hardware_uuid' => null]);
@@ -118,6 +151,24 @@ class DeviceEnrollmentController extends Controller
                     'uninstalled_at' => null,
                     'uninstall_acknowledged_at' => null,
                 ]);
+
+                if ($managed) {
+                    $management->update([
+                        'identity_hash' => $identityHash,
+                        'state' => 'awaiting_check_in',
+                        'ticket_hash' => null,
+                        'ticket_expires_at' => null,
+                        'ticket_issued_by' => null,
+                        'capabilities' => null,
+                        'reported_at' => null,
+                    ]);
+                    // Credentials and connection attempts from the previous registration are stale.
+                    $lockedDevice->update(['browser_token_hash' => null]);
+                    $lockedDevice->commands()->whereIn('status', ['pending', 'sent'])->update([
+                        'status' => 'failed', 'result_message' => 'management_reenrolled', 'completed_at' => now(),
+                    ]);
+                    AuditLogger::log('android_management.enrolled', $lockedDevice, ['organization_id' => $management->organization_id]);
+                }
 
                 $consent = null;
                 if ($lockedDevice->platform === 'android' && $lockedDevice->employee_id && $request->filled('support_consent_version')) {
@@ -164,6 +215,10 @@ class DeviceEnrollmentController extends Controller
             });
         } catch (QueryException $e) {
             if ($this->isUniqueConstraintViolation($e)) {
+                if ($managed) {
+                    return response()->json(['message' => 'This management ticket is bound to a different device or the device is already registered.'], 409);
+                }
+
                 return $this->duplicateHardwareResponse($device, $request->hardware_uuid);
             }
 
@@ -174,6 +229,12 @@ class DeviceEnrollmentController extends Controller
             return response()->json([
                 'message' => 'Invalid or expired device enrollment credentials.',
             ], Response::HTTP_UNAUTHORIZED);
+        }
+
+        if ($outcome['status'] === 'managed_identity_conflict' || ($managed && $outcome['status'] === 'hardware_mismatch')) {
+            AuditLogger::log('android_management.identity_conflict', $device);
+
+            return response()->json(['message' => 'This management ticket is bound to a different device or the device is already registered.'], 409);
         }
 
         if ($outcome['status'] === 'hardware_mismatch') {
@@ -210,7 +271,8 @@ class DeviceEnrollmentController extends Controller
             'offline_grace_seconds' => (int) ($enrolledDevice->offline_grace_seconds ?? 120),
             'offline_grace_lock_enabled' => (bool) config('monitoring.offline_grace_lock_enabled', false),
             'enrolled_at' => $enrolledDevice->enrolled_at->toIso8601String(),
-        ], Response::HTTP_OK);
+        ] + ($managed ? ['android_management' => ['state' => 'awaiting_check_in']] : []), Response::HTTP_OK)
+            ->header('Cache-Control', 'no-store, private');
     }
 
     /**
@@ -218,6 +280,14 @@ class DeviceEnrollmentController extends Controller
      */
     protected function duplicateHardwareResponse(Device $attemptingDevice, string $hardwareUuid, ?Device $conflictingDevice = null): JsonResponse
     {
+        if ($conflictingDevice && AndroidManagementEnrollment::whereKey($conflictingDevice->id)->exists()) {
+            AuditLogger::log('device_enrollment_conflict', $attemptingDevice, ['reason' => 'hardware_already_registered']);
+
+            return response()->json([
+                'message' => 'This device is already registered. Contact IT.',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
         AuditLogger::log('device_enrollment_conflict', $attemptingDevice, array_filter([
             'hardware_uuid' => $hardwareUuid,
             'conflicting_device_uid' => $conflictingDevice?->device_uid,
@@ -316,6 +386,7 @@ class DeviceEnrollmentController extends Controller
             $telemetryData['locked_state'] = (bool) $request->boolean('locked_state');
         }
 
+        $managedState = $this->recordManagementCheckIn($request, $device);
         $wasOffline = ! $device->isOnline();
 
         if ($request->has('capabilities') && is_array($request->input('capabilities'))) {
@@ -463,12 +534,49 @@ class DeviceEnrollmentController extends Controller
             'active_remote_session_id' => $device->remoteSessions()->whereIn('status', \App\Models\RemoteSession::OPEN_STATUSES)->value('id'),
             ...(RemoteSupport::enabled() ? ['remote_support' => RemoteSupport::invitation($device)] : []),
             'policy' => PolicyProfile::effectiveForDevice($device),
+            ...($managedState !== null ? ['android_management' => ['state' => $managedState]] : []),
             'pending_commands' => $pendingCommands,
         ]);
     }
 
+    private function recordManagementCheckIn(Request $request, Device $device): ?string
+    {
+        if (! config('android_management.enabled') || $device->platform !== 'android' || ! $request->has('android_management')) {
+            return null;
+        }
+
+        abort_unless($request->isSecure(), 403);
+        $data = $request->validate([
+            'android_management' => ['required', 'array:protocol,sdk_int,agent_version,device_owner,device_admin_active,usb_data_signaling,sensor_permission_grants'],
+            'android_management.protocol' => ['required', 'integer', 'in:1'],
+            'android_management.sdk_int' => ['required', 'integer', 'between:31,1000'],
+            'android_management.agent_version' => ['required', 'string', 'max:40'],
+            'android_management.device_owner' => ['required', 'boolean'],
+            'android_management.device_admin_active' => ['required', 'boolean'],
+            'android_management.usb_data_signaling' => ['required', 'boolean'],
+            'android_management.sensor_permission_grants' => ['required', 'boolean'],
+        ])['android_management'];
+
+        return DB::transaction(function () use ($device, $data) {
+            $current = Device::lockForUpdate()->findOrFail($device->id);
+            abort_unless($current->isEnrolled() && $current->api_token_hash === $device->api_token_hash, 401);
+
+            $management = AndroidManagementEnrollment::find($current->id);
+            if (! $management?->identity_hash) {
+                return null;
+            }
+            $state = $data['device_owner'] && $data['device_admin_active'] ? 'enrolled' : 'owner_lost';
+            if ($management->state !== $state) {
+                AuditLogger::log('android_management.'.$state, $current, ['organization_id' => $management->organization_id]);
+            }
+            $management->update(['state' => $state, 'capabilities' => $data, 'reported_at' => now()]);
+
+            return $state;
+        });
+    }
+
     /**
-     * Record employee acceptance of one-time monitoring/screen/remote_control consents.
+     * Record employee acceptance of one-time monitoring consents.
      */
     public function acceptConsents(Request $request): JsonResponse
     {

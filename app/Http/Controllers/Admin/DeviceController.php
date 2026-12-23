@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ReassignDeviceRequest;
 use App\Http\Requests\Admin\StoreDeviceRequest;
+use App\Models\AndroidManagementEnrollment;
 use App\Models\Device;
 use App\Models\DeviceConsent;
 use App\Models\ScreenSession;
@@ -423,20 +424,30 @@ class DeviceController extends Controller
      */
     public function revoke(Device $device): RedirectResponse
     {
-        $device->update([
-            'status' => 'revoked',
-            'hardware_uuid' => null,
-            'api_token_hash' => null,
-            'browser_token_hash' => null,
-            'device_secret' => null,
-            'enrollment_token_hash' => null,
-            'enrollment_token_expires_at' => null,
-        ]);
+        DB::transaction(function () use ($device) {
+            $current = Device::lockForUpdate()->findOrFail($device->id);
+            $management = AndroidManagementEnrollment::find($current->id);
+            if ($management) {
+                abort_unless($management->permits(auth()->user()), 404);
+                $management->update([
+                    'state' => 'revoked', 'ticket_hash' => null, 'ticket_expires_at' => null, 'ticket_issued_by' => null,
+                ]);
+            }
+            $current->update([
+                'status' => 'revoked',
+                'hardware_uuid' => null,
+                'api_token_hash' => null,
+                'browser_token_hash' => null,
+                'device_secret' => null,
+                'enrollment_token_hash' => null,
+                'enrollment_token_expires_at' => null,
+            ]);
 
-        AuditLogger::log('device_revoked', $device, [
-            'device_uid' => $device->device_uid,
-            'name' => $device->name,
-        ]);
+            AuditLogger::log('device_revoked', $current, [
+                'device_uid' => $current->device_uid,
+                'name' => $current->name,
+            ]);
+        });
 
         return back()->with('status', "Device [{$device->device_uid}] has been revoked. All agent authentication credentials have been invalidated.");
     }
@@ -447,6 +458,13 @@ class DeviceController extends Controller
      */
     public function resetEnrollment(Device $device): RedirectResponse
     {
+        $management = AndroidManagementEnrollment::find($device->id);
+        if ($management) {
+            abort_unless($management->permits(auth()->user()), 404);
+
+            return redirect()->route('admin.devices.android-management', $device)
+                ->with('status', 'Issue a management ticket to recover this device.');
+        }
         $previousStatus = $device->status;
         $plainEnrollmentToken = 'ENROLL-' . strtoupper(Str::random(4)) . '-' . strtoupper(Str::random(4)) . '-' . strtoupper(Str::random(4));
 

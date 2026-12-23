@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasOrganizationDeviceScope;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class DeviceLocation extends Model
 {
+    use HasOrganizationDeviceScope;
+
     public $timestamps = false;
 
     protected $fillable = [

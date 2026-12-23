@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasOrganizationDeviceScope;
 use Database\Factories\DeviceAssignmentFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -9,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class DeviceAssignment extends Model
 {
+    use HasOrganizationDeviceScope;
+
     /** @use HasFactory<DeviceAssignmentFactory> */
     use HasFactory;
 

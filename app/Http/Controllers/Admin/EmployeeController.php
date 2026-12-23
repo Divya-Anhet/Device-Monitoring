@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreEmployeeRequest;
 use App\Http\Requests\Admin\UpdateEmployeeRequest;
 use App\Models\Employee;
+use App\Models\Scopes\OrganizationDeviceScope;
 use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -88,6 +89,7 @@ class EmployeeController extends Controller
      */
     public function update(UpdateEmployeeRequest $request, Employee $employee): RedirectResponse
     {
+        $this->authorizeEmployeeChanges($employee);
         $employee->update($request->validated());
 
         AuditLogger::log('employee_updated', $employee, [
@@ -106,6 +108,7 @@ class EmployeeController extends Controller
      */
     public function toggleStatus(Employee $employee): RedirectResponse
     {
+        $this->authorizeEmployeeChanges($employee);
         $newStatus = $employee->status === 'active' ? 'inactive' : 'active';
         $employee->update(['status' => $newStatus]);
 
@@ -124,6 +127,7 @@ class EmployeeController extends Controller
      */
     public function destroy(Employee $employee): RedirectResponse
     {
+        $this->authorizeEmployeeChanges($employee);
         if ($employee->devices()->where('status', '!=', 'revoked')->exists()) {
             return back()->with('error', 'Reassign or revoke devices first.');
         }
@@ -142,5 +146,12 @@ class EmployeeController extends Controller
         return redirect()
             ->route('admin.employees.index')
             ->with('status', "Employee [{$employeeUid}] deleted successfully.");
+    }
+
+    private function authorizeEmployeeChanges(Employee $employee): void
+    {
+        abort_if($employee->devices()->withoutGlobalScope(OrganizationDeviceScope::class)
+            ->whereIn('devices.id', OrganizationDeviceScope::hiddenDeviceIds(auth()->id()))
+            ->exists(), 404);
     }
 }

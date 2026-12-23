@@ -1,23 +1,26 @@
 package com.company.deviceagent
 
 import android.content.Context
-import android.content.Intent
 import android.os.Build
 import android.provider.Settings
-import androidx.core.content.ContextCompat
 import org.json.JSONObject
 
 object Enroller {
     fun normalizeServerUrl(url: String): String = url.trim().trimEnd('/')
 
     /** Blocking (call off the main thread). Uses BuildConfig.SERVER_URL by default; returns null on success. */
+    @Synchronized
     fun enroll(ctx: Context, token: String, server: String = BuildConfig.SERVER_URL): String? {
         val normalizedServer = normalizeServerUrl(server).ifEmpty { normalizeServerUrl(BuildConfig.SERVER_URL) }
         return try {
+            val enrollmentToken = token.trim()
+            val managed = ManagedProvisioning.isManagedTicket(enrollmentToken)
+            if (managed && Store.enrolled) return "This agent is already enrolled. Contact IT if its enrollment needs recovery."
             val id = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ANDROID_ID)
+            if (managed && id.isNullOrBlank()) return "Android did not provide a device identifier."
             val name = Settings.Global.getString(ctx.contentResolver, "device_name") ?: Build.MODEL
             val body = JSONObject()
-                .put("enrollment_token", token.trim())
+                .put("enrollment_token", enrollmentToken)
                 .put("hardware_uuid", "android-$id")
                 .put("platform", "android")
                 .put("support_consent_version", Consent.VERSION)
@@ -26,11 +29,16 @@ object Enroller {
                 .put("os_name", "Android")
                 .put("os_version", Build.VERSION.RELEASE)
                 .put("device_name", name)
-            val res = Api.enroll(normalizedServer, body)
+            if (managed) {
+                body.put("android_management", ManagedProvisioning.registration(ctx, enrollmentToken, normalizedServer))
+            }
+            val res = if (managed) Api.enrollManaged(normalizedServer, body) else Api.enroll(normalizedServer, body)
             if (!res.ok || res.json == null) return res.message
-            Store.serverUrl = normalizedServer
-            Store.deviceToken = res.json.getString("device_token")
-            Store.deviceUid = res.json.optString("device_uid")
+            if (managed && res.json.optJSONObject("android_management")?.optString("state") != "awaiting_check_in") {
+                return "The server did not confirm managed enrollment. Contact IT."
+            }
+            val deviceToken = res.json.getString("device_token")
+            val deviceUid = res.json.getString("device_uid")
             Store.supportConsentVersion = res.json.optInt("support_consent_version")
             Store.consentVersion = Consent.VERSION
             Store.consentValid = true
@@ -48,8 +56,18 @@ object Enroller {
             Store.offlineLockoutUntilMs = 0L
             Store.deviceUser = name
             Store.pendingServer = ""; Store.pendingToken = ""
+            if (managed) {
+                if (!Store.saveManagedEnrollment(normalizedServer, deviceToken, deviceUid)) {
+                    return "Could not save enrollment locally. Ask IT for a fresh management ticket."
+                }
+            } else {
+                Store.serverUrl = normalizedServer
+                Store.deviceUid = deviceUid
+                Store.deviceToken = deviceToken
+            }
             DeviceOwnerSetup.apply(ctx)
-            ContextCompat.startForegroundService(ctx, Intent(ctx, AgentService::class.java))
+            Keepalive.startServiceSafe(ctx, "enrollment")
+            Keepalive.ensure(ctx)
             null
         } catch (e: Exception) {
             e.message ?: "Network error"

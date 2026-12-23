@@ -1,0 +1,6 @@
+2026-12-23T10:40:35.976Z
+Native enrollment: enrolled
+Native management capability report: {"protocol":1,"sdk_int":34,"agent_version":"1.0.7","device_owner":true,"device_admin_active":true,"usb_data_signaling":true,"sensor_permission_grants":true}
+Persisted last management report: 2026-12-23 10:40:20 (UTC)
+Isolated TLS client verified certificate chain and hostname using lab CA.
+Signed debug APK over HTTPS: HTTP 200 (4347693 bytes)

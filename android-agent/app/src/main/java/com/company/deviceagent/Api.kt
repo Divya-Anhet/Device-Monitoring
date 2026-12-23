@@ -20,6 +20,7 @@ object Api {
     private val http = OkHttpClient.Builder()
         .followSslRedirects(false)
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
+    private val managementHttp = http.newBuilder().followRedirects(false).build()
     private val screenHttp = http.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()
     private val probeHttp = OkHttpClient.Builder()
         .followSslRedirects(false)
@@ -71,6 +72,16 @@ object Api {
 
     fun enroll(server: String, body: JSONObject) =
         post(base(server) + "/enroll", "/enroll", body, false)
+
+    fun prepareManagedEnrollment(server: String, token: String) =
+        managementPost(server, "/android-management/prepare", JSONObject().put("enrollment_token", token))
+
+    fun enrollManaged(server: String, body: JSONObject) = managementPost(server, "/enroll", body)
+
+    private fun managementPost(server: String, endpoint: String, body: JSONObject): Res {
+        check(ManagedProvisioning.isTrustedServer(server, BuildConfig.SERVER_URL))
+        return send(base(server) + endpoint, endpoint, body.toString().toRequestBody(JSON), null, managementHttp)
+    }
 
     fun supportStatus() = send(base() + "/status", "/status", null, Store.deviceToken, http)
 

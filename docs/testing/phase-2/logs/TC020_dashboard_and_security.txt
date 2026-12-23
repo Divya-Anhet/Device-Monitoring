@@ -1,0 +1,27 @@
+2026-12-23T10:08:51.600Z Screenshot TC020_Admin_Login.png
+2026-12-23T10:08:57.298Z Screenshot TC021_Admin_Dashboard.png
+2026-12-23T10:09:00.621Z Screenshot TC022_Android_Device_Create.png
+2026-12-23T10:09:26.093Z BLOCKED Error Device creation failed
+2026-12-23T10:12:13.929Z BLOCKED Error Page load failed
+2026-12-23T10:14:11.945Z Screenshot TC020_Admin_Login.png
+2026-12-23T10:14:15.877Z Screenshot TC021_Admin_Dashboard.png
+2026-12-23T10:14:18.412Z Screenshot TC022_Android_Device_Create.png
+2026-12-23T10:14:21.812Z TC023 Android management authorization saved. Issue the enrollment ticket through the dashboard.
+2026-12-23T10:14:24.035Z Screenshot TC024_Management_Authorized.png
+2026-12-23T10:14:26.952Z Screenshot TC025_QR_Redacted.png
+2026-12-23T10:14:28.536Z TC027 invalid well-formed ticket HTTP 401 expected 401
+2026-12-23T10:14:29.341Z TC026 issued ticket preflight HTTP 200 expected 200
+2026-12-23T10:14:29.922Z TC032 missing Device Owner HTTP 422 expected 422
+2026-12-23T10:14:30.717Z TC028 enrollment from HTTP test fixture, no Android device HTTP 200 expected 200
+2026-12-23T10:14:32.539Z Screenshot TC028_Awaiting_CheckIn_HTTP_Fixture.png
+2026-12-23T10:14:33.176Z TC029 reused ticket HTTP 401 expected 401
+2026-12-23T10:14:33.835Z TC030 heartbeat from HTTP test fixture HTTP 200 expected 200
+2026-12-23T10:14:35.552Z Screenshot TC030_Enrolled_Heartbeat_HTTP_Fixture.png
+2026-12-23T10:14:38.952Z Screenshot TC083_Telemetry_HTTP_Fixture.png
+2026-12-23T10:14:41.980Z TC035 recovery rejects different identity HTTP 409 expected 409
+2026-12-23T10:14:42.714Z TC034 authorized recovery HTTP fixture HTTP 200 expected 200
+2026-12-23T10:14:43.242Z TC036 previous credentials rejected HTTP 401 expected 401
+2026-12-23T10:14:43.864Z TC037 owner-loss HTTP fixture HTTP 200 expected 200
+2026-12-23T10:14:45.456Z Screenshot TC037_Owner_Lost_HTTP_Fixture.png
+2026-12-23T10:14:45.990Z TC039 install command blocked HTTP 403; no device command handed to an agent
+2026-12-23T10:14:45.991Z Completed browser and HTTP fixture sequence.

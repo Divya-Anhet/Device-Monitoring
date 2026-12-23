@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\IssueDeviceCommandRequest;
+use App\Models\AndroidManagementEnrollment;
 use App\Models\Device;
 use App\Models\DeviceCommand;
 use App\Models\ManagedApp;
@@ -22,6 +23,13 @@ class DeviceCommandController extends Controller
     public function store(IssueDeviceCommandRequest $request, Device $device): RedirectResponse|JsonResponse
     {
         $type = $request->validated('type');
+
+        $management = AndroidManagementEnrollment::find($device->id);
+        if ($management) {
+            abort_unless($management->permits($request->user()), 404);
+            abort_if(in_array($type, ['install_app', 'uninstall_app', 'wipe'], true), 403,
+                'Enterprise app deployment and wipe are disabled during the provisioning pilot.');
+        }
 
         if ($type === 'wipe' && ! config('monitoring.wipe.enabled', false)) {
             if ($request->expectsJson()) {

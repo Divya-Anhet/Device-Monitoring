@@ -1,0 +1,9 @@
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\agent-node\session_helper_agent.js:271
+<<<<<<< HEAD
+^^
+
+SyntaxError: Unexpected token '<<'
+    at wrapSafe (node:internal/modules/cjs/loader:1900:18)
+    at checkSyntax (node:internal/main/check_syntax:88:3)
+
+Node.js v26.14.0

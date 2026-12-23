@@ -2,11 +2,14 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasOrganizationDeviceScope;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class DevicePolicyStatus extends Model
 {
+    use HasOrganizationDeviceScope;
+
     protected $fillable = [
         'device_id',
         'policy_profile_id',

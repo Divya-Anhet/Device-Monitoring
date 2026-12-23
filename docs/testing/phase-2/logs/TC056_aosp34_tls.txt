@@ -1,0 +1,4 @@
+2026-12-23T15:53:38.9829597+05:30 AOSP API 34 Device Owner attempted native enrollment against loopback HTTPS using an inert test ticket.
+Server: https://10.0.2.2:18447
+java.security.cert.CertPathValidatorException: Trust anchor for certification path not found.
+12-23 15:53:30.636  2522  2724 E DeviceAgent: HTTP POST /android-management/prepare error: java.security.cert.CertPathValidatorException: Trust anchor for certification path not found.

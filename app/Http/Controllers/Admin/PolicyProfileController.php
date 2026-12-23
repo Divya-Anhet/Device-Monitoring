@@ -8,6 +8,7 @@ use App\Models\Employee;
 use App\Models\Location;
 use App\Models\PolicyAssignment;
 use App\Models\PolicyProfile;
+use App\Models\Scopes\OrganizationDeviceScope;
 use App\Models\Zone;
 use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
@@ -19,7 +20,11 @@ class PolicyProfileController extends Controller
 {
     public function index(): View
     {
-        $profiles = PolicyProfile::with(['assignments', 'statuses.device'])->orderBy('platform')->orderBy('name')->get();
+        $hiddenAssignments = PolicyAssignment::forHiddenDevices(auth()->id())->select('id');
+        $profiles = PolicyProfile::with([
+            'assignments' => fn ($query) => $query->whereNotIn('id', $hiddenAssignments),
+            'statuses.device',
+        ])->orderBy('platform')->orderBy('name')->get();
         $devices = Device::orderBy('name')->get(['id', 'name', 'device_uid', 'platform']);
         $employees = Employee::orderBy('name')->get(['id', 'name']);
         $zones = Zone::orderBy('name')->get(['id', 'name']);
@@ -51,6 +56,7 @@ class PolicyProfileController extends Controller
 
     public function update(Request $request, PolicyProfile $policyProfile): RedirectResponse
     {
+        $this->authorizeProfileChanges($policyProfile);
         $data = $this->validateProfile($request, false);
 
         $policyProfile->update([
@@ -74,6 +80,13 @@ class PolicyProfileController extends Controller
             'target_type' => ['required', 'string', Rule::in(['device', 'employee', 'zone', 'location'])],
             'target_id' => ['required', 'integer', 'min:1'],
         ]);
+
+        $targetColumn = PolicyAssignment::TARGET_COLUMNS[$data['target_type']];
+        abort_if(Device::withoutGlobalScope(OrganizationDeviceScope::class)
+            ->whereIn('devices.id', OrganizationDeviceScope::hiddenDeviceIds(auth()->id()))
+            ->where('devices.platform', $policyProfile->platform)
+            ->where('devices.'.$targetColumn, $data['target_id'])
+            ->exists(), 404);
 
         $targetModel = match ($data['target_type']) {
             'device' => Device::find($data['target_id']),
@@ -112,6 +125,7 @@ class PolicyProfileController extends Controller
 
     public function destroy(PolicyProfile $policyProfile): RedirectResponse
     {
+        $this->authorizeProfileChanges($policyProfile);
         $meta = ['name' => $policyProfile->name, 'platform' => $policyProfile->platform, 'version' => $policyProfile->version];
         $name = $policyProfile->name;
         $policyProfile->delete();
@@ -119,6 +133,12 @@ class PolicyProfileController extends Controller
         AuditLogger::log('policy.deleted', null, $meta);
 
         return redirect()->route('admin.policies.index')->with('status', "Policy profile '{$name}' deleted.");
+    }
+
+    private function authorizeProfileChanges(PolicyProfile $profile): void
+    {
+        abort_if(PolicyAssignment::forHiddenDevices(auth()->id())
+            ->where('policy_profile_id', $profile->id)->exists(), 404);
     }
 
     private function validateProfile(Request $request, bool $requirePlatform = true): array

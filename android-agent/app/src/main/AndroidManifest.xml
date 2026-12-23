@@ -39,7 +39,7 @@
             </intent-filter>
         </activity>
 
-        <!-- QR / Device Owner provisioning entry points (Android 9+) -->
+        <!-- System-only Android Enterprise provisioning callbacks, required on Android 12+. -->
         <activity android:name=".PolicyComplianceActivity" android:exported="true"
             android:permission="android.permission.BIND_DEVICE_ADMIN">
             <intent-filter>

@@ -25,7 +25,13 @@ class DeviceEnrollmentRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'enrollment_token' => ['required', 'string'],
+            'enrollment_token' => ['required', 'string', 'max:128'],
+            'android_management' => ['sometimes', 'array:protocol,sdk_int,device_owner,device_admin_active,enrollment_id'],
+            'android_management.protocol' => ['required_with:android_management', 'integer', 'in:1'],
+            'android_management.sdk_int' => ['required_with:android_management', 'integer', 'min:31', 'max:1000'],
+            'android_management.device_owner' => ['required_with:android_management', 'boolean'],
+            'android_management.device_admin_active' => ['required_with:android_management', 'boolean'],
+            'android_management.enrollment_id' => ['required_with:android_management', 'string', 'regex:/^[A-Za-z0-9_-]{8,128}$/D'],
             'support_consent_version' => ['sometimes', 'integer', 'in:'.\App\Models\DeviceSupportConsent::VERSION],
             'hardware_uuid' => ['required', 'string', 'max:255'],
             'platform' => ['required', 'string', 'in:windows,android'],

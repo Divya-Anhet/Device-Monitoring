@@ -268,12 +268,8 @@ class SessionHelperAgent {
           max_duration_seconds: msg.max_duration_seconds || 900,
         });
       case 'screen_stop':
-<<<<<<< HEAD
         this.screenConsentResponse = null;
         return this.screenManager.handleHeartbeat(null);
-=======
-        this.screenManager.handleHeartbeat(null);
-        break;
       case 'remote_consent_request':
         this.handleRemoteConsentRequest(msg);
         break;
@@ -286,7 +282,6 @@ class SessionHelperAgent {
       case 'remote_launch_app':
         this.launchRemoteApp(msg.exe_path);
         break;
->>>>>>> 289652c7b8432dd1617252b87b71154752c15e2f
       default:
         break;
     }

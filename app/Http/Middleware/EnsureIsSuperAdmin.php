@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Scopes\OrganizationDeviceScope;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -23,6 +24,8 @@ class EnsureIsSuperAdmin
         if (! $request->user()->isSuperAdmin()) {
             abort(Response::HTTP_FORBIDDEN, 'Access denied. Super Admin privileges required.');
         }
+
+        $request->attributes->set(OrganizationDeviceScope::REQUEST_ATTRIBUTE, $request->user()->id);
 
         return $next($request);
     }

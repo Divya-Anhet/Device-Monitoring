@@ -1,0 +1,11 @@
+2026-12-23T15:52:31.6141710+05:30 Disposable Android 14 AOSP emulator
+AVD: Phase2Evidence34; Android API: 34
+Performing Streamed Install
+Success
+adb -s emulator-5580 shell dpm set-device-owner com.company.deviceagent/.AdminReceiver
+Success: Device owner set to package com.company.deviceagent/.AdminReceiver
+Active admin set to component com.company.deviceagent/.AdminReceiver
+adb -s emulator-5580 shell dpm list-owners
+1 owner:
+User  0: admin=com.company.deviceagent/.AdminReceiver,DeviceOwner,Affiliated
+Starting: Intent { cmp=com.company.deviceagent/.MainActivity }

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\RemoteSessionController;
+use App\Http\Controllers\Api\AndroidManagementEnrollmentController;
 use App\Http\Controllers\Api\BrowserActivityController;
 use App\Http\Controllers\Api\DeviceEnrollmentController;
 use App\Http\Controllers\Api\DeviceRemoteSupportController;
@@ -21,6 +22,9 @@ Route::prefix('v1/devices')->group(function () {
     Route::post('/enroll', [DeviceEnrollmentController::class, 'enroll'])
         ->middleware('throttle:30,1')
         ->name('api.v1.devices.enroll');
+
+    Route::post('/android-management/prepare', [AndroidManagementEnrollmentController::class, 'prepare'])
+        ->middleware('throttle:30,1');
 
     Route::post('/{uid}/browser-activity', [BrowserActivityController::class, 'store'])
         ->where('uid', 'DEV-[A-Z0-9]{8}')

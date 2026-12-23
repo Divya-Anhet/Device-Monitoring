@@ -46,6 +46,8 @@ class SessionHelperAgent {
     this.currentActivity = null;
     this.overlayProcess = null;
     this.trayProcess = null;
+    this.remoteConsentProcess = null;
+    this.remoteBannerProcess = null;
     this.isLocked = false;
     this.lockState = null;
 
@@ -260,9 +262,114 @@ class SessionHelperAgent {
       case 'screen_stop':
         this.screenManager.handleHeartbeat(null);
         break;
+      case 'remote_consent_request':
+        this.handleRemoteConsentRequest(msg);
+        break;
+      case 'remote_banner_start':
+        this.startRemoteBanner(msg.admin_name || 'Administrator');
+        break;
+      case 'remote_banner_stop':
+        this.stopRemoteBanner();
+        break;
+      case 'remote_launch_app':
+        this.launchRemoteApp(msg.exe_path);
+        break;
       default:
         break;
     }
+  }
+
+  handleRemoteConsentRequest(msg) {
+    const remoteSessionId = msg.remote_session_id;
+    if (!Number.isInteger(remoteSessionId) || remoteSessionId <= 0) return;
+    const channel = msg.channel === 'remote_support' ? 'remote_support' : 'remote_session';
+    const timeoutSeconds = Math.max(5, Math.min(300, Number(msg.timeout_seconds) || 120));
+    const adminName = String(msg.admin_name || 'Administrator');
+
+    if (this.remoteConsentProcess) {
+      try { this.remoteConsentProcess.kill(); } catch {}
+      this.remoteConsentProcess = null;
+    }
+
+    const scriptPath = channel === 'remote_support'
+      ? path.join(this.baseDir, 'screen_consent.ps1')
+      : path.join(this.baseDir, 'remote_consent.ps1');
+    const args = channel === 'remote_support'
+      ? ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-File', scriptPath, '-RemoteSupport', '-TimeoutSeconds', String(timeoutSeconds)]
+      : ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-File', scriptPath, '-AdminName', adminName, '-TimeoutSeconds', String(timeoutSeconds)];
+
+    const child = spawn('powershell.exe', args, {
+      env: { ...process.env, DEVICE_AGENT_SUPPORT_REQUESTER: adminName },
+      stdio: ['ignore', 'pipe', 'ignore'],
+      windowsHide: true,
+    });
+    this.remoteConsentProcess = child;
+
+    let out = '';
+    let settled = false;
+    const finish = (decision) => {
+      if (settled) return;
+      settled = true;
+      if (this.remoteConsentProcess === child) this.remoteConsentProcess = null;
+      this.send({
+        type: 'remote_consent_result',
+        session_id: this.sessionId,
+        remote_session_id: remoteSessionId,
+        channel,
+        decision,
+      });
+    };
+
+    const timer = setTimeout(() => {
+      try { child.kill(); } catch {}
+      finish('timeout');
+    }, (timeoutSeconds + 5) * 1000);
+
+    child.stdout.on('data', (chunk) => { out += chunk.toString(); });
+    child.on('error', () => {
+      clearTimeout(timer);
+      finish('deny');
+    });
+    child.on('close', () => {
+      clearTimeout(timer);
+      const val = out.trim().toUpperCase();
+      if (val === 'ALLOW') finish('allow');
+      else if (val === 'TIMEOUT') finish('timeout');
+      else finish('deny');
+    });
+  }
+
+  startRemoteBanner(adminName) {
+    this.stopRemoteBanner();
+    if (process.platform !== 'win32') return;
+    const bannerScript = path.join(this.baseDir, 'remote_banner.ps1');
+    try {
+      const child = spawn(
+        'powershell.exe',
+        ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-WindowStyle', 'Hidden', '-File', bannerScript, '-AdminName', String(adminName || 'Administrator')],
+        { stdio: 'ignore', windowsHide: true }
+      );
+      this.remoteBannerProcess = child;
+      child.on('exit', () => {
+        if (this.remoteBannerProcess === child) this.remoteBannerProcess = null;
+      });
+    } catch {}
+  }
+
+  stopRemoteBanner() {
+    if (this.remoteBannerProcess) {
+      try { this.remoteBannerProcess.kill(); } catch {}
+      this.remoteBannerProcess = null;
+    }
+  }
+
+  launchRemoteApp(exePath) {
+    if (!exePath || typeof exePath !== 'string') return;
+    try {
+      const child = spawn(exePath, [], { detached: true, stdio: 'ignore' });
+      child.on('error', () => {});
+      child.unref();
+    } catch {}
   }
 
   connectPipe() {
@@ -349,6 +456,11 @@ class SessionHelperAgent {
     this.stopping = true;
     this.closeCurrentActivity(new Date());
     this.stopLockOverlay();
+    this.stopRemoteBanner();
+    if (this.remoteConsentProcess) {
+      try { this.remoteConsentProcess.kill(); } catch {}
+      this.remoteConsentProcess = null;
+    }
     if (this.trayProcess) {
       try { this.trayProcess.kill(); } catch {}
       this.trayProcess = null;

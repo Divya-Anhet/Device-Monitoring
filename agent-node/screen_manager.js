@@ -12,6 +12,7 @@ class ScreenManager {
     this.api = options.apiClient;
     this.lockManager = options.lockManager || null;
     this.isMockMode = Boolean(options.isMockMode);
+    this.waitForActiveHeartbeat = Boolean(options.waitForActiveHeartbeat);
 
     this.consentScript = options.consentScript || path.join(this.baseDir, 'screen_consent.ps1');
     this.indicatorScript = options.indicatorScript || path.join(this.baseDir, 'screen_indicator.ps1');
@@ -292,7 +293,9 @@ class ScreenManager {
           await this.api.respondScreenSession(screenSession.id, true, mode);
           this.approvedSessionIds.add(screenSession.id);
           if (decision === 'remember' && validScope) this.saveStandingApproval(validScope);
-          await this.startStreaming(screenSession, standingApproval || decision === 'remember' ? validScope : null);
+          if (!this.waitForActiveHeartbeat) {
+            await this.startStreaming(screenSession, standingApproval || decision === 'remember' ? validScope : null);
+          }
         } else {
           this.deniedSessionIds.add(screenSession.id);
           await this.api.respondScreenSession(screenSession.id, false);

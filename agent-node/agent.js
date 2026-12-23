@@ -483,15 +483,7 @@ async function main() {
         },
         onScreenConsentResult: async (msg) => {
           try {
-            await apiClient.respondScreenSession(msg.screen_session_id, msg.decision, msg.remember);
-            if (msg.decision === 'allow') {
-              sessionCoordinator.sendToService({
-                type: 'screen_request',
-                session_id: msg.session_id,
-                screen_session_id: msg.screen_session_id,
-                status: 'active',
-              });
-            }
+            await apiClient.respondScreenSession(msg.screen_session_id, msg.decision === 'allow', msg.consent_mode);
           } catch (err) {
             logger.warn('Failed to forward screen consent result', err.message);
           }

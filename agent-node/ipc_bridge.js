@@ -18,6 +18,7 @@ const ALLOWED_HELPER_TYPES = new Set([
 
 const ALLOWED_ACTIVITY_TYPES = new Set(['app_focus', 'login', 'logout', 'lock', 'unlock', 'idle']);
 const ALLOWED_CONSENT_DECISIONS = new Set(['allow', 'deny', 'timeout']);
+const ALLOWED_CONSENT_MODES = new Set(['interactive', 'standing', 'admin_bypass']);
 
 function isPositiveInt(v) {
   return Number.isInteger(v) && v > 0;
@@ -87,6 +88,9 @@ function validateHelperMessage(rawLine) {
       }
       if (!ALLOWED_CONSENT_DECISIONS.has(msg.decision)) {
         return { ok: false, error: `Invalid decision: ${String(msg.decision)}` };
+      }
+      if (msg.consent_mode !== undefined && !ALLOWED_CONSENT_MODES.has(msg.consent_mode)) {
+        return { ok: false, error: 'Invalid consent_mode' };
       }
       return { ok: true, message: msg };
     }

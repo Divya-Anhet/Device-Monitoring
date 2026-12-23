@@ -50,18 +50,21 @@ class SessionHelperAgent {
     this.remoteBannerProcess = null;
     this.isLocked = false;
     this.lockState = null;
+    this.screenConsentResponse = null;
 
     this.screenManager = new ScreenManager({
       baseDir: this.baseDir,
+      waitForActiveHeartbeat: true,
       apiClient: {
-        respondScreenSession: async (sessionId, decision, remember) => {
-          this.send({
+        respondScreenSession: async (sessionId, allow, consentMode = 'interactive') => {
+          this.screenConsentResponse = {
             type: 'screen_consent_result',
             session_id: this.sessionId,
             screen_session_id: sessionId,
-            decision,
-            remember: Boolean(remember),
-          });
+            decision: allow ? 'allow' : 'deny',
+            consent_mode: consentMode,
+          };
+          this.send(this.screenConsentResponse);
         },
         uploadScreenFrame: async (sessionId, frameBuffer) => {
           this.send({
@@ -249,7 +252,13 @@ class SessionHelperAgent {
         }
         break;
       case 'screen_request':
-        this.screenManager.handleHeartbeat({
+        if (msg.status === 'requested' && this.screenConsentResponse?.screen_session_id === msg.screen_session_id) {
+          // Retry the decision while the server still reports this request as pending.
+          this.send(this.screenConsentResponse);
+          break;
+        }
+        this.screenConsentResponse = null;
+        return this.screenManager.handleHeartbeat({
           id: msg.screen_session_id,
           status: msg.status || 'requested',
           admin_name: msg.admin_name || 'Administrator',
@@ -258,22 +267,9 @@ class SessionHelperAgent {
           frame_interval_seconds: msg.frame_interval_seconds || 2,
           max_duration_seconds: msg.max_duration_seconds || 900,
         });
-        break;
       case 'screen_stop':
-        this.screenManager.handleHeartbeat(null);
-        break;
-      case 'remote_consent_request':
-        this.handleRemoteConsentRequest(msg);
-        break;
-      case 'remote_banner_start':
-        this.startRemoteBanner(msg.admin_name || 'Administrator');
-        break;
-      case 'remote_banner_stop':
-        this.stopRemoteBanner();
-        break;
-      case 'remote_launch_app':
-        this.launchRemoteApp(msg.exe_path);
-        break;
+        this.screenConsentResponse = null;
+        return this.screenManager.handleHeartbeat(null);
       default:
         break;
     }

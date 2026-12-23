@@ -3,6 +3,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { ScreenManager } = require('./screen_manager');
+const { SessionHelperAgent } = require('./session_helper_agent');
+const { validateHelperMessage } = require('./ipc_bridge');
 const {
   isIgnoredOverlayWindow,
   SCREEN_CONSENT_WINDOW_TITLE,
@@ -291,6 +293,55 @@ async function runTests() {
       if (fs.existsSync(approvalFile)) fs.unlinkSync(approvalFile);
       fs.rmdirSync(baseDir);
     }
+  }
+
+  // The Windows service receives valid consent and the helper waits for the server.
+  {
+    const helper = new SessionHelperAgent({ sessionId: 1, username: 'test-user' });
+    const messages = [];
+    let prompts = 0;
+    let indicators = 0;
+    let allow = true;
+    helper.send = (message) => {
+      assert.strictEqual(validateHelperMessage(JSON.stringify(message)).ok, true);
+      messages.push(message);
+      return true;
+    };
+    const manager = helper.screenManager;
+    manager.spawnConsentFn = async () => { prompts++; return allow; };
+    manager.spawnIndicatorFn = () => { indicators++; return {}; };
+    manager.captureFrameFn = async () => Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+    manager.killProcessFn = () => {};
+    manager.setIntervalFn = () => 1;
+    manager.clearIntervalFn = () => {};
+    manager.setTimeoutFn = () => 1;
+    manager.clearTimeoutFn = () => {};
+    const request = { type: 'screen_request', screen_session_id: 60, requires_consent: true };
+
+    await helper.handleDirective({ ...request, status: 'requested' });
+    await helper.handleDirective({ ...request, status: 'requested' });
+    assert.strictEqual(prompts, 1, 'A pending approval is retried without another prompt');
+    assert.strictEqual(indicators, 0);
+    assert.deepStrictEqual(messages.map(({ decision, consent_mode }) => [decision, consent_mode]), [
+      ['allow', 'interactive'], ['allow', 'interactive'],
+    ]);
+    await helper.handleDirective({ ...request, status: 'active' });
+    assert.strictEqual(indicators, 1);
+    assert.strictEqual(messages.at(-1).type, 'screen_frame');
+    await helper.handleDirective({ type: 'screen_stop' });
+
+    allow = false;
+    await helper.handleDirective({ ...request, screen_session_id: 61, status: 'requested' });
+    assert.strictEqual(messages.at(-1).decision, 'deny');
+    await helper.handleDirective({ ...request, screen_session_id: 61, status: 'active' });
+    assert.strictEqual(indicators, 1, 'Denial still prevents viewing');
+    await helper.handleDirective({ type: 'screen_stop' });
+
+    await helper.handleDirective({ ...request, screen_session_id: 62, status: 'requested', requires_consent: false });
+    assert.strictEqual(prompts, 2);
+    assert.strictEqual(messages.at(-1).consent_mode, 'admin_bypass');
+    assert.strictEqual(indicators, 1, 'The service still waits for server confirmation');
+    await helper.handleDirective({ type: 'screen_stop' });
   }
 
   // Window tracker ignores consent & indicator titles

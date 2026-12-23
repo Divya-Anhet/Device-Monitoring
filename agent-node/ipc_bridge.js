@@ -12,6 +12,7 @@ const ALLOWED_HELPER_TYPES = new Set([
   'screen_consent_result',
   'screen_frame',
   'screen_stop',
+  'remote_consent_result',
   'offline_unlock_attempt',
 ]);
 
@@ -107,6 +108,19 @@ function validateHelperMessage(rawLine) {
     case 'screen_stop': {
       if (!isPositiveInt(msg.screen_session_id)) {
         return { ok: false, error: 'Invalid screen_session_id' };
+      }
+      return { ok: true, message: msg };
+    }
+
+    case 'remote_consent_result': {
+      if (!isPositiveInt(msg.remote_session_id)) {
+        return { ok: false, error: 'Invalid remote_session_id' };
+      }
+      if (!ALLOWED_CONSENT_DECISIONS.has(msg.decision)) {
+        return { ok: false, error: `Invalid decision: ${String(msg.decision)}` };
+      }
+      if (msg.channel !== undefined && msg.channel !== 'remote_session' && msg.channel !== 'remote_support') {
+        return { ok: false, error: `Invalid channel: ${String(msg.channel)}` };
       }
       return { ok: true, message: msg };
     }
@@ -252,6 +266,7 @@ class ServiceSessionCoordinator {
       screen_consent_result: this.handlers.onScreenConsentResult,
       screen_frame: this.handlers.onScreenFrame,
       screen_stop: this.handlers.onScreenStop,
+      remote_consent_result: this.handlers.onRemoteConsentResult,
       offline_unlock_attempt: this.handlers.onOfflineUnlockAttempt,
     };
 

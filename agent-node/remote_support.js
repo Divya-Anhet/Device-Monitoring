@@ -3,9 +3,11 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 
 class RemoteSupport {
-  constructor(api) {
+  constructor(api, options = {}) {
     this.api = api;
     this.invite = null;
+    this.promptFn = options.promptFn || null;
+    this.launchFn = options.launchFn || null;
   }
 
   get rustDeskPath() {
@@ -41,9 +43,13 @@ class RemoteSupport {
       });
       invite.complete = true;
       if (!invite.controller.signal.aborted && invite.allow && result?.status === 'approved') {
-        const native = spawn(rustDesk, [], { detached: true, stdio: 'ignore' });
-        native.on('error', () => {});
-        native.unref();
+        if (typeof this.launchFn === 'function') {
+          this.launchFn(rustDesk);
+        } else {
+          const native = spawn(rustDesk, [], { detached: true, stdio: 'ignore' });
+          native.on('error', () => {});
+          native.unref();
+        }
       }
     } catch (error) {
       if ([401, 403, 404, 409, 422].includes(error.status)) invite.complete = true;
@@ -54,6 +60,9 @@ class RemoteSupport {
   }
 
   prompt(request, signal) {
+    if (typeof this.promptFn === 'function') {
+      return this.promptFn(request, signal);
+    }
     return new Promise(resolve => {
       const seconds = Math.max(1, Math.min(180, Math.floor(request.seconds_remaining)));
       const child = spawn('powershell.exe', [

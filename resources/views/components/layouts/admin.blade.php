@@ -255,6 +255,15 @@
                                 Audit Logs
                             </span>
                         </a>
+
+                        <a href="{{ route('admin.emm.index') }}" class="flex items-center justify-between rounded-lg {{ request()->routeIs('admin.emm*') ? 'bg-indigo-600/10 px-3.5 py-2.5 text-sm font-semibold text-indigo-400 border border-indigo-500/20 shadow-xs' : 'px-3.5 py-2.5 text-sm font-medium text-slate-400 hover:bg-slate-800/40 hover:text-slate-200 transition' }}">
+                            <span class="flex items-center gap-3">
+                                <svg class="h-5 w-5 {{ request()->routeIs('admin.emm*') ? 'text-indigo-400' : 'text-slate-400' }}" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                                </svg>
+                                Android EMM
+                            </span>
+                        </a>
                     </nav>
 
                     <div class="border-t border-slate-800 pt-4">

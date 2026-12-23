@@ -366,6 +366,8 @@ async function main() {
 
   // Initialize Modules
   let sessionCoordinator = null;
+  let serviceActivityFlushTimer = null;
+  let pendingServiceActivityFlush = null;
   const serviceNoopProc = () => ({ pid: 99999, killed: false, stdout: { on: () => {} }, stdin: { write: () => {}, destroyed: false }, on: () => {}, kill: () => {} });
   const lockManager = new LockManager({
     baseDir: DATA_DIR,
@@ -405,10 +407,73 @@ async function main() {
     logger.warn('Offline unlock disabled: no DPAPI device_secret stored (re-enroll required).');
   }
 
+  const pendingRemoteConsents = new Map();
+  const resolvePendingRemoteConsent = (channel, sessionId, decision) => {
+    const key = `${channel}:${sessionId}`;
+    const entry = pendingRemoteConsents.get(key);
+    if (!entry) return;
+    clearTimeout(entry.timer);
+    pendingRemoteConsents.delete(key);
+    entry.resolve(decision);
+  };
+
+  const requestHelperRemoteConsent = ({ channel, sessionId, adminName, timeoutSeconds }) => {
+    if (!sessionCoordinator || !sessionCoordinator.activeSessionId) {
+      return Promise.resolve('deny');
+    }
+    const key = `${channel}:${sessionId}`;
+    if (pendingRemoteConsents.has(key)) {
+      resolvePendingRemoteConsent(channel, sessionId, 'deny');
+    }
+    const timeoutMs = (Math.max(5, Number(timeoutSeconds) || 120) + 10) * 1000;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        pendingRemoteConsents.delete(key);
+        resolve('timeout');
+      }, timeoutMs);
+      pendingRemoteConsents.set(key, { resolve, timer });
+      sessionCoordinator.sendToService({
+        type: 'remote_consent_request',
+        session_id: sessionCoordinator.activeSessionId,
+        remote_session_id: sessionId,
+        channel,
+        admin_name: adminName || 'Administrator',
+        timeout_seconds: Math.max(5, Number(timeoutSeconds) || 120),
+      });
+    });
+  };
+
+  let configuredServerHost = '';
+  try {
+    configuredServerHost = new URL(config.server_url).hostname;
+  } catch {}
+
   const rustdeskManager = new RustDeskManager({
     apiClient,
     baseDir: __dirname,
+    serverHost: configuredServerHost,
     isMockMode,
+    ...(isServiceMode ? {
+      promptConsentFn: ({ adminName, sessionId, timeoutSeconds }) =>
+        requestHelperRemoteConsent({ channel: 'remote_session', sessionId, adminName, timeoutSeconds }),
+      showBannerFn: ({ adminName }) => {
+        if (sessionCoordinator && sessionCoordinator.activeSessionId) {
+          sessionCoordinator.sendToService({
+            type: 'remote_banner_start',
+            session_id: sessionCoordinator.activeSessionId,
+            admin_name: adminName || 'Administrator',
+          });
+        }
+      },
+      hideBannerFn: () => {
+        if (sessionCoordinator && sessionCoordinator.activeSessionId) {
+          sessionCoordinator.sendToService({
+            type: 'remote_banner_stop',
+            session_id: sessionCoordinator.activeSessionId,
+          });
+        }
+      },
+    } : {}),
   });
 
   const commandExecutor = new CommandExecutor(apiClient, {
@@ -428,7 +493,28 @@ async function main() {
   }
   lockManager.startWatchdog();
 
-  const remoteSupport = new RemoteSupport(apiClient);
+  const remoteSupport = new RemoteSupport(apiClient, isServiceMode ? {
+    promptFn: async (request, signal) => {
+      if (signal?.aborted) return null;
+      const decision = await requestHelperRemoteConsent({
+        channel: 'remote_support',
+        sessionId: request.id,
+        adminName: request.requested_by_name || 'Administrator',
+        timeoutSeconds: Math.max(1, Math.min(180, Math.floor(request.seconds_remaining || 60))),
+      });
+      if (signal?.aborted) return null;
+      return decision === 'allow' ? true : (decision === 'deny' ? false : null);
+    },
+    launchFn: (exePath) => {
+      if (sessionCoordinator && sessionCoordinator.activeSessionId) {
+        sessionCoordinator.sendToService({
+          type: 'remote_launch_app',
+          session_id: sessionCoordinator.activeSessionId,
+          exe_path: exePath,
+        });
+      }
+    },
+  } : {});
   const policyManager = new PolicyManager({ apiClient });
   const screenManager = new ScreenManager({
     baseDir: __dirname,
@@ -502,6 +588,9 @@ async function main() {
             logger.warn('Failed to end relayed screen session', err.message);
           }
         },
+        onRemoteConsentResult: (msg) => {
+          resolvePendingRemoteConsent(msg.channel || 'remote_session', msg.remote_session_id, msg.decision);
+        },
         onOfflineUnlockAttempt: async (msg) => {
           const result = await lockManager.submitOfflineCode(msg.code);
           if (result && result.ok) {
@@ -528,7 +617,12 @@ async function main() {
     stdinRl.on('line', (line) => sessionCoordinator.handleRawLine(line));
     setInterval(() => sessionCoordinator.checkHeartbeats(), 2000);
     appScanner.start();
-    setInterval(() => flushActivityQueue(apiClient).catch(() => {}), 10000);
+    serviceActivityFlushTimer = setInterval(() => {
+      if (pendingServiceActivityFlush) return;
+      pendingServiceActivityFlush = flushActivityQueue(apiClient, queue)
+        .catch(err => logger.warn('Windows service activity upload failed', err.message))
+        .finally(() => { pendingServiceActivityFlush = null; });
+    }, 10000);
   } else if (!isMockMode) {
     await windowTracker.init();
     windowTracker.start(() => currentUsername);
@@ -691,9 +785,6 @@ async function main() {
       };
 
       // Production upgrade note: pair polling heartbeat with WebSockets push channel for sub-second sync.
-      if (!isMockMode && remoteSupport.rustDeskPath) {
-        telemetry.capabilities = { remote_control: true };
-      }
       const res = await apiClient.heartbeat(telemetry);
       const hbDurationMs = Date.now() - hbStartedAt;
 
@@ -744,6 +835,10 @@ async function main() {
         }
       } else {
         logger.warn('Deferring heartbeat admin_locked sync until pending offline unlock events are acknowledged');
+      }
+
+      if (rustdeskManager.activeSessionId && (res.admin_locked || res.active_remote_session_id !== rustdeskManager.activeSessionId)) {
+        rustdeskManager.endActiveSession();
       }
 
       if (!isMockMode) {
@@ -814,6 +909,7 @@ async function main() {
     shuttingDown = true;
     logger.info(`Received ${signal}. Shutting down agent gracefully...`);
     if (heartbeatTimer) clearTimeout(heartbeatTimer);
+    if (serviceActivityFlushTimer) clearInterval(serviceActivityFlushTimer);
     await screenManager.shutdown();
     lockManager.shutdown();
     windowTracker.stop();
@@ -828,7 +924,8 @@ async function main() {
       started_at: formatDateTime(new Date()),
     });
 
-    // Flush any remaining items in queue (with 422 poison-pill isolation)
+    // Let the periodic upload finish before draining the same queue on exit.
+    if (pendingServiceActivityFlush) await pendingServiceActivityFlush;
     if (queue.size() > 0) {
       logger.info(`Flushing final ${queue.size()} activities to server...`);
       await flushActivityQueue(apiClient, queue, { logPrefix: '[ExitFlush]' });

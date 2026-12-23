@@ -4,24 +4,39 @@ const path = require('path');
 const { execFileSync, spawn } = require('child_process');
 const logger = require('./logger');
 
-const RUSTDESK_EXE = 'C:\\Program Files\\RustDesk\\rustdesk.exe';
+function findRustDeskExe() {
+  const roots = [process.env.ProgramFiles, process.env['ProgramFiles(x86)']].filter(Boolean);
+  for (const root of roots) {
+    const candidate = path.join(root, 'RustDesk', 'rustdesk.exe');
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  const fallback = 'C:\\Program Files\\RustDesk\\rustdesk.exe';
+  return fs.existsSync(fallback) ? fallback : null;
+}
 
 class RustDeskManager {
   constructor(options = {}) {
     this.api = options.apiClient;
     this.baseDir = options.baseDir || __dirname;
-    this.serverHost = options.serverHost || 'monitor.araza.co.in';
+    this.serverHost = options.serverHost || '';
     this.publicKey = options.publicKey || '';
     this.bannerScript = options.bannerScript || path.join(this.baseDir, 'remote_banner.ps1');
     this.consentScript = options.consentScript || path.join(this.baseDir, 'remote_consent.ps1');
     this.isMockMode = Boolean(options.isMockMode);
+    this.promptConsentFn = options.promptConsentFn || null;
+    this.showBannerFn = options.showBannerFn || null;
+    this.hideBannerFn = options.hideBannerFn || null;
     this.activeSessionId = null;
     this.bannerProcess = null;
   }
 
+  getRustDeskExe() {
+    return findRustDeskExe();
+  }
+
   isInstalled() {
     if (this.isMockMode) return true;
-    return fs.existsSync(RUSTDESK_EXE);
+    return Boolean(this.getRustDeskExe());
   }
 
   isServiceRunning() {
@@ -40,26 +55,32 @@ class RustDeskManager {
   }
 
   ensureRunning() {
-    if (this.isMockMode || process.platform !== 'win32') return;
-    if (!this.isServiceRunning() && this.isInstalled()) {
-      try {
-        execFileSync('sc.exe', ['start', 'RustDesk'], { stdio: 'ignore', windowsHide: true });
-      } catch (err) {
-        logger.warn('Could not start RustDesk service:', err.message);
-      }
+    if (this.isMockMode || process.platform !== 'win32') return true;
+    if (this.isServiceRunning()) return true;
+    if (!this.isInstalled()) return false;
+    try {
+      execFileSync('sc.exe', ['start', 'RustDesk'], { stdio: 'ignore', windowsHide: true });
+      return this.isServiceRunning();
+    } catch (err) {
+      logger.warn('Could not start RustDesk service:', err.message);
+      return false;
     }
   }
 
   getRustDeskId() {
     if (this.isMockMode) return '123456789';
-    const out = execFileSync(RUSTDESK_EXE, ['--get-id'], { encoding: 'utf8', windowsHide: true }).trim();
+    const exe = this.getRustDeskExe();
+    if (!exe) throw new Error('RustDesk client is not installed');
+    const out = execFileSync(exe, ['--get-id'], { encoding: 'utf8', windowsHide: true }).trim();
     if (!out) throw new Error('RustDesk --get-id returned empty output');
     return out;
   }
 
   setSessionPassword(password) {
     if (this.isMockMode) return;
-    execFileSync(RUSTDESK_EXE, ['--password', password], { stdio: 'ignore', windowsHide: true });
+    const exe = this.getRustDeskExe();
+    if (!exe) throw new Error('RustDesk client is not installed');
+    execFileSync(exe, ['--password', password], { stdio: 'ignore', windowsHide: true });
   }
 
   rotatePassword() {
@@ -72,23 +93,47 @@ class RustDeskManager {
     }
   }
 
-  promptConsent(adminName) {
-    if (this.isMockMode) return Promise.resolve(true);
+  async promptConsent(adminName, sessionId, timeoutSeconds = 120) {
+    if (typeof this.promptConsentFn === 'function') {
+      const decision = await this.promptConsentFn({ adminName, sessionId, timeoutSeconds });
+      return ['allow', 'deny', 'timeout'].includes(decision) ? decision : 'deny';
+    }
+    if (this.isMockMode) return 'allow';
     return new Promise((resolve) => {
       const child = spawn(
         'powershell.exe',
-        ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-STA', '-File', this.consentScript, '-AdminName', adminName || 'Administrator'],
+        [
+          '-NoProfile',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-STA',
+          '-File',
+          this.consentScript,
+          '-AdminName',
+          adminName || 'Administrator',
+          '-TimeoutSeconds',
+          String(timeoutSeconds),
+        ],
         { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }
       );
       let out = '';
       child.stdout.on('data', (c) => { out += c.toString(); });
-      child.on('close', () => resolve(out.trim().toUpperCase() === 'ALLOW'));
-      child.on('error', () => resolve(false));
+      child.on('close', () => {
+        const trimmed = out.trim().toUpperCase();
+        if (trimmed === 'ALLOW') resolve('allow');
+        else if (trimmed === 'TIMEOUT') resolve('timeout');
+        else resolve('deny');
+      });
+      child.on('error', () => resolve('deny'));
     });
   }
 
-  showBanner(adminName) {
+  showBanner(adminName, sessionId = this.activeSessionId) {
     this.hideBanner();
+    if (typeof this.showBannerFn === 'function') {
+      this.showBannerFn({ adminName, sessionId });
+      return;
+    }
     if (this.isMockMode || process.platform !== 'win32') return;
     this.bannerProcess = spawn(
       'powershell.exe',
@@ -99,6 +144,11 @@ class RustDeskManager {
   }
 
   hideBanner() {
+    if (typeof this.hideBannerFn === 'function') {
+      try {
+        this.hideBannerFn({ sessionId: this.activeSessionId });
+      } catch {}
+    }
     if (this.bannerProcess && this.bannerProcess.pid) {
       try {
         execFileSync('taskkill.exe', ['/PID', String(this.bannerProcess.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
@@ -111,6 +161,9 @@ class RustDeskManager {
     const sessionId = payload.remote_session_id;
     const adminName = payload.admin_name || 'Administrator';
     const requiresApproval = payload.requires_approval !== false;
+    const timeoutSeconds = Number.isInteger(payload.approval_timeout_seconds) && payload.approval_timeout_seconds > 0
+      ? payload.approval_timeout_seconds
+      : 120;
 
     if (!sessionId) throw new Error('Missing remote_session_id');
     if (!this.isInstalled()) {
@@ -120,20 +173,26 @@ class RustDeskManager {
 
     if (requiresApproval) {
       await this.api.respondRemoteSession(sessionId, 'awaiting_approval').catch(() => {});
-      const allowed = await this.promptConsent(adminName);
-      if (!allowed) {
-        await this.api.respondRemoteSession(sessionId, 'denied', 'employee_denied').catch(() => {});
+      const decision = await this.promptConsent(adminName, sessionId, timeoutSeconds);
+      if (decision !== 'allow') {
+        const status = decision === 'timeout' ? 'timeout' : 'denied';
+        const reason = decision === 'timeout' ? 'employee_timeout' : 'employee_denied';
+        await this.api.respondRemoteSession(sessionId, status, reason).catch(() => {});
         return;
       }
     }
 
-    this.ensureRunning();
+    if (!this.ensureRunning()) {
+      await this.api.respondRemoteSession(sessionId, 'failed', 'RustDesk service is not running').catch(() => {});
+      throw new Error('RustDesk service is not running');
+    }
+
     const rustdeskId = this.getRustDeskId();
     const sessionPassword = crypto.randomBytes(12).toString('base64url');
     this.setSessionPassword(sessionPassword);
 
     this.activeSessionId = sessionId;
-    this.showBanner(adminName);
+    this.showBanner(adminName, sessionId);
 
     await this.api.sendRemoteSessionCredentials(sessionId, rustdeskId, sessionPassword);
     await this.api.respondRemoteSession(sessionId, 'approved');

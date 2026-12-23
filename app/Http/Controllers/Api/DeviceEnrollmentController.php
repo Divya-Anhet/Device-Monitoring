@@ -460,6 +460,7 @@ class DeviceEnrollmentController extends Controller
             'admin_locked' => (bool) $device->admin_locked,
             'lock_message' => 'This device has been locked by your administrator',
             'screen_session' => $screenSessionPayload,
+            'active_remote_session_id' => $device->remoteSessions()->whereIn('status', \App\Models\RemoteSession::OPEN_STATUSES)->value('id'),
             ...(RemoteSupport::enabled() ? ['remote_support' => RemoteSupport::invitation($device)] : []),
             'policy' => PolicyProfile::effectiveForDevice($device),
             'pending_commands' => $pendingCommands,

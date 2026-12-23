@@ -107,7 +107,7 @@ begin
 
     PsCmd := '-NoProfile -ExecutionPolicy Bypass -Command "' +
       'Get-CimInstance Win32_Process | Where-Object { ' +
-      '(($_.Name -match ''powershell|pwsh'') -and ($_.CommandLine -like ''*lock_overlay.ps1*'' -or $_.CommandLine -like ''*screen_consent.ps1*'' -or $_.CommandLine -like ''*screen_indicator.ps1*'' -or $_.CommandLine -like ''*screen_capture.ps1*'')) -or ' +
+      '(($_.Name -match ''powershell|pwsh'') -and ($_.CommandLine -like ''*lock_overlay.ps1*'' -or $_.CommandLine -like ''*screen_consent.ps1*'' -or $_.CommandLine -like ''*screen_indicator.ps1*'' -or $_.CommandLine -like ''*screen_capture.ps1*'' -or $_.CommandLine -like ''*remote_consent.ps1*'' -or $_.CommandLine -like ''*remote_banner.ps1*'')) -or ' +
       '($_.Name -eq ''wscript.exe'' -and $_.CommandLine -like ''*run-agent.vbs*'') -or ' +
       '($_.Name -eq ''node.exe'' -and ($_.CommandLine -like ''*agent.js*'' -or $_.CommandLine -like ''*session_helper_agent.js*'' -or $_.CommandLine -like ''*DeviceAgent*'' -or $_.ExecutablePath -like ''*DeviceAgent*'')) ' +
       '} | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; ' +

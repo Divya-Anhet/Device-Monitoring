@@ -127,6 +127,14 @@
                                 <span class="h-2 w-2 rounded-full bg-amber-400"></span>
                                 Tamper Alerts
                             </a>
+                            <a href="{{ route('admin.reports.android-compliance') }}" class="flex items-center gap-3 rounded-lg {{ request()->routeIs('admin.reports.android-compliance') ? 'bg-slate-800 text-white font-semibold' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white' }} px-3 py-2 text-sm transition">
+                                <span class="h-2 w-2 rounded-full bg-teal-400"></span>
+                                Android Compliance
+                            </a>
+                            <a href="{{ route('admin.reports.android-kiosk-audit') }}" class="flex items-center gap-3 rounded-lg {{ request()->routeIs('admin.reports.android-kiosk-audit') ? 'bg-slate-800 text-white font-semibold' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white' }} px-3 py-2 text-sm transition">
+                                <span class="h-2 w-2 rounded-full bg-sky-400"></span>
+                                Kiosk Audit
+                            </a>
                         </div>
 
                         <a href="{{ route('admin.audit-logs.index') }}" class="flex items-center justify-between rounded-lg {{ request()->routeIs('admin.audit-logs*') ? 'bg-slate-800 text-white font-semibold shadow-xs' : 'text-slate-400 hover:bg-slate-800/50 hover:text-white' }} px-3 py-2 text-sm transition">
@@ -243,6 +251,12 @@
                                 </a>
                                 <a href="{{ route('admin.reports.tamper-alerts') }}" class="block rounded-md px-3 py-1.5 text-xs {{ request()->routeIs('admin.reports.tamper-alerts') ? 'text-white font-semibold bg-slate-800' : 'text-slate-400 hover:text-white hover:bg-slate-800/50' }} transition">
                                     Tamper Alerts
+                                </a>
+                                <a href="{{ route('admin.reports.android-compliance') }}" class="block rounded-md px-3 py-1.5 text-xs {{ request()->routeIs('admin.reports.android-compliance') ? 'text-white font-semibold bg-slate-800' : 'text-slate-400 hover:text-white hover:bg-slate-800/50' }} transition">
+                                    Android Compliance
+                                </a>
+                                <a href="{{ route('admin.reports.android-kiosk-audit') }}" class="block rounded-md px-3 py-1.5 text-xs {{ request()->routeIs('admin.reports.android-kiosk-audit') ? 'text-white font-semibold bg-slate-800' : 'text-slate-400 hover:text-white hover:bg-slate-800/50' }} transition">
+                                    Kiosk Audit
                                 </a>
                             </div>
                         </div>

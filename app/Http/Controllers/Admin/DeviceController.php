@@ -162,7 +162,7 @@ class DeviceController extends Controller
             ->get();
 
         $liveSnapshot = $this->buildLivePayload($device);
-        $managedApps = ManagedApp::where('platform', $device->platform)->orderBy('name')->get();
+        $managedApps = ManagedApp::whereNull('organization_id')->where('platform', $device->platform)->orderBy('name')->get();
         $latestLocation = DeviceLocation::where('device_id', $device->id)->latest('recorded_at')->first();
 
         return view('admin.devices.show', compact('device', 'activeEmployees', 'liveSnapshot', 'managedApps', 'latestLocation'));

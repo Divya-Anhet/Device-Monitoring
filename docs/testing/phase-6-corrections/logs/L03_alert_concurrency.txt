@@ -1,0 +1,56 @@
+2026-12-24T15:57:57.0757821+05:30
+Worker 1 result: created exit 
+Worker 2 result: deduplicated exit 
+Worker 3 result: 
+In ManagesTransactions.php line 101:
+                                                                                                                       
+  SQLSTATE[HY000]: General error: 5 database is locked (Connection: sqlite, Database: C:\Users\bhuva\AppData\Local\Te  
+  mp\dm61-race-01bfe6bc-8ad6-4de6-b150-690e3bf6053d\race.sqlite, SQL: insert into "security_alerts" ("device_id", "al  
+  ert_type", "incident_open", "severity", "message", "meta", "detected_at", "updated_at", "created_at") values (1, pr  
+  olonged_offline, 1, high, Disposable concurrent incident, [], 2026-12-24 10:27:57, 2026-12-24 10:27:57, 2026-12-24   
+  10:27:57))                                                                                                           
+                                                                                                                       
+
+In Connection.php line 838:
+                                                                                                                       
+  SQLSTATE[HY000]: General error: 5 database is locked (Connection: sqlite, Database: C:\Users\bhuva\AppData\Local\Te  
+  mp\dm61-race-01bfe6bc-8ad6-4de6-b150-690e3bf6053d\race.sqlite, SQL: insert into "security_alerts" ("device_id", "al  
+  ert_type", "incident_open", "severity", "message", "meta", "detected_at", "updated_at", "created_at") values (1, pr  
+  olonged_offline, 1, high, Disposable concurrent incident, [], 2026-12-24 10:27:57, 2026-12-24 10:27:57, 2026-12-24   
+  10:27:57))                                                                                                           
+                                                                                                                       
+
+In Connection.php line 584:
+                                                        
+  SQLSTATE[HY000]: General error: 5 database is locked  
+                                                        
+
+ exit 
+Worker 4 result: deduplicated exit 
+Worker 5 result: deduplicated exit 
+Worker 6 result: 
+In ManagesTransactions.php line 101:
+                                                                                                                       
+  SQLSTATE[HY000]: General error: 5 database is locked (Connection: sqlite, Database: C:\Users\bhuva\AppData\Local\Te  
+  mp\dm61-race-01bfe6bc-8ad6-4de6-b150-690e3bf6053d\race.sqlite, SQL: insert into "security_alerts" ("device_id", "al  
+  ert_type", "incident_open", "severity", "message", "meta", "detected_at", "updated_at", "created_at") values (1, pr  
+  olonged_offline, 1, high, Disposable concurrent incident, [], 2026-12-24 10:27:57, 2026-12-24 10:27:57, 2026-12-24   
+  10:27:57))                                                                                                           
+                                                                                                                       
+
+In Connection.php line 838:
+                                                                                                                       
+  SQLSTATE[HY000]: General error: 5 database is locked (Connection: sqlite, Database: C:\Users\bhuva\AppData\Local\Te  
+  mp\dm61-race-01bfe6bc-8ad6-4de6-b150-690e3bf6053d\race.sqlite, SQL: insert into "security_alerts" ("device_id", "al  
+  ert_type", "incident_open", "severity", "message", "meta", "detected_at", "updated_at", "created_at") values (1, pr  
+  olonged_offline, 1, high, Disposable concurrent incident, [], 2026-12-24 10:27:57, 2026-12-24 10:27:57, 2026-12-24   
+  10:27:57))                                                                                                           
+                                                                                                                       
+
+In Connection.php line 584:
+                                                        
+  SQLSTATE[HY000]: General error: 5 database is locked  
+                                                        
+
+ exit 
+Concurrent application requests, active alerts: 1, audit entries: 1

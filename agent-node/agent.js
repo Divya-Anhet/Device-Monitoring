@@ -31,6 +31,7 @@ const pkg = require('./package.json');
 const isMockMode = process.argv.includes('--mock');
 const isServiceMode = process.argv.includes('--service');
 const isReEnrollMode = process.argv.includes('--re-enroll');
+const REENROLL_REQUIRED_EXIT = 78;
 const DATA_DIR = process.env.DEVICE_MONITORING_DATA_DIR
   ? path.resolve(process.env.DEVICE_MONITORING_DATA_DIR)
   : isServiceMode
@@ -68,12 +69,16 @@ function saveConfig(config) {
   }
 }
 
-function clearEnrollmentStateFiles({ baseDir = DATA_DIR, config = {}, saveConfigFn = saveConfig } = {}) {
+function clearEnrollmentStateFiles({ baseDir = DATA_DIR, config = {}, saveConfigFn = saveConfig, requireAdmin = false } = {}) {
   if (config && typeof config === 'object') {
     delete config.api_token;
     delete config.device_uid;
-    if (isReEnrollMode) {
+    if (requireAdmin) {
+      config.enrolled = true;
+      config.requires_reenrollment = true;
+    } else {
       delete config.enrolled;
+      delete config.requires_reenrollment;
     }
     saveConfigFn(config);
   }
@@ -208,7 +213,7 @@ async function ensureEnrolled(config, apiClient, secretStore) {
 
   if (isServiceMode && config.enrolled === true && !isReEnrollMode) {
     logger.error('Device was previously enrolled, but DPAPI credentials are missing/revoked. Admin re-enrollment (--re-enroll) is required; setup server remains disabled.');
-    process.exit(1);
+    process.exit(REENROLL_REQUIRED_EXIT);
   }
 
   const fixedServerUrl = config.server_url;
@@ -348,12 +353,27 @@ async function main() {
     process.exit(0);
   }
 
+  if (isServiceMode && config.requires_reenrollment === true) {
+    clearEnrollmentStateFiles({ config, requireAdmin: true });
+    logger.warn('Administrator re-enrollment is required. The setup server remains disabled.');
+    process.exit(REENROLL_REQUIRED_EXIT);
+  }
+
   const storedSecrets = secretStore.load();
   if (storedSecrets.apiToken && !config.api_token) {
     config.api_token = storedSecrets.apiToken;
   }
   const offlineUnlockQueue = new OfflineUnlockQueue({ baseDir: DATA_DIR });
   const apiClient = new ApiClient(config);
+  const executedFile = path.join(DATA_DIR, 'executed_commands.json');
+  if (isServiceMode && DATA_DIR !== __dirname && config.command_journal_migrated !== true) {
+    const legacyJournal = path.join(__dirname, 'executed_commands.json');
+    if (config.enrolled && config.api_token && fs.existsSync(legacyJournal) && !fs.existsSync(executedFile)) {
+      fs.copyFileSync(legacyJournal, executedFile, fs.constants.COPYFILE_EXCL);
+    }
+    config.command_journal_migrated = true;
+    saveConfig(config);
+  }
 
   // Run initial enrollment if unauthenticated
   await ensureEnrolled(config, apiClient, secretStore);
@@ -477,6 +497,7 @@ async function main() {
   });
 
   const commandExecutor = new CommandExecutor(apiClient, {
+    executedFile,
     lockManager,
     rustdeskManager,
     isMockMode,
@@ -675,7 +696,9 @@ async function main() {
   async function handleUnauthorizedReset(sourceEndpoint = 'api') {
     if (shuttingDown || reauthInProgress) return;
     reauthInProgress = true;
-    logger.warn(`Received HTTP 401 from ${sourceEndpoint}; clearing local enrollment and returning to setup.`);
+    logger.warn(`Received HTTP 401 from ${sourceEndpoint}; clearing local enrollment credentials.`);
+    apiClient.setCredentials(null, null);
+    clearEnrollmentStateFiles({ config, requireAdmin: isServiceMode });
 
     try {
       if (heartbeatTimer) {
@@ -697,8 +720,10 @@ async function main() {
       lockManager.stopOverlay();
       lockManager.writeSignalFile();
 
-      clearEnrollmentStateFiles({ baseDir: __dirname, config, saveConfigFn: saveConfig });
-      apiClient.setCredentials(null, null);
+      if (isServiceMode) {
+        logger.warn('Administrator re-enrollment is required. The setup server remains disabled.');
+        process.exit(REENROLL_REQUIRED_EXIT);
+      }
 
       await ensureEnrolled(config, apiClient, secretStore);
       lockManager.reloadSecretStore();
@@ -879,9 +904,7 @@ async function main() {
       }
     } catch (err) {
       logger.warn(`Heartbeat warning (${err.message}). Will retry next cycle.`);
-      if (err?.status === 401) {
-        await handleUnauthorizedReset('heartbeat');
-      } else {
+      if (err?.status !== 401) {
         lockManager.setServerReachable(false);
         await lockManager.evaluateGraceTimeout().catch((graceErr) => {
           logger.error('Offline grace evaluation error', graceErr.message);

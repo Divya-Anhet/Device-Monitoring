@@ -1,0 +1,167 @@
+﻿2026-12-24T16:27:07.2033162+05:30
+COMMAND: migrate
+
+   INFO  Preparing database.  
+
+  Creating migration table ............................................................................. 125.41ms DONE
+
+   INFO  Running migrations.  
+
+  0001_01_01_000000_create_users_table ................................................................. 248.08ms DONE
+  0001_01_01_000001_create_cache_table ................................................................. 107.70ms DONE
+  0001_01_01_000002_create_jobs_table .................................................................. 187.51ms DONE
+  2026_11_28_000001_add_role_to_users_table ............................................................. 34.60ms DONE
+  2026_11_28_000002_create_employees_table ............................................................. 403.19ms DONE
+  2026_11_28_000003_create_devices_table ..................................................................... 2s DONE
+  2026_11_28_000004_add_hardware_telemetry_to_devices_table ............................................ 185.10ms DONE
+  2026_11_28_000005_create_device_assignments_table ..................................................... 22.20ms DONE
+  2026_11_28_000006_create_device_installed_applications_table .......................................... 13.06ms DONE
+  2026_11_28_000007_create_device_activities_table ..................................................... 230.09ms DONE
+  2026_11_28_000008_create_device_commands_table ........................................................ 49.32ms DONE
+  2026_11_28_000009_create_audit_logs_table ............................................................. 16.59ms DONE
+  2026_11_28_000010_create_device_status_logs_table .................................................... 127.43ms DONE
+  2026_11_28_000011_alter_devices_add_phase1_columns .................................................... 70.10ms DONE
+  2026_12_01_000001_alter_device_activities_window_title_length ........................................ 312.89ms DONE
+  2026_12_04_000001_add_admin_lock_columns_to_devices_table ............................................. 83.97ms DONE
+  2026_12_05_000001_create_screen_sessions_table ........................................................ 12.33ms DONE
+  2026_12_06_000001_add_android_support_columns ......................................................... 72.72ms DONE
+  2026_12_07_000001_add_offline_unlock_columns_to_devices_table ......................................... 14.15ms DONE
+  2026_12_10_000001_add_device_placement_and_browser_activity ........................................... 72.33ms DONE
+  2026_12_10_000002_create_zone_and_location_masters ................................................... 362.36ms DONE
+  2026_12_11_000001_add_asset_code_to_devices_table ..................................................... 30.72ms DONE
+  2026_12_11_000002_add_requires_consent_to_screen_sessions_table ........................................ 7.07ms DONE
+  2026_12_11_000003_add_uninstalled_at_to_devices_table ................................................. 22.35ms DONE
+  2026_12_19_000001_add_android_support_consent_and_capabilities ........................................ 79.60ms DONE
+  2026_12_19_000002_create_remote_sessions_table ....................................................... 115.10ms DONE
+  2026_12_19_000003_create_device_consents_table ........................................................ 38.05ms DONE
+  2026_12_19_000004_create_security_alerts_table ....................................................... 141.64ms DONE
+  2026_12_21_000001_create_remote_support_sessions ..................................................... 322.95ms DONE
+  2026_12_22_000001_create_managed_apps_and_command_expiry .............................................. 60.69ms DONE
+  2026_12_22_000002_create_policy_profiles_tables ....................................................... 67.29ms DONE
+  2026_12_22_000003_create_device_locations_table ....................................................... 62.24ms DONE
+  2026_12_22_000004_add_two_factor_to_users_table ....................................................... 38.47ms DONE
+  2026_12_22_000005_enhance_device_browser_events_table ................................................ 103.67ms DONE
+  2026_12_23_000001_create_emm_tables .................................................................. 197.48ms DONE
+  2026_12_23_000002_create_android_management_enrollments ............................................... 52.43ms DONE
+  2026_12_24_000001_create_android_policies ............................................................. 41.21ms DONE
+  2026_12_24_000002_extend_android_application_management .............................................. 511.23ms DONE
+  2026_12_24_000003_create_android_kiosk_recoveries ..................................................... 60.21ms DONE
+  2026_12_24_000004_add_kiosk_exit_confirmation .......................................................... 7.55ms DONE
+  2026_12_24_000005_add_kiosk_lease_timestamps .......................................................... 25.99ms DONE
+  2026_12_24_000006_track_kiosk_policy_versions ........................................................ 185.86ms DONE
+  2026_12_24_000007_add_security_alert_incident_state ................................................... 23.35ms DONE
+
+Exit code: 0
+COMMAND: migrate:rollback --step=1
+
+   INFO  Rolling back migrations.  
+
+  2026_12_24_000007_add_security_alert_incident_state .................................................. 236.13ms DONE
+
+Exit code: 0
+COMMAND: migrate
+
+   INFO  Running migrations.  
+
+  2026_12_24_000007_add_security_alert_incident_state .................................................. 289.25ms DONE
+
+Exit code: 0
+COMMAND: migrate:reset
+
+   INFO  Rolling back migrations.  
+
+  2026_12_24_000007_add_security_alert_incident_state .................................................. 473.05ms DONE
+  2026_12_24_000006_track_kiosk_policy_versions ........................................................ 212.34ms DONE
+  2026_12_24_000005_add_kiosk_lease_timestamps .......................................................... 96.65ms DONE
+  2026_12_24_000004_add_kiosk_exit_confirmation ......................................................... 41.83ms DONE
+  2026_12_24_000003_create_android_kiosk_recoveries ...................................................... 7.85ms DONE
+  2026_12_24_000002_extend_android_application_management .................................................... 1s DONE
+  2026_12_24_000001_create_android_policies .................................................................. 1s DONE
+  2026_12_23_000002_create_android_management_enrollments .............................................. 150.66ms DONE
+  2026_12_23_000001_create_emm_tables ........................................................................ 1s DONE
+  2026_12_22_000005_enhance_device_browser_events_table ................................................ 492.59ms DONE
+  2026_12_22_000004_add_two_factor_to_users_table ...................................................... 146.64ms DONE
+  2026_12_22_000003_create_device_locations_table ...................................................... 384.84ms DONE
+  2026_12_22_000002_create_policy_profiles_tables ...................................................... 406.70ms DONE
+  2026_12_22_000001_create_managed_apps_and_command_expiry ............................................. 181.65ms DONE
+  2026_12_21_000001_create_remote_support_sessions ..................................................... 105.47ms DONE
+  2026_12_19_000004_create_security_alerts_table ........................................................ 94.33ms DONE
+  2026_12_19_000003_create_device_consents_table ........................................................ 32.69ms DONE
+  2026_12_19_000002_create_remote_sessions_table ........................................................ 11.66ms DONE
+  2026_12_19_000001_add_android_support_consent_and_capabilities ....................................... 177.18ms DONE
+  2026_12_11_000003_add_uninstalled_at_to_devices_table ................................................. 72.62ms DONE
+  2026_12_11_000002_add_requires_consent_to_screen_sessions_table ....................................... 11.04ms DONE
+  2026_12_11_000001_add_asset_code_to_devices_table ..................................................... 95.28ms DONE
+  2026_12_10_000002_create_zone_and_location_masters ................................................... 256.69ms DONE
+  2026_12_10_000001_add_device_placement_and_browser_activity ........................................... 61.48ms DONE
+  2026_12_07_000001_add_offline_unlock_columns_to_devices_table ......................................... 28.21ms DONE
+  2026_12_06_000001_add_android_support_columns ......................................................... 22.91ms DONE
+  2026_12_05_000001_create_screen_sessions_table ......................................................... 5.96ms DONE
+  2026_12_04_000001_add_admin_lock_columns_to_devices_table ............................................. 98.96ms DONE
+  2026_12_01_000001_alter_device_activities_window_title_length ......................................... 51.25ms DONE
+  2026_11_28_000011_alter_devices_add_phase1_columns .................................................... 33.28ms DONE
+  2026_11_28_000010_create_device_status_logs_table ..................................................... 13.19ms DONE
+  2026_11_28_000009_create_audit_logs_table .............................................................. 9.11ms DONE
+  2026_11_28_000008_create_device_commands_table ........................................................ 84.41ms DONE
+  2026_11_28_000007_create_device_activities_table ...................................................... 11.71ms DONE
+  2026_11_28_000006_create_device_installed_applications_table .......................................... 22.08ms DONE
+  2026_11_28_000005_create_device_assignments_table ..................................................... 41.01ms DONE
+  2026_11_28_000004_add_hardware_telemetry_to_devices_table ............................................. 52.96ms DONE
+  2026_11_28_000003_create_devices_table ................................................................ 72.25ms DONE
+  2026_11_28_000002_create_employees_table ............................................................... 6.43ms DONE
+  2026_11_28_000001_add_role_to_users_table ............................................................. 15.52ms DONE
+  0001_01_01_000002_create_jobs_table ................................................................... 27.76ms DONE
+  0001_01_01_000001_create_cache_table .................................................................. 72.29ms DONE
+  0001_01_01_000000_create_users_table .................................................................. 61.74ms DONE
+
+Exit code: 0
+COMMAND: migrate
+
+   INFO  Running migrations.  
+
+  0001_01_01_000000_create_users_table ................................................................. 421.39ms DONE
+  0001_01_01_000001_create_cache_table .................................................................. 46.50ms DONE
+  0001_01_01_000002_create_jobs_table ................................................................... 44.28ms DONE
+  2026_11_28_000001_add_role_to_users_table .............................................................. 5.20ms DONE
+  2026_11_28_000002_create_employees_table ............................................................. 107.94ms DONE
+  2026_11_28_000003_create_devices_table ............................................................... 208.64ms DONE
+  2026_11_28_000004_add_hardware_telemetry_to_devices_table ............................................ 126.83ms DONE
+  2026_11_28_000005_create_device_assignments_table ..................................................... 23.63ms DONE
+  2026_11_28_000006_create_device_installed_applications_table .......................................... 20.72ms DONE
+  2026_11_28_000007_create_device_activities_table ..................................................... 101.00ms DONE
+  2026_11_28_000008_create_device_commands_table ........................................................ 68.86ms DONE
+  2026_11_28_000009_create_audit_logs_table ............................................................. 29.67ms DONE
+  2026_11_28_000010_create_device_status_logs_table ..................................................... 19.11ms DONE
+  2026_11_28_000011_alter_devices_add_phase1_columns .................................................... 21.79ms DONE
+  2026_12_01_000001_alter_device_activities_window_title_length ........................................ 202.80ms DONE
+  2026_12_04_000001_add_admin_lock_columns_to_devices_table ............................................ 117.72ms DONE
+  2026_12_05_000001_create_screen_sessions_table ........................................................ 10.76ms DONE
+  2026_12_06_000001_add_android_support_columns ......................................................... 14.76ms DONE
+  2026_12_07_000001_add_offline_unlock_columns_to_devices_table ......................................... 36.81ms DONE
+  2026_12_10_000001_add_device_placement_and_browser_activity ........................................... 46.97ms DONE
+  2026_12_10_000002_create_zone_and_location_masters ................................................... 191.59ms DONE
+  2026_12_11_000001_add_asset_code_to_devices_table ..................................................... 17.45ms DONE
+  2026_12_11_000002_add_requires_consent_to_screen_sessions_table ........................................ 6.53ms DONE
+  2026_12_11_000003_add_uninstalled_at_to_devices_table ................................................. 19.57ms DONE
+  2026_12_19_000001_add_android_support_consent_and_capabilities ....................................... 114.24ms DONE
+  2026_12_19_000002_create_remote_sessions_table ........................................................ 35.69ms DONE
+  2026_12_19_000003_create_device_consents_table ........................................................ 14.31ms DONE
+  2026_12_19_000004_create_security_alerts_table ........................................................ 20.21ms DONE
+  2026_12_21_000001_create_remote_support_sessions ...................................................... 51.98ms DONE
+  2026_12_22_000001_create_managed_apps_and_command_expiry .............................................. 31.03ms DONE
+  2026_12_22_000002_create_policy_profiles_tables ....................................................... 81.09ms DONE
+  2026_12_22_000003_create_device_locations_table ....................................................... 25.14ms DONE
+  2026_12_22_000004_add_two_factor_to_users_table ....................................................... 15.27ms DONE
+  2026_12_22_000005_enhance_device_browser_events_table ................................................. 47.98ms DONE
+  2026_12_23_000001_create_emm_tables .................................................................. 110.93ms DONE
+  2026_12_23_000002_create_android_management_enrollments ............................................... 39.08ms DONE
+  2026_12_24_000001_create_android_policies ............................................................. 34.42ms DONE
+  2026_12_24_000002_extend_android_application_management ............................................... 84.05ms DONE
+  2026_12_24_000003_create_android_kiosk_recoveries ...................................................... 6.78ms DONE
+  2026_12_24_000004_add_kiosk_exit_confirmation .......................................................... 7.01ms DONE
+  2026_12_24_000005_add_kiosk_lease_timestamps .......................................................... 14.55ms DONE
+  2026_12_24_000006_track_kiosk_policy_versions ......................................................... 58.75ms DONE
+  2026_12_24_000007_add_security_alert_incident_state ................................................... 20.64ms DONE
+
+Exit code: 0
+release candidate: index and foreign key checks passed

@@ -20,6 +20,8 @@ use App\Models\DeviceSupportConsent;
 use App\Models\PolicyProfile;
 use App\Models\ScreenSession;
 use App\Models\SecurityAlert;
+use App\Services\AndroidAppJobs;
+use App\Services\AndroidPolicySync;
 use App\Services\AuditLogger;
 use App\Services\OfflineUnlockService;
 use App\Services\RemoteSupport;
@@ -170,6 +172,7 @@ class DeviceEnrollmentController extends Controller
                     AuditLogger::log('android_management.enrolled', $lockedDevice, ['organization_id' => $management->organization_id]);
                 }
 
+                SecurityAlert::resolveIncidents($lockedDevice, ['agent_uninstalled', 'unexpected_offline', 'prolonged_offline']);
                 $consent = null;
                 if ($lockedDevice->platform === 'android' && $lockedDevice->employee_id && $request->filled('support_consent_version')) {
                     $consent = DeviceSupportConsent::acceptFor($lockedDevice);
@@ -387,13 +390,16 @@ class DeviceEnrollmentController extends Controller
         }
 
         $managedState = $this->recordManagementCheckIn($request, $device);
-        $wasOffline = ! $device->isOnline();
+        $wasOffline = $request->attributes->has('device_was_offline')
+            ? (bool) $request->attributes->get('device_was_offline')
+            : ! $device->isOnline();
 
         if ($request->has('capabilities') && is_array($request->input('capabilities'))) {
             $request->validate([
                 'capabilities' => ['sometimes', 'array'],
                 'capabilities.device_owner' => ['sometimes', 'boolean'],
                 'capabilities.remote_control' => ['sometimes', 'boolean'],
+                'capabilities.screen_capture_blocked' => ['sometimes', 'boolean'],
                 'capabilities.screen_view' => ['sometimes', 'boolean'],
                 'capabilities.screen_view_requires_consent' => ['sometimes', 'boolean'],
                 'capabilities.tamper_protection' => ['sometimes', 'string', 'in:full,limited'],
@@ -407,6 +413,7 @@ class DeviceEnrollmentController extends Controller
             $telemetryData['capabilities'] = array_merge($device->capabilities ?? [], [
                 'device_owner' => array_key_exists('device_owner', $caps) ? (bool) $caps['device_owner'] : ($device->capabilities['device_owner'] ?? false),
                 'remote_control' => array_key_exists('remote_control', $caps) ? (bool) $caps['remote_control'] : ($device->capabilities['remote_control'] ?? false),
+                'screen_capture_blocked' => (bool) ($caps['screen_capture_blocked'] ?? $device->capabilities['screen_capture_blocked'] ?? false),
                 'screen_view' => array_key_exists('screen_view', $caps) ? (bool) $caps['screen_view'] : ($device->capabilities['screen_view'] ?? ($device->platform !== 'android')),
                 'screen_view_requires_consent' => array_key_exists('screen_view_requires_consent', $caps) ? (bool) $caps['screen_view_requires_consent'] : ($device->capabilities['screen_view_requires_consent'] ?? true),
                 'tamper_protection' => $caps['tamper_protection'] ?? ($device->capabilities['tamper_protection'] ?? 'limited'),
@@ -433,18 +440,34 @@ class DeviceEnrollmentController extends Controller
         $telemetryData['last_seen_at'] = now();
         $telemetryData['ip_address'] = $request->ip();
 
-        $device->update($telemetryData);
+        DB::transaction(function () use ($device, $telemetryData, $request) {
+            $current = Device::whereKey($device->id)->lockForUpdate()->firstOrFail();
+            abort_unless($current->api_token_hash === $device->api_token_hash && $current->isEnrolled(), 401);
+            $current->update($telemetryData);
+
+            $recovered = ['unexpected_offline', 'prolonged_offline'];
+            if ($request->input('capabilities.tamper_protection') === 'full') {
+                $recovered[] = 'policy_drift';
+                $recovered[] = 'service_tamper';
+            }
+            if ($request->boolean('capabilities.extension_policy_enforced')) {
+                $recovered[] = 'extension_stopped';
+            }
+            if ($request->boolean('capabilities.usage_access_granted')) {
+                $recovered[] = 'usage_access_missing';
+            }
+            SecurityAlert::resolveIncidents($current, $recovered);
+        }, 3);
+        $device->refresh();
 
         // Check if device transitioned to online from offline
-        if ($wasOffline) {
-            $lastLog = DeviceStatusLog::where('device_id', $device->id)->latest('changed_at')->first();
-            if (! $lastLog || $lastLog->status !== 'online') {
-                DeviceStatusLog::create([
-                    'device_id' => $device->id,
-                    'status' => 'online',
-                    'changed_at' => now(),
-                ]);
-            }
+        $lastLog = DeviceStatusLog::where('device_id', $device->id)->latest('changed_at')->first();
+        if (($wasOffline || $lastLog?->status === 'offline') && (! $lastLog || $lastLog->status !== 'online')) {
+            DeviceStatusLog::create([
+                'device_id' => $device->id,
+                'status' => 'online',
+                'changed_at' => now(),
+            ]);
         }
 
         // Atomic retrieval & status update of pending commands to prevent double delivery
@@ -464,6 +487,7 @@ class DeviceEnrollmentController extends Controller
 
             $commands = DeviceCommand::where('device_id', $device->id)
                 ->where('status', 'pending')
+                ->whereNotIn('type', [AndroidPolicySync::COMMAND, AndroidAppJobs::TYPE])
                 ->when(! config('monitoring.wipe.enabled', false), fn ($query) => $query->where('type', '!=', 'wipe'))
                 ->lockForUpdate()
                 ->get();
@@ -480,6 +504,11 @@ class DeviceEnrollmentController extends Controller
                 'type' => $cmd->type,
             ] + ($cmd->payload ? ['payload' => $cmd->payload] : []))->values()->all();
         });
+
+        if ($device->platform === 'android' && ($device->capabilities['screen_capture_blocked'] ?? false)) {
+            ScreenSession::where('device_id', $device->id)->whereIn('status', ['requested', 'active'])
+                ->update(['status' => 'failed', 'end_reason' => 'capture_blocked_by_policy', 'ended_at' => now()]);
+        }
 
         $openScreenSession = ScreenSession::with('requester')
             ->where('device_id', $device->id)
@@ -534,7 +563,10 @@ class DeviceEnrollmentController extends Controller
             'active_remote_session_id' => $device->remoteSessions()->whereIn('status', \App\Models\RemoteSession::OPEN_STATUSES)->value('id'),
             ...(RemoteSupport::enabled() ? ['remote_support' => RemoteSupport::invitation($device)] : []),
             'policy' => PolicyProfile::effectiveForDevice($device),
-            ...($managedState !== null ? ['android_management' => ['state' => $managedState]] : []),
+            ...($managedState !== null ? ['android_management' => [
+                'state' => $managedState,
+                ...(config('android_management.policies_enabled') && $managedState === 'enrolled' ? ['policy_sync' => true, ...(config('android_management.enterprise_apps_enabled') ? ['app_sync' => true] : [])] : []),
+            ]] : []),
             'pending_commands' => $pendingCommands,
         ]);
     }
@@ -803,6 +835,8 @@ class DeviceEnrollmentController extends Controller
         /** @var \App\Models\Device $device */
         $device = $request->get('device');
 
+        abort_if(in_array($command->type, [AndroidPolicySync::COMMAND, AndroidAppJobs::TYPE], true), 404);
+
         // Verify command belongs to this device
         if ($command->device_id !== $device->id) {
             return response()->json([
@@ -864,6 +898,8 @@ class DeviceEnrollmentController extends Controller
             return [
                 'device_id' => $device->id,
                 'name' => $app['name'],
+                'package_id' => $app['package_id'] ?? null,
+                'version_code' => $app['version_code'] ?? null,
                 'version' => $app['version'] ?? null,
                 'publisher' => $app['publisher'] ?? null,
                 'installed_at' => ! empty($app['installed_at']) ? Carbon::parse($app['installed_at'])->format('Y-m-d') : null,
@@ -938,6 +974,15 @@ class DeviceEnrollmentController extends Controller
             'platform' => $device->platform,
             'employee_id' => $device->employee_id,
         ]);
+
+        SecurityAlert::resolveIncidents($device, ['unexpected_offline', 'prolonged_offline']);
+        SecurityAlert::raiseOnce(
+            $device,
+            'agent_uninstalled',
+            "Device [{$device->device_uid}] reported agent uninstall/deactivation.",
+            'high',
+            ['uninstalled_at' => now()->toIso8601String(), 'platform' => $device->platform]
+        );
 
         return response()->json([
             'message' => 'Agent uninstall recorded.',

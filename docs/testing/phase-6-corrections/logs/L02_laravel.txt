@@ -1,0 +1,22 @@
+﻿2026-12-24T15:58:46.1326029+05:30
+PHPUnit 11.5.58 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.2.12
+Configuration: C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\phpunit.xml
+
+...............................................................  63 / 171 ( 36%)
+............................................................... 126 / 171 ( 73%)
+..................F..........................                   171 / 171 (100%)
+
+Time: 01:33.932, Memory: 76.00 MB
+
+There was 1 failure:
+
+1) Tests\Feature\Phase6HardeningAndReportingTest::test_acknowledged_offline_alert_stays_open_until_the_device_recovers
+Failed asserting that 1 is identical to 2.
+
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\tests\Feature\Phase6HardeningAndReportingTest.php:229
+
+FAILURES!
+Tests: 171, Assertions: 2141, Failures: 1.
+Exit code: 1

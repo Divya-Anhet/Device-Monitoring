@@ -1,0 +1,69 @@
+﻿2026-12-24T15:10:48.4576129+05:30
+## Yash-dm...origin/Yash-dm [ahead 1]
+ M .env.example
+ M agent-node/agent.js
+ M agent-node/package.json
+ M android-agent/app/src/main/AndroidManifest.xml
+ M android-agent/app/src/main/java/com/company/deviceagent/AgentService.kt
+ M android-agent/app/src/main/java/com/company/deviceagent/Api.kt
+ M android-agent/app/src/main/java/com/company/deviceagent/AppInventory.kt
+ M android-agent/app/src/main/java/com/company/deviceagent/SysInfo.kt
+ M android-agent/app/src/main/res/xml/device_admin.xml
+ M app/Http/Controllers/Admin/AuditLogController.php
+ M app/Http/Controllers/Admin/DeviceCommandController.php
+ M app/Http/Controllers/Admin/DeviceController.php
+ M app/Http/Controllers/Admin/ManagedAppController.php
+ M app/Http/Controllers/Admin/PlacementMasterController.php
+ M app/Http/Controllers/Admin/ReportController.php
+ M app/Http/Controllers/Admin/ScreenSessionController.php
+ M app/Http/Controllers/Api/DeviceEnrollmentController.php
+ M app/Http/Requests/Api/SyncApplicationsRequest.php
+ M app/Models/DeviceCommand.php
+ M app/Models/ManagedApp.php
+ M app/Models/ScreenSession.php
+ M app/Models/SecurityAlert.php
+ M config/android_management.php
+ M resources/views/admin/devices/android-management.blade.php
+ M resources/views/admin/masters/placement.blade.php
+ M resources/views/components/layouts/admin.blade.php
+ M routes/api.php
+ M routes/console.php
+ M routes/web.php
+?? agent-node/test_401_reset.js
+?? android-agent/app/src/main/java/com/company/deviceagent/EnterprisePackages.kt
+?? android-agent/app/src/main/java/com/company/deviceagent/EnterpriseSecurity.kt
+?? android-agent/app/src/main/java/com/company/deviceagent/ManagedKiosk.kt
+?? android-agent/app/src/main/java/com/company/deviceagent/ManagedPolicySync.kt
+?? android-agent/app/src/main/java/com/company/deviceagent/ManagedRuntimePermissions.kt
+?? android-agent/app/src/test/java/com/company/deviceagent/EnterprisePackagesTest.kt
+?? android-agent/app/src/test/java/com/company/deviceagent/ManagedKioskTest.kt
+?? android-agent/app/src/test/java/com/company/deviceagent/ManagedPolicySyncTest.kt
+?? app/Http/Controllers/Admin/AndroidAppController.php
+?? app/Http/Controllers/Admin/AndroidPolicyController.php
+?? app/Http/Controllers/Api/AndroidAppController.php
+?? app/Http/Controllers/Api/AndroidPolicyController.php
+?? app/Services/AndroidAppJobs.php
+?? app/Services/AndroidExperienceSettings.php
+?? app/Services/AndroidKioskRecovery.php
+?? app/Services/AndroidPolicySettings.php
+?? app/Services/AndroidPolicySync.php
+?? app/Services/ApprovedAndroidApk.php
+?? database/migrations/2026_12_24_000001_create_android_policies.php
+?? database/migrations/2026_12_24_000002_extend_android_application_management.php
+?? database/migrations/2026_12_24_000003_create_android_kiosk_recoveries.php
+?? database/migrations/2026_12_24_000004_add_kiosk_exit_confirmation.php
+?? database/migrations/2026_12_24_000005_add_kiosk_lease_timestamps.php
+?? docs/testing/final-technical-audit/
+?? docs/testing/phase-3/
+?? docs/testing/phase-4/
+?? docs/testing/phase-5/
+?? docs/testing/phase-6/
+?? resources/views/admin/apps/android-enterprise.blade.php
+?? resources/views/admin/apps/android-experience.blade.php
+?? resources/views/admin/reports/android-compliance.blade.php
+?? resources/views/admin/reports/android-kiosk-audit.blade.php
+?? tests/Feature/AndroidEnterpriseAppsTest.php
+?? tests/Feature/AndroidExperienceTest.php
+?? tests/Feature/AndroidPolicyTest.php
+?? tests/Feature/Phase6HardeningAndReportingTest.php
+46712961 Merge pull request #23 from Divya-Anhet/Yash-dm

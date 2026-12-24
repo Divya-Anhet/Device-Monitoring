@@ -1,7 +1,9 @@
 <?php
 
 use App\Http\Controllers\Admin\RemoteSessionController;
+use App\Http\Controllers\Api\AndroidAppController;
 use App\Http\Controllers\Api\AndroidManagementEnrollmentController;
+use App\Http\Controllers\Api\AndroidPolicyController;
 use App\Http\Controllers\Api\BrowserActivityController;
 use App\Http\Controllers\Api\DeviceEnrollmentController;
 use App\Http\Controllers\Api\DeviceRemoteSupportController;
@@ -37,6 +39,12 @@ Route::prefix('v1/devices')->group(function () {
 
     // Authenticated Device Agent Telemetry & Activity Routes (120 req / min throttle)
     Route::middleware([AuthenticateDeviceToken::class, 'throttle:120,1'])->group(function () {
+        Route::post('/android-apps/sync', [AndroidAppController::class, 'sync']);
+        Route::get('/android-apps/{command}/download', [AndroidAppController::class, 'download'])->whereNumber('command');
+        Route::post('/android-apps/{command}/result', [AndroidAppController::class, 'result'])->whereNumber('command');
+        Route::post('/android-policy/kiosk-exit', [AndroidPolicyController::class, 'kioskExit']);
+        Route::post('/android-policy/sync', [AndroidPolicyController::class, 'sync']);
+        Route::post('/android-policy/commands/{command}/result', [AndroidPolicyController::class, 'result'])->whereNumber('command');
         Route::get('/status', [DeviceEnrollmentController::class, 'status'])->name('api.v1.devices.status');
         Route::post('/heartbeat', [DeviceEnrollmentController::class, 'heartbeat'])->name('api.v1.devices.heartbeat');
         Route::post('/applications', [DeviceEnrollmentController::class, 'syncApplications'])->name('api.v1.devices.applications');

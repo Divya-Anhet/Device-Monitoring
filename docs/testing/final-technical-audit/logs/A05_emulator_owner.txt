@@ -1,0 +1,6 @@
+﻿2026-12-24T14:55:49.3500568+05:30
+AVD: Phase2Evidence34
+Android API: 34
+adb shell dpm list-owners
+1 owner:
+User  0: admin=com.company.deviceagent/.AdminReceiver,DeviceOwner,Affiliated

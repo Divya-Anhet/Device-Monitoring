@@ -1,0 +1,77 @@
+﻿PHPUnit 11.5.58 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.2.12
+Configuration: C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\phpunit.xml
+
+...............................................................  63 / 159 ( 39%)
+.....E......................................................... 126 / 159 ( 79%)
+.................................                               159 / 159 (100%)
+
+Time: 00:47.445, Memory: 70.00 MB
+
+There was 1 error:
+
+1) Tests\Feature\DeviceManagementTest::test_connectivity_status_evaluates_threshold
+Illuminate\Database\UniqueConstraintViolationException: SQLSTATE[23000]: Integrity constraint violation: 19 UNIQUE constraint failed: employees.employee_id (Connection: sqlite, Database: :memory:, SQL fixture values omitted)
+
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Connection.php:838
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Connection.php:794
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Connection.php:573
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Connection.php:537
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Query\Processors\Processor.php:32
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Query\Builder.php:4174
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Builder.php:2237
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Model.php:1436
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Model.php:1401
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Model.php:1240
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Factories\Factory.php:370
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Collections\Traits\EnumeratesValues.php:275
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Factories\Factory.php:365
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Factories\Factory.php:321
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Factories\Factory.php:587
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Collections\Arr.php:841
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Collections\Collection.php:829
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Factories\Factory.php:579
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Factories\Factory.php:533
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Factories\Factory.php:517
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Concerns\GuardsAttributes.php:159
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Factories\Factory.php:516
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Factories\Factory.php:429
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Factories\Factory.php:318
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Factories\Factory.php:315
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\tests\Feature\DeviceManagementTest.php:404
+
+Caused by
+PDOException: SQLSTATE[23000]: Integrity constraint violation: 19 UNIQUE constraint failed: employees.employee_id
+
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Connection.php:584
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Connection.php:827
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Connection.php:794
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Connection.php:573
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Connection.php:537
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Query\Processors\Processor.php:32
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Query\Builder.php:4174
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Builder.php:2237
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Model.php:1436
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Model.php:1401
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Model.php:1240
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Factories\Factory.php:370
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Collections\Traits\EnumeratesValues.php:275
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Factories\Factory.php:365
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Factories\Factory.php:321
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Factories\Factory.php:587
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Collections\Arr.php:841
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Collections\Collection.php:829
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Factories\Factory.php:579
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Factories\Factory.php:533
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Factories\Factory.php:517
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Concerns\GuardsAttributes.php:159
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Factories\Factory.php:516
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Factories\Factory.php:429
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Factories\Factory.php:318
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Factories\Factory.php:315
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\tests\Feature\DeviceManagementTest.php:404
+
+ERRORS!
+Tests: 159, Assertions: 1965, Errors: 1.
+Laravel exit: 2

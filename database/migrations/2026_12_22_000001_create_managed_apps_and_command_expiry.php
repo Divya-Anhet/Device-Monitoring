@@ -31,6 +31,9 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('device_commands', function (Blueprint $table) {
+            $table->dropIndex(['expires_at']);
+        });
+        Schema::table('device_commands', function (Blueprint $table) {
             $table->dropColumn('expires_at');
         });
         Schema::dropIfExists('managed_apps');

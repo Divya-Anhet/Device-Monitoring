@@ -1,0 +1,12 @@
+﻿2026-12-24T16:15:32.9420484+05:30
+VERSION()	DATABASE()
+10.4.32-MariaDB	dm61_audit
+Table	Non_unique	Key_name	Seq_in_index	Column_name	Collation	Cardinality	Sub_part	Packed	Null	Index_type	Comment	Index_comment
+device_commands	1	device_commands_expires_at_index	1	expires_at	A	0	NULL	NULL	YES	BTREE		
+Table	Non_unique	Key_name	Seq_in_index	Column_name	Collation	Cardinality	Sub_part	Packed	Null	Index_type	Comment	Index_comment
+security_alerts	0	security_alert_active_incident	1	device_id	A	0	NULL	NULL		BTREE		
+security_alerts	0	security_alert_active_incident	2	alert_type	A	0	NULL	NULL		BTREE		
+security_alerts	0	security_alert_active_incident	3	incident_open	A	0	NULL	NULL	YES	BTREE		
+foreign_keys
+63
+Exit code: 0

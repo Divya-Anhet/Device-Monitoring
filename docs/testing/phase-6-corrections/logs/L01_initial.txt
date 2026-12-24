@@ -1,0 +1,209 @@
+﻿2026-12-24T15:52:11.9258432+05:30
+PHPUnit 11.5.58 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.2.12
+Configuration: C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\phpunit.xml
+
+...............................................................  63 / 168 ( 37%)
+.........................................F..................... 126 / 168 ( 75%)
+...............F.F........................                      168 / 168 (100%)
+
+Time: 01:32.758, Memory: 74.00 MB
+
+There were 3 failures:
+
+1) Tests\Feature\MobileBrowserActivityTest::test_work_browser_and_shared_downloads_sources_and_permission_status
+Expected response status code [200] but received 500.
+Failed asserting that 500 is identical to 200.
+
+The following exception occurred during the last request:
+
+RuntimeException: The "intl" PHP extension is required to use the [format] method. in C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Support\Number.php:453
+Stack trace:
+#0 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Support\Number.php(38): Illuminate\Support\Number::ensureIntlExtensionIsInstalled()
+#1 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Support\Number.php(216): Illuminate\Support\Number::format(50, 0, NULL)
+#2 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\storage\framework\views\5dbdc35190a074f33adc291daec6dda2.php(152): Illuminate\Support\Number::fileSize(50)
+#3 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Filesystem\Filesystem.php(123): require('C:\\Users\\bhuva\\...')
+#4 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Filesystem\Filesystem.php(124): Illuminate\Filesystem\Filesystem::Illuminate\Filesystem\{closure}()
+#5 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\View\Engines\PhpEngine.php(57): Illuminate\Filesystem\Filesystem->getRequire('C:\\Users\\bhuva\\...', Array)
+#6 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\View\Engines\CompilerEngine.php(76): Illuminate\View\Engines\PhpEngine->evaluatePath('C:\\Users\\bhuva\\...', Array)
+#7 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\View\View.php(208): Illuminate\View\Engines\CompilerEngine->get('C:\\Users\\bhuva\\...', Array)
+#8 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\View\View.php(191): Illuminate\View\View->getContents()
+#9 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\View\View.php(160): Illuminate\View\View->renderContents()
+#10 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Http\Response.php(78): Illuminate\View\View->render()
+#11 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Http\Response.php(34): Illuminate\Http\Response->setContent(Object(Illuminate\View\View))
+#12 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Routing\Router.php(939): Illuminate\Http\Response->__construct(Object(Illuminate\View\View), 200, Array)
+#13 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Routing\Router.php(906): Illuminate\Routing\Router::toResponse(Object(Illuminate\Http\Request), Object(Illuminate\View\View))
+#14 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Routing\Router.php(821): Illuminate\Routing\Router->prepareResponse(Object(Illuminate\Http\Request), Object(Illuminate\View\View))
+#15 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(180): Illuminate\Routing\Router->Illuminate\Routing\{closure}(Object(Illuminate\Http\Request))
+#16 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Routing\Middleware\SubstituteBindings.php(50): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#17 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Routing\Middleware\SubstituteBindings->handle(Object(Illuminate\Http\Request), Object(Closure))
+#18 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\app\Http\Middleware\EnsureIsSuperAdmin.php(30): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#19 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): App\Http\Middleware\EnsureIsSuperAdmin->handle(Object(Illuminate\Http\Request), Object(Closure))
+#20 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Auth\Middleware\Authenticate.php(63): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#21 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Auth\Middleware\Authenticate->handle(Object(Illuminate\Http\Request), Object(Closure))
+#22 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken.php(87): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#23 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Foundation\Http\Middleware\VerifyCsrfToken->handle(Object(Illuminate\Http\Request), Object(Closure))
+#24 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\View\Middleware\ShareErrorsFromSession.php(48): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#25 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\View\Middleware\ShareErrorsFromSession->handle(Object(Illuminate\Http\Request), Object(Closure))
+#26 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Session\Middleware\StartSession.php(120): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#27 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Session\Middleware\StartSession.php(63): Illuminate\Session\Middleware\StartSession->handleStatefulRequest(Object(Illuminate\Http\Request), Object(Illuminate\Session\Store), Object(Closure))
+#28 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Session\Middleware\StartSession->handle(Object(Illuminate\Http\Request), Object(Closure))
+#29 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse.php(36): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#30 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse->handle(Object(Illuminate\Http\Request), Object(Closure))
+#31 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Cookie\Middleware\EncryptCookies.php(74): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#32 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Cookie\Middleware\EncryptCookies->handle(Object(Illuminate\Http\Request), Object(Closure))
+#33 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(137): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#34 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Routing\Router.php(821): Illuminate\Pipeline\Pipeline->then(Object(Closure))
+#35 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Routing\Router.php(800): Illuminate\Routing\Router->runRouteWithinStack(Object(Illuminate\Routing\Route), Object(Illuminate\Http\Request))
+#36 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Routing\Router.php(764): Illuminate\Routing\Router->runRoute(Object(Illuminate\Http\Request), Object(Illuminate\Routing\Route))
+#37 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Routing\Router.php(753): Illuminate\Routing\Router->dispatchToRoute(Object(Illuminate\Http\Request))
+#38 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Foundation\Http\Kernel.php(200): Illuminate\Routing\Router->dispatch(Object(Illuminate\Http\Request))
+#39 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(180): Illuminate\Foundation\Http\Kernel->Illuminate\Foundation\Http\{closure}(Object(Illuminate\Http\Request))
+#40 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\app\Http\Middleware\SecurityHeadersMiddleware.php(14): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#41 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): App\Http\Middleware\SecurityHeadersMiddleware->handle(Object(Illuminate\Http\Request), Object(Closure))
+#42 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\TransformsRequest.php(38): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#43 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull.php(31): Illuminate\Foundation\Http\Middleware\TransformsRequest->handle(Object(Illuminate\Http\Request), Object(Closure))
+#44 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull->handle(Object(Illuminate\Http\Request), Object(Closure))
+#45 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\TransformsRequest.php(38): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#46 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\TrimStrings.php(51): Illuminate\Foundation\Http\Middleware\TransformsRequest->handle(Object(Illuminate\Http\Request), Object(Closure))
+#47 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Foundation\Http\Middleware\TrimStrings->handle(Object(Illuminate\Http\Request), Object(Closure))
+#48 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Http\Middleware\ValidatePostSize.php(27): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#49 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Http\Middleware\ValidatePostSize->handle(Object(Illuminate\Http\Request), Object(Closure))
+#50 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\PreventRequestsDuringMaintenance.php(109): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#51 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Foundation\Http\Middleware\PreventRequestsDuringMaintenance->handle(Object(Illuminate\Http\Request), Object(Closure))
+#52 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Http\Middleware\HandleCors.php(61): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#53 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Http\Middleware\HandleCors->handle(Object(Illuminate\Http\Request), Object(Closure))
+#54 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Http\Middleware\TrustProxies.php(58): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#55 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Http\Middleware\TrustProxies->handle(Object(Illuminate\Http\Request), Object(Closure))
+#56 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\InvokeDeferredCallbacks.php(22): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#57 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Foundation\Http\Middleware\InvokeDeferredCallbacks->handle(Object(Illuminate\Http\Request), Object(Closure))
+#58 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Http\Middleware\ValidatePathEncoding.php(26): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#59 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Http\Middleware\ValidatePathEncoding->handle(Object(Illuminate\Http\Request), Object(Closure))
+#60 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(137): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#61 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Foundation\Http\Kernel.php(175): Illuminate\Pipeline\Pipeline->then(Object(Closure))
+#62 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Foundation\Http\Kernel.php(144): Illuminate\Foundation\Http\Kernel->sendRequestThroughRouter(Object(Illuminate\Http\Request))
+#63 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Foundation\Testing\Concerns\MakesHttpRequests.php(607): Illuminate\Foundation\Http\Kernel->handle(Object(Illuminate\Http\Request))
+#64 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Foundation\Testing\Concerns\MakesHttpRequests.php(368): Illuminate\Foundation\Testing\TestCase->call('GET', 'http://localhos...', Array, Array, Array, Array)
+#65 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\tests\Feature\MobileBrowserActivityTest.php(178): Illuminate\Foundation\Testing\TestCase->get('http://localhos...')
+#66 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\phpunit\phpunit\src\Framework\TestCase.php(1667): Tests\Feature\MobileBrowserActivityTest->test_work_browser_and_shared_downloads_sources_and_permission_status()
+#67 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\phpunit\phpunit\src\Framework\TestCase.php(519): PHPUnit\Framework\TestCase->runTest()
+#68 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\phpunit\phpunit\src\Framework\TestRunner\TestRunner.php(86): PHPUnit\Framework\TestCase->runBare()
+#69 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\phpunit\phpunit\src\Framework\TestCase.php(365): PHPUnit\Framework\TestRunner->run(Object(Tests\Feature\MobileBrowserActivityTest))
+#70 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\phpunit\phpunit\src\Framework\TestSuite.php(369): PHPUnit\Framework\TestCase->run()
+#71 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\phpunit\phpunit\src\Framework\TestSuite.php(369): PHPUnit\Framework\TestSuite->run()
+#72 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\phpunit\phpunit\src\Framework\TestSuite.php(369): PHPUnit\Framework\TestSuite->run()
+#73 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\phpunit\phpunit\src\TextUI\TestRunner.php(64): PHPUnit\Framework\TestSuite->run()
+#74 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\phpunit\phpunit\src\TextUI\Application.php(210): PHPUnit\TextUI\TestRunner->run(Object(PHPUnit\TextUI\Configuration\Configuration), Object(PHPUnit\Runner\ResultCache\DefaultResultCache), Object(PHPUnit\Framework\TestSuite))
+#75 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\phpunit\phpunit\phpunit(104): PHPUnit\TextUI\Application->run(Array)
+#76 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\bin\phpunit(122): include('C:\\Users\\bhuva\\...')
+#77 {main}
+
+Next Illuminate\View\ViewException: The "intl" PHP extension is required to use the [format] method. (View: C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\resources\views\admin\devices\browser.blade.php) in C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Support\Number.php:453
+Stack trace:
+#0 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\View\Engines\PhpEngine.php(59): Illuminate\View\Engines\CompilerEngine->handleViewException(Object(RuntimeException), 1)
+#1 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\View\Engines\CompilerEngine.php(76): Illuminate\View\Engines\PhpEngine->evaluatePath('C:\\Users\\bhuva\\...', Array)
+#2 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\View\View.php(208): Illuminate\View\Engines\CompilerEngine->get('C:\\Users\\bhuva\\...', Array)
+#3 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\View\View.php(191): Illuminate\View\View->getContents()
+#4 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\View\View.php(160): Illuminate\View\View->renderContents()
+#5 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Http\Response.php(78): Illuminate\View\View->render()
+#6 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Http\Response.php(34): Illuminate\Http\Response->setContent(Object(Illuminate\View\View))
+#7 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Routing\Router.php(939): Illuminate\Http\Response->__construct(Object(Illuminate\View\View), 200, Array)
+#8 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Routing\Router.php(906): Illuminate\Routing\Router::toResponse(Object(Illuminate\Http\Request), Object(Illuminate\View\View))
+#9 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Routing\Router.php(821): Illuminate\Routing\Router->prepareResponse(Object(Illuminate\Http\Request), Object(Illuminate\View\View))
+#10 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(180): Illuminate\Routing\Router->Illuminate\Routing\{closure}(Object(Illuminate\Http\Request))
+#11 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Routing\Middleware\SubstituteBindings.php(50): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#12 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Routing\Middleware\SubstituteBindings->handle(Object(Illuminate\Http\Request), Object(Closure))
+#13 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\app\Http\Middleware\EnsureIsSuperAdmin.php(30): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#14 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): App\Http\Middleware\EnsureIsSuperAdmin->handle(Object(Illuminate\Http\Request), Object(Closure))
+#15 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Auth\Middleware\Authenticate.php(63): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#16 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Auth\Middleware\Authenticate->handle(Object(Illuminate\Http\Request), Object(Closure))
+#17 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken.php(87): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#18 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Foundation\Http\Middleware\VerifyCsrfToken->handle(Object(Illuminate\Http\Request), Object(Closure))
+#19 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\View\Middleware\ShareErrorsFromSession.php(48): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#20 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\View\Middleware\ShareErrorsFromSession->handle(Object(Illuminate\Http\Request), Object(Closure))
+#21 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Session\Middleware\StartSession.php(120): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#22 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Session\Middleware\StartSession.php(63): Illuminate\Session\Middleware\StartSession->handleStatefulRequest(Object(Illuminate\Http\Request), Object(Illuminate\Session\Store), Object(Closure))
+#23 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Session\Middleware\StartSession->handle(Object(Illuminate\Http\Request), Object(Closure))
+#24 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse.php(36): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#25 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse->handle(Object(Illuminate\Http\Request), Object(Closure))
+#26 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Cookie\Middleware\EncryptCookies.php(74): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#27 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Cookie\Middleware\EncryptCookies->handle(Object(Illuminate\Http\Request), Object(Closure))
+#28 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(137): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#29 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Routing\Router.php(821): Illuminate\Pipeline\Pipeline->then(Object(Closure))
+#30 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Routing\Router.php(800): Illuminate\Routing\Router->runRouteWithinStack(Object(Illuminate\Routing\Route), Object(Illuminate\Http\Request))
+#31 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Routing\Router.php(764): Illuminate\Routing\Router->runRoute(Object(Illuminate\Http\Request), Object(Illuminate\Routing\Route))
+#32 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Routing\Router.php(753): Illuminate\Routing\Router->dispatchToRoute(Object(Illuminate\Http\Request))
+#33 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Foundation\Http\Kernel.php(200): Illuminate\Routing\Router->dispatch(Object(Illuminate\Http\Request))
+#34 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(180): Illuminate\Foundation\Http\Kernel->Illuminate\Foundation\Http\{closure}(Object(Illuminate\Http\Request))
+#35 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\app\Http\Middleware\SecurityHeadersMiddleware.php(14): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#36 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): App\Http\Middleware\SecurityHeadersMiddleware->handle(Object(Illuminate\Http\Request), Object(Closure))
+#37 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\TransformsRequest.php(38): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#38 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull.php(31): Illuminate\Foundation\Http\Middleware\TransformsRequest->handle(Object(Illuminate\Http\Request), Object(Closure))
+#39 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull->handle(Object(Illuminate\Http\Request), Object(Closure))
+#40 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\TransformsRequest.php(38): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#41 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\TrimStrings.php(51): Illuminate\Foundation\Http\Middleware\TransformsRequest->handle(Object(Illuminate\Http\Request), Object(Closure))
+#42 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Foundation\Http\Middleware\TrimStrings->handle(Object(Illuminate\Http\Request), Object(Closure))
+#43 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Http\Middleware\ValidatePostSize.php(27): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#44 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Http\Middleware\ValidatePostSize->handle(Object(Illuminate\Http\Request), Object(Closure))
+#45 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\PreventRequestsDuringMaintenance.php(109): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#46 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Foundation\Http\Middleware\PreventRequestsDuringMaintenance->handle(Object(Illuminate\Http\Request), Object(Closure))
+#47 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Http\Middleware\HandleCors.php(61): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#48 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Http\Middleware\HandleCors->handle(Object(Illuminate\Http\Request), Object(Closure))
+#49 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Http\Middleware\TrustProxies.php(58): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#50 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Http\Middleware\TrustProxies->handle(Object(Illuminate\Http\Request), Object(Closure))
+#51 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\InvokeDeferredCallbacks.php(22): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#52 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Foundation\Http\Middleware\InvokeDeferredCallbacks->handle(Object(Illuminate\Http\Request), Object(Closure))
+#53 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Http\Middleware\ValidatePathEncoding.php(26): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#54 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Http\Middleware\ValidatePathEncoding->handle(Object(Illuminate\Http\Request), Object(Closure))
+#55 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(137): Illuminate\Pipeline\Pipeline->Illuminate\Pipeline\{closure}(Object(Illuminate\Http\Request))
+#56 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Foundation\Http\Kernel.php(175): Illuminate\Pipeline\Pipeline->then(Object(Closure))
+#57 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Foundation\Http\Kernel.php(144): Illuminate\Foundation\Http\Kernel->sendRequestThroughRouter(Object(Illuminate\Http\Request))
+#58 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Foundation\Testing\Concerns\MakesHttpRequests.php(607): Illuminate\Foundation\Http\Kernel->handle(Object(Illuminate\Http\Request))
+#59 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Foundation\Testing\Concerns\MakesHttpRequests.php(368): Illuminate\Foundation\Testing\TestCase->call('GET', 'http://localhos...', Array, Array, Array, Array)
+#60 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\tests\Feature\MobileBrowserActivityTest.php(178): Illuminate\Foundation\Testing\TestCase->get('http://localhos...')
+#61 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\phpunit\phpunit\src\Framework\TestCase.php(1667): Tests\Feature\MobileBrowserActivityTest->test_work_browser_and_shared_downloads_sources_and_permission_status()
+#62 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\phpunit\phpunit\src\Framework\TestCase.php(519): PHPUnit\Framework\TestCase->runTest()
+#63 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\phpunit\phpunit\src\Framework\TestRunner\TestRunner.php(86): PHPUnit\Framework\TestCase->runBare()
+#64 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\phpunit\phpunit\src\Framework\TestCase.php(365): PHPUnit\Framework\TestRunner->run(Object(Tests\Feature\MobileBrowserActivityTest))
+#65 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\phpunit\phpunit\src\Framework\TestSuite.php(369): PHPUnit\Framework\TestCase->run()
+#66 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\phpunit\phpunit\src\Framework\TestSuite.php(369): PHPUnit\Framework\TestSuite->run()
+#67 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\phpunit\phpunit\src\Framework\TestSuite.php(369): PHPUnit\Framework\TestSuite->run()
+#68 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\phpunit\phpunit\src\TextUI\TestRunner.php(64): PHPUnit\Framework\TestSuite->run()
+#69 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\phpunit\phpunit\src\TextUI\Application.php(210): PHPUnit\TextUI\TestRunner->run(Object(PHPUnit\TextUI\Configuration\Configuration), Object(PHPUnit\Runner\ResultCache\DefaultResultCache), Object(PHPUnit\Framework\TestSuite))
+#70 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\phpunit\phpunit\phpunit(104): PHPUnit\TextUI\Application->run(Array)
+#71 C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\bin\phpunit(122): include('C:\\Users\\bhuva\\...')
+#72 {main}
+
+----------------------------------------------------------------------------------
+
+The "intl" PHP extension is required to use the [format] method. (View: C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\resources\views\admin\devices\browser.blade.php)
+
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Testing\TestResponseAssert.php:45
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Testing\TestResponse.php:175
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\vendor\laravel\framework\src\Illuminate\Testing\Concerns\AssertsStatusCodes.php:16
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\tests\Feature\MobileBrowserActivityTest.php:179
+
+2) Tests\Feature\Phase6HardeningAndReportingTest::test_kiosk_lease_timestamps_are_persisted_and_exposed_in_compliance
+Failed asserting that two strings are identical.
+--- Expected
++++ Actual
+@@ @@
+-'active'
++'issued'
+
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\tests\Feature\Phase6HardeningAndReportingTest.php:155
+
+3) Tests\Feature\Phase6HardeningAndReportingTest::test_rbac_expired_leases_empty_and_large_csv_exports_and_asset_code_uniqueness
+Failed asserting that two strings are identical.
+--- Expected
++++ Actual
+@@ @@
+-'expired'
++'not_issued'
+
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\tests\Feature\Phase6HardeningAndReportingTest.php:212
+
+FAILURES!
+Tests: 168, Assertions: 2091, Failures: 3.
+Exit code: 1

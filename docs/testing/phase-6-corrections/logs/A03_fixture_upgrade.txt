@@ -1,0 +1,8 @@
+﻿2026-12-24T16:00:46.7614232+05:30
+
+   INFO  Running migrations.  
+
+  2026_12_24_000006_track_kiosk_policy_versions ......................................................... 97.27ms DONE
+  2026_12_24_000007_add_security_alert_incident_state ................................................... 42.44ms DONE
+
+Exit code: 0

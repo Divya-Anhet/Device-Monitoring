@@ -27,6 +27,8 @@ object AppInventory {
             arr.put(
                 JSONObject()
                     .put("name", name)
+                    .put("package_id", field(pi.packageName, 191) ?: JSONObject.NULL)
+                    .put("version_code", pi.longVersionCode)
                     .put("version", field(pi.versionName, 100) ?: JSONObject.NULL)
                     .put("publisher", field(pi.packageName, 255) ?: JSONObject.NULL)
                     .put("installed_at", installedAt?.toString() ?: JSONObject.NULL)

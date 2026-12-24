@@ -1,0 +1,7 @@
+2026-12-24T09:29:54.659Z A06_Enterprise_Apps_And_Experience HTTP 200, certificate and hostname verified, actual response rendered
+2026-12-24T09:30:00.149Z A07_Android_Compliance HTTP 200, certificate and hostname verified, actual response rendered
+2026-12-24T09:30:03.932Z A08_Android_Kiosk_Audit HTTP 200, certificate and hostname verified, actual response rendered
+2026-12-24T09:30:09.741Z A09_Zones HTTP 200, certificate and hostname verified, actual response rendered
+2026-12-24T09:30:12.662Z A10_Locations HTTP 200, certificate and hostname verified, actual response rendered
+2026-12-24T09:30:13.126Z android-compliance CSV HTTP 200, 2 lines
+2026-12-24T09:30:13.534Z android-kiosk-audit CSV HTTP 200, 148 lines

@@ -1,0 +1,7 @@
+﻿2026-12-24T16:44:05.0577875+05:30
+{"id":158,"action":"uninstall","status":"success","outcome":"verified","installed":false,"completed":"2026-12-24 11:09:51"}
+{"id":152,"action":"unblock","status":"success","outcome":"verified","installed":true,"completed":"2026-12-24 11:04:50"}
+{"id":151,"action":"block","status":"success","outcome":"verified","installed":true,"completed":"2026-12-24 11:04:21"}
+{"id":147,"action":"install","status":"success","outcome":"verified","installed":true,"completed":"2026-12-24 11:02:46"}
+Independent Android package query confirms the removed fixture package is absent.
+{"admin_locked":false,"command":{"id":161,"status":"success","result_message":"Admin lock released"}}

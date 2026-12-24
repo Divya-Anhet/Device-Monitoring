@@ -1,0 +1,5 @@
+2026-12-24T09:27:58.924Z
+Loopback-only HTTPS listener: https://127.0.0.1:18547
+Organization pilot enabled in isolated process. Production environment untouched.
+SQLite fixture database. Third-party EMM and remote support provider flags disabled for this fixture.
+Browser and curl connect only to the local evidence server.

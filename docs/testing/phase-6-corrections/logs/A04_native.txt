@@ -1,0 +1,7 @@
+2026-12-24T10:33:32.595Z E01 Current Android debug APK installed. Android reports Device Owner.
+2026-12-24T10:33:35.519Z E02 Stale policy editor rejected with HTTP 409. Version 2 retained.
+2026-12-24T10:33:36.742Z E03 Assigned kiosk while Agent is stopped: Lease not issued; awaiting device confirmation.
+2026-12-24T10:33:59.642Z E04 Android ActivityManager reports LOCKED; dashboard confirms single-app enforcement, separately from issued lease.
+2026-12-24T10:34:04.176Z Emulator screenshot E04_Emulator_Confirmed_Lock_Task
+2026-12-24T10:34:57.493Z E05 Android confirmed remote kiosk deactivation.
+2026-12-24T10:35:30.412Z E06 Rollback published version 3. Android confirmed kiosk off and rollback completed.

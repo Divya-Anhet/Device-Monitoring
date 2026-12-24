@@ -1,0 +1,25 @@
+﻿2026-12-24T16:31:38.1647079+05:30
+PHPUnit 11.5.58 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.2.12
+Configuration: C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\phpunit.xml
+
+F                                                                   1 / 1 (100%)
+
+Time: 00:01.834, Memory: 46.00 MB
+
+There was 1 failure:
+
+1) PhaseSevenLivenessProbeTest::test_heartbeat_records_online_transition_after_a_logged_outage
+Failed asserting that two strings are identical.
+--- Expected
++++ Actual
+@@ @@
+-'online'
++'offline'
+
+C:\Users\bhuva\AppData\Local\Temp\PhaseSevenLivenessProbeTest.php:14
+
+FAILURES!
+Tests: 1, Assertions: 5, Failures: 1.
+Exit code: 1

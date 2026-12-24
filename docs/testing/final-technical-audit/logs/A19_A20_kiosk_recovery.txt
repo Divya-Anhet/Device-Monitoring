@@ -1,0 +1,29 @@
+2026-12-24T09:45:26.504Z A19 Native recovery prerequisite compliant {"observed":{"disable_camera":false,"block_unknown_sources":false,"disable_screen_capture":false,"disable_usb_data":false,"restrict_bluetooth_config":false,"restrict_wifi_config":false,"restrict_app_install":false,"restrict_app_uninstall":false,"password_complexity":0,"max_screen_lock_seconds":0,"application_rules_applied":true,"runtime_permissions_applied":true,"kiosk_mode":"single"},"operation_failed":false}
+2026-12-24T09:45:32.558Z Emulator screenshot A19_Emulator_Kiosk_Recovery_Home
+2026-12-24T09:45:36.931Z Emulator screenshot A19_Emulator_Offline_Recovery_Dialog
+2026-12-24T09:45:43.792Z A19 Wrong recovery code rejected in airplane mode, Lock Task remained engaged.
+2026-12-24T09:45:47.352Z Emulator screenshot A19_Emulator_Kiosk_Recovery_Home
+2026-12-24T09:49:10.156Z A19/A20 FAIL Recovery dialog unavailable
+2026-12-24T09:50:03.292Z A19 Native recovery prerequisite compliant {"observed":{"disable_camera":false,"block_unknown_sources":false,"disable_screen_capture":false,"disable_usb_data":false,"restrict_bluetooth_config":false,"restrict_wifi_config":false,"restrict_app_install":false,"restrict_app_uninstall":false,"password_complexity":0,"max_screen_lock_seconds":0,"application_rules_applied":true,"runtime_permissions_applied":true,"kiosk_mode":"single"},"operation_failed":false}
+2026-12-24T09:50:09.372Z Emulator screenshot A19b_Emulator_Kiosk_Recovery_Home
+2026-12-24T09:50:13.966Z Emulator screenshot A19b_Emulator_Offline_Recovery_Dialog
+2026-12-24T09:50:24.411Z A19 Wrong recovery code rejected in airplane mode, Lock Task remained engaged.
+2026-12-24T09:50:27.747Z Emulator screenshot A19b_Emulator_Kiosk_Recovery_Home
+2026-12-24T09:50:31.642Z Emulator screenshot A19b_Emulator_Offline_Recovery_Dialog
+2026-12-24T09:50:41.283Z A19 Authorized administrator code restored navigation in airplane mode.
+2026-12-24T09:50:44.187Z A19 Android exit persisted to Laravel after reconnect compliant {"observed":{"disable_camera":false,"block_unknown_sources":false,"disable_screen_capture":false,"disable_usb_data":false,"restrict_bluetooth_config":false,"restrict_wifi_config":false,"restrict_app_install":false,"restrict_app_uninstall":false,"password_complexity":0,"max_screen_lock_seconds":0,"application_rules_applied":true,"runtime_permissions_applied":true,"kiosk_mode":"single"},"operation_failed":false}
+2026-12-24T09:50:47.443Z A19/A20 FAIL Expected values to be strictly equal:
+2026-12-24T09:51:35.981Z A19 Native recovery prerequisite compliant {"observed":{"disable_camera":false,"block_unknown_sources":false,"disable_screen_capture":false,"disable_usb_data":false,"restrict_bluetooth_config":false,"restrict_wifi_config":false,"restrict_app_install":false,"restrict_app_uninstall":false,"password_complexity":0,"max_screen_lock_seconds":0,"application_rules_applied":true,"runtime_permissions_applied":true,"kiosk_mode":"single"},"operation_failed":false}
+2026-12-24T09:51:42.443Z Emulator screenshot A19c_Emulator_Kiosk_Recovery_Home
+2026-12-24T09:51:47.513Z Emulator screenshot A19c_Emulator_Offline_Recovery_Dialog
+2026-12-24T09:51:57.481Z A19 Wrong recovery code rejected in airplane mode, Lock Task remained engaged.
+2026-12-24T09:52:00.528Z Emulator screenshot A19c_Emulator_Kiosk_Recovery_Home
+2026-12-24T09:52:05.004Z Emulator screenshot A19c_Emulator_Offline_Recovery_Dialog
+2026-12-24T09:52:17.594Z A19 Authorized administrator code restored navigation in airplane mode.
+2026-12-24T09:52:34.033Z A19 Android exit persisted to Laravel after reconnect kiosk_exited {"observed":{"disable_camera":false,"block_unknown_sources":false,"disable_screen_capture":false,"disable_usb_data":false,"restrict_bluetooth_config":false,"restrict_wifi_config":false,"restrict_app_install":false,"restrict_app_uninstall":false,"password_complexity":0,"max_screen_lock_seconds":0,"application_rules_applied":true,"runtime_permissions_applied":true,"kiosk_mode":"single"},"operation_failed":false}
+2026-12-24T09:53:08.960Z A20 Lock Task applied before reboot compliant {"observed":{"disable_camera":false,"block_unknown_sources":false,"disable_screen_capture":false,"disable_usb_data":false,"restrict_bluetooth_config":false,"restrict_wifi_config":false,"restrict_app_install":false,"restrict_app_uninstall":false,"password_complexity":0,"max_screen_lock_seconds":0,"application_rules_applied":true,"runtime_permissions_applied":true,"kiosk_mode":"single"},"operation_failed":false}
+2026-12-24T09:54:49.151Z A20 Restart restored navigation and reported kiosk exit kiosk_exited null
+2026-12-24T09:54:52.099Z Emulator screenshot A20_Emulator_After_Kiosk_Reboot
+2026-12-24T09:55:25.107Z A20 Off version verified compliant {"observed":{"disable_camera":false,"block_unknown_sources":false,"disable_screen_capture":false,"disable_usb_data":false,"restrict_bluetooth_config":false,"restrict_wifi_config":false,"restrict_app_install":false,"restrict_app_uninstall":false,"password_complexity":0,"max_screen_lock_seconds":0,"application_rules_applied":true,"runtime_permissions_applied":true,"kiosk_mode":"off"},"operation_failed":false}
+2026-12-24T09:55:59.963Z A20 Rollback created a new compliant kiosk version compliant {"observed":{"disable_camera":false,"block_unknown_sources":false,"disable_screen_capture":false,"disable_usb_data":false,"restrict_bluetooth_config":false,"restrict_wifi_config":false,"restrict_app_install":false,"restrict_app_uninstall":false,"password_complexity":0,"max_screen_lock_seconds":0,"application_rules_applied":true,"runtime_permissions_applied":true,"kiosk_mode":"single"},"operation_failed":false}
+2026-12-24T09:57:00.246Z A20 Rollback follow-up remote exit confirmed kiosk_exited null

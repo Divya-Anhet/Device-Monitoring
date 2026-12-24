@@ -1,0 +1,42 @@
+2026-12-24T05:10:50.329Z P403 Android API 34 existing Device Owner verified
+2026-12-24T05:10:55.977Z P403 Real upload rejected altered checksum and declared version (HTTP 422 each).
+2026-12-24T05:10:59.328Z P403 FAIL POST /admin/android-apps/[ORG] expected 201 got 422 The Android SDK could not validate this APK.
+2026-12-24T05:12:19.179Z P403 Android API 34 existing Device Owner verified
+2026-12-24T05:12:22.292Z P403 Real upload rejected altered checksum and declared version (HTTP 422 each).
+2026-12-24T05:12:24.942Z P403 FAIL POST /admin/android-apps/[ORG] expected 201 got 422 The Android SDK could not verify the APK signing certificate.
+2026-12-24T05:13:48.786Z P403 FAIL connect ECONNREFUSED 127.0.0.1:18447
+2026-12-24T05:14:37.219Z P403 Android API 34 existing Device Owner verified
+2026-12-24T05:14:43.508Z P403 Real upload rejected altered checksum and declared version (HTTP 422 each).
+2026-12-24T05:14:48.636Z P403 APK uploaded with verified package, version, signer and checksum.
+2026-12-24T05:15:01.950Z P403 Native install command #11 success {"reason":"verified","installed":true,"signer_matches":true,"version_code":1,"suspended":false}
+2026-12-24T05:15:02.252Z P403 Android package manager independently confirmed the app installed.
+2026-12-24T05:15:35.118Z P403 Native block command #12 success {"reason":"verified","installed":true,"signer_matches":true,"version_code":1,"suspended":true}
+2026-12-24T05:16:06.469Z P403 Native unblock command #13 success {"reason":"verified","installed":true,"signer_matches":true,"version_code":1,"suspended":false}
+2026-12-24T05:16:36.484Z P403 Native security policy version 1 compliant {"observed":{"disable_camera":false,"block_unknown_sources":false,"disable_screen_capture":false,"disable_usb_data":false,"restrict_bluetooth_config":false,"restrict_wifi_config":false,"restrict_app_install":false,"restrict_app_uninstall":false,"password_complexity":0,"application_rules_applied":true},"operation_failed":false}
+2026-12-24T05:17:06.771Z P403 Native security policy version 2 compliant {"observed":{"disable_camera":false,"block_unknown_sources":false,"disable_screen_capture":true,"disable_usb_data":false,"restrict_bluetooth_config":true,"restrict_wifi_config":true,"restrict_app_install":false,"restrict_app_uninstall":false,"password_complexity":0,"application_rules_applied":true},"operation_failed":false}
+2026-12-24T05:17:07.090Z P403 Screen request with capture restriction returned 422 Screen viewing is unavailable. The Android agent must report readiness.
+2026-12-24T05:17:42.038Z P403 Native security policy version 3 compliant {"observed":{"disable_camera":false,"block_unknown_sources":false,"disable_screen_capture":false,"disable_usb_data":false,"restrict_bluetooth_config":false,"restrict_wifi_config":false,"restrict_app_install":false,"restrict_app_uninstall":false,"password_complexity":0,"application_rules_applied":true},"operation_failed":false}
+2026-12-24T05:17:43.262Z P403 Allowlist rejected management installation outside the list.
+2026-12-24T05:18:12.199Z P403 Native security policy version 4 compliant {"observed":{"disable_camera":false,"block_unknown_sources":false,"disable_screen_capture":false,"disable_usb_data":false,"restrict_bluetooth_config":false,"restrict_wifi_config":false,"restrict_app_install":false,"restrict_app_uninstall":false,"password_complexity":0,"application_rules_applied":true},"operation_failed":false}
+2026-12-24T05:18:36.514Z P406 Rendered the genuine organization dashboard HTML from a certificate-verified HTTPS session, with redactions.
+2026-12-24T05:18:44.622Z P403 Native uninstall command #18 success {"reason":"verified","installed":false,"signer_matches":false,"version_code":null,"suspended":null}
+2026-12-24T05:18:45.056Z P403 Android package manager independently confirmed that the APK was removed.
+2026-12-24T05:18:47.298Z P403 Another organization received HTTP 404 on the same application catalog.
+2026-12-24T05:20:15.841Z P407 Android verified active app install and uninstall restrictions.
+2026-12-24T05:20:17.690Z P407 Screen request: HTTP 422, Screen viewing is unavailable while the Android screen capture policy is active.
+2026-12-24T05:20:19.519Z P407 Active security policy rejected the install and uninstall commands (HTTP 409).
+2026-12-24T05:20:48.324Z P407 Android verified app and capture restrictions were removed after rollback.
+2026-12-24T05:21:04.698Z P407 Final APK install verified: {"reason":"verified","installed":true,"signer_matches":true,"version_code":1,"suspended":false}
+2026-12-24T05:21:06.405Z P407 Real inventory synchronized package id org.example.enterprisefixture and version code 1.
+2026-12-24T05:21:35.991Z P407 Final APK uninstall verified: {"reason":"verified","installed":false,"signer_matches":false,"version_code":null,"suspended":null}
+2026-12-24T05:24:01.207Z P409 Final debug APK installed on the approved emulator.
+2026-12-24T05:24:07.489Z P409 Android verified five-minute maximum screen-lock time.
+2026-12-24T05:24:34.479Z P406 Rendered the genuine organization dashboard HTML from a certificate-verified HTTPS session, with redactions.
+2026-12-24T05:24:44.253Z P409 USB data policy compliant observed=true
+2026-12-24T05:25:16.532Z P409 Password complexity configured=null compliance=noncompliant operation_failed=true
+2026-12-24T05:25:47.053Z P409 Native rollback verified default screen-lock time, password complexity and available USB data.
+2026-12-24T05:25:53.678Z P409 Android agent UI screenshot blocked by emulator lock screen. Native readback and ADB ownership are in the transcript.
+2026-12-24T05:27:41.570Z P409 Captured disposable Android 14 emulator display.
+2026-12-24T05:28:13.300Z P410 Password retest: configured=65536 compliance=noncompliant operation_failed=true
+2026-12-24T05:28:47.598Z P410 Android confirmed password complexity returned to the default.
+2026-12-24T05:29:12.937Z P408 Correct APK digest and package with an unapproved signer rejected (HTTP 422).

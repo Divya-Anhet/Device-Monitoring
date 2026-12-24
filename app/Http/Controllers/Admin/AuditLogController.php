@@ -33,7 +33,12 @@ class AuditLogController extends Controller
         $hidden = OrganizationDeviceScope::hiddenDeviceIds($request->user()->id);
         $hiddenUids = Device::withoutGlobalScope(OrganizationDeviceScope::class)
             ->whereIn('id', clone $hidden)->select('device_uid');
+        $organizations = \Illuminate\Support\Facades\DB::table('android_management_memberships')
+            ->where('user_id', $request->user()->id)->select('organization_id');
         $query = AuditLog::with('user')
+            ->where(fn ($filter) => $filter->where('action', 'not like', 'android_policy.%')
+                ->where('action', 'not like', 'android_app.%')
+                ->orWhereIn('meta->organization_id', $organizations))
             ->where(fn ($query) => $query->whereNull('meta->conflicting_device_uid')
                 ->orWhereNotIn('meta->conflicting_device_uid', $hiddenUids))
             ->where(fn ($query) => $query->whereNull('meta->device_id')->orWhereNotIn('meta->device_id', clone $hidden))

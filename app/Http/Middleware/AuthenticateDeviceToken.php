@@ -49,6 +49,8 @@ class AuthenticateDeviceToken
             ], Response::HTTP_FORBIDDEN);
         }
 
+        $wasOffline = ! $device->isOnline();
+
         // Keep last seen timestamp and client IP fresh
         $device->update([
             'last_seen_at' => now(),
@@ -56,6 +58,7 @@ class AuthenticateDeviceToken
         ]);
 
         $request->attributes->set('device', $device);
+        $request->attributes->set('device_was_offline', $wasOffline);
 
         return $next($request);
     }

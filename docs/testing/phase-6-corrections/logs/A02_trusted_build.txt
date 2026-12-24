@@ -1,0 +1,77 @@
+﻿2026-12-24T16:03:27.0807374+05:30
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.6.0/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+Warning: SDK processing. This version only understands SDK XML versions up to 3 but an SDK XML file of version 4 was encountered. This can happen if you use versions of Android Studio and the command-line tools that were released at different times.
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :app:checkKotlinGradlePluginConfigurationErrors
+> Task :app:generateDebugBuildConfig
+> Task :app:checkDebugAarMetadata UP-TO-DATE
+> Task :app:generateDebugResValues UP-TO-DATE
+> Task :app:generateEmulatorTrustResources
+> Task :app:mapDebugSourceSetPaths UP-TO-DATE
+> Task :app:generateDebugResources UP-TO-DATE
+> Task :app:packageDebugResources
+> Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+> Task :app:parseDebugLocalResources
+> Task :app:processDebugMainManifest UP-TO-DATE
+> Task :app:processDebugManifest UP-TO-DATE
+> Task :app:processDebugManifestForPackage UP-TO-DATE
+> Task :app:javaPreCompileDebug UP-TO-DATE
+> Task :app:mergeDebugShaders UP-TO-DATE
+> Task :app:compileDebugShaders NO-SOURCE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:mergeDebugAssets UP-TO-DATE
+> Task :app:compressDebugAssets UP-TO-DATE
+> Task :app:desugarDebugFileDependencies UP-TO-DATE
+> Task :app:checkDebugDuplicateClasses UP-TO-DATE
+> Task :app:mergeDebugStartupProfile UP-TO-DATE
+> Task :app:mergeExtDexDebug UP-TO-DATE
+> Task :app:mergeLibDexDebug UP-TO-DATE
+> Task :app:mergeDebugJniLibFolders UP-TO-DATE
+> Task :app:mergeDebugResources
+> Task :app:mergeDebugNativeLibs NO-SOURCE
+> Task :app:stripDebugDebugSymbols NO-SOURCE
+> Task :app:validateSigningDebug UP-TO-DATE
+> Task :app:writeDebugAppMetadata UP-TO-DATE
+> Task :app:writeDebugSigningConfigVersions UP-TO-DATE
+> Task :app:processDebugResources
+> Task :app:compileDebugKotlin
+w: file:///C:/Users/bhuva/OneDrive/Desktop/Projects/Device-Monitoring/android-agent/app/src/main/java/com/company/deviceagent/RemoteApprovalActivity.kt:137:19 'onBackPressed(): Unit' is deprecated. Deprecated in Java
+w: file:///C:/Users/bhuva/OneDrive/Desktop/Projects/Device-Monitoring/android-agent/app/src/main/java/com/company/deviceagent/Store.kt:5:33 'EncryptedSharedPreferences' is deprecated. Deprecated in Java
+w: file:///C:/Users/bhuva/OneDrive/Desktop/Projects/Device-Monitoring/android-agent/app/src/main/java/com/company/deviceagent/Store.kt:6:33 'MasterKey' is deprecated. Deprecated in Java
+w: file:///C:/Users/bhuva/OneDrive/Desktop/Projects/Device-Monitoring/android-agent/app/src/main/java/com/company/deviceagent/Store.kt:14:19 'MasterKey' is deprecated. Deprecated in Java
+w: file:///C:/Users/bhuva/OneDrive/Desktop/Projects/Device-Monitoring/android-agent/app/src/main/java/com/company/deviceagent/Store.kt:14:29 'Builder' is deprecated. Deprecated in Java
+w: file:///C:/Users/bhuva/OneDrive/Desktop/Projects/Device-Monitoring/android-agent/app/src/main/java/com/company/deviceagent/Store.kt:14:55 'MasterKey' is deprecated. Deprecated in Java
+w: file:///C:/Users/bhuva/OneDrive/Desktop/Projects/Device-Monitoring/android-agent/app/src/main/java/com/company/deviceagent/Store.kt:14:65 'KeyScheme' is deprecated. Deprecated in Java
+w: file:///C:/Users/bhuva/OneDrive/Desktop/Projects/Device-Monitoring/android-agent/app/src/main/java/com/company/deviceagent/Store.kt:15:14 'EncryptedSharedPreferences' is deprecated. Deprecated in Java
+w: file:///C:/Users/bhuva/OneDrive/Desktop/Projects/Device-Monitoring/android-agent/app/src/main/java/com/company/deviceagent/Store.kt:17:13 'EncryptedSharedPreferences' is deprecated. Deprecated in Java
+w: file:///C:/Users/bhuva/OneDrive/Desktop/Projects/Device-Monitoring/android-agent/app/src/main/java/com/company/deviceagent/Store.kt:17:40 'PrefKeyEncryptionScheme' is deprecated. Deprecated in Java
+w: file:///C:/Users/bhuva/OneDrive/Desktop/Projects/Device-Monitoring/android-agent/app/src/main/java/com/company/deviceagent/Store.kt:18:13 'EncryptedSharedPreferences' is deprecated. Deprecated in Java
+w: file:///C:/Users/bhuva/OneDrive/Desktop/Projects/Device-Monitoring/android-agent/app/src/main/java/com/company/deviceagent/Store.kt:18:40 'PrefValueEncryptionScheme' is deprecated. Deprecated in Java
+w: file:///C:/Users/bhuva/OneDrive/Desktop/Projects/Device-Monitoring/android-agent/app/src/main/java/com/company/deviceagent/WorkBrowserActivity.kt:183:89 'onBackPressed(): Unit' is deprecated. Deprecated in Java
+
+> Task :app:compileDebugJavaWithJavac
+> Task :app:dexBuilderDebug
+> Task :app:mergeDebugGlobalSynthetics UP-TO-DATE
+> Task :app:processDebugJavaRes UP-TO-DATE
+> Task :app:mergeDebugJavaResource UP-TO-DATE
+> Task :app:mergeProjectDexDebug
+> Task :app:packageDebug
+> Task :app:createDebugApkListingFileRedirect UP-TO-DATE
+> Task :app:assembleDebug
+
+[Incubating] Problems report is available at: file:///C:/Users/bhuva/OneDrive/Desktop/Projects/Device-Monitoring/android-agent/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.6.0/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 2m 43s
+38 actionable tasks: 12 executed, 26 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.6.0/userguide/configuration_cache_enabling.html
+Exit code: 0

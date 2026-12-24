@@ -1,0 +1,406 @@
+﻿2026-12-24T16:13:17.5286078+05:30
+Running bootstrap
+Removing default user
+Creating my.ini file
+Creation of the database was successful
+10.4.32-MariaDB	C:\\Users\\bhuva\\AppData\\Local\\Temp\\dm61-db04-a2864291-a59b-4a41-a380-bf464b285e43\\data\\
+COMMAND: migrate
+
+   INFO  Preparing database.  
+
+  Creating migration table .............................................................................. 30.49ms DONE
+
+   INFO  Running migrations.  
+
+  0001_01_01_000000_create_users_table .................................................................. 87.19ms DONE
+  0001_01_01_000001_create_cache_table .................................................................. 76.39ms DONE
+  0001_01_01_000002_create_jobs_table ................................................................... 79.04ms DONE
+  2026_11_28_000001_add_role_to_users_table ............................................................. 11.30ms DONE
+  2026_11_28_000002_create_employees_table .............................................................. 41.64ms DONE
+  2026_11_28_000003_create_devices_table ............................................................... 105.95ms DONE
+  2026_11_28_000004_add_hardware_telemetry_to_devices_table ............................................. 58.91ms DONE
+  2026_11_28_000005_create_device_assignments_table .................................................... 278.70ms DONE
+  2026_11_28_000006_create_device_installed_applications_table ......................................... 113.98ms DONE
+  2026_11_28_000007_create_device_activities_table ..................................................... 118.38ms DONE
+  2026_11_28_000008_create_device_commands_table ....................................................... 124.31ms DONE
+  2026_11_28_000009_create_audit_logs_table ............................................................. 79.09ms DONE
+  2026_11_28_000010_create_device_status_logs_table ..................................................... 74.53ms DONE
+  2026_11_28_000011_alter_devices_add_phase1_columns .................................................... 20.28ms DONE
+  2026_12_01_000001_alter_device_activities_window_title_length .......................................... 8.16ms DONE
+  2026_12_04_000001_add_admin_lock_columns_to_devices_table ............................................. 74.08ms DONE
+  2026_12_05_000001_create_screen_sessions_table ....................................................... 110.96ms DONE
+  2026_12_06_000001_add_android_support_columns ......................................................... 15.82ms DONE
+  2026_12_07_000001_add_offline_unlock_columns_to_devices_table ......................................... 13.51ms DONE
+  2026_12_10_000001_add_device_placement_and_browser_activity .......................................... 137.90ms DONE
+  2026_12_10_000002_create_zone_and_location_masters ................................................... 221.34ms DONE
+  2026_12_11_000001_add_asset_code_to_devices_table ..................................................... 16.79ms DONE
+  2026_12_11_000002_add_requires_consent_to_screen_sessions_table ........................................ 7.06ms DONE
+  2026_12_11_000003_add_uninstalled_at_to_devices_table ................................................. 15.34ms DONE
+  2026_12_19_000001_add_android_support_consent_and_capabilities ....................................... 185.05ms DONE
+  2026_12_19_000002_create_remote_sessions_table ....................................................... 110.12ms DONE
+  2026_12_19_000003_create_device_consents_table ....................................................... 106.32ms DONE
+  2026_12_19_000004_create_security_alerts_table ....................................................... 107.58ms DONE
+  2026_12_21_000001_create_remote_support_sessions ..................................................... 150.43ms DONE
+  2026_12_22_000001_create_managed_apps_and_command_expiry .............................................. 96.63ms DONE
+  2026_12_22_000002_create_policy_profiles_tables ...................................................... 406.51ms DONE
+  2026_12_22_000003_create_device_locations_table ....................................................... 87.03ms DONE
+  2026_12_22_000004_add_two_factor_to_users_table ....................................................... 15.35ms DONE
+  2026_12_22_000005_enhance_device_browser_events_table ................................................. 49.61ms DONE
+  2026_12_23_000001_create_emm_tables .................................................................. 484.24ms DONE
+  2026_12_23_000002_create_android_management_enrollments .............................................. 257.18ms DONE
+  2026_12_24_000001_create_android_policies ............................................................ 484.03ms DONE
+  2026_12_24_000002_extend_android_application_management .............................................. 103.79ms DONE
+  2026_12_24_000003_create_android_kiosk_recoveries ..................................................... 96.41ms DONE
+  2026_12_24_000004_add_kiosk_exit_confirmation .......................................................... 7.99ms DONE
+  2026_12_24_000005_add_kiosk_lease_timestamps .......................................................... 20.96ms DONE
+  2026_12_24_000006_track_kiosk_policy_versions ......................................................... 71.98ms DONE
+  2026_12_24_000007_add_security_alert_incident_state ................................................... 39.35ms DONE
+
+Exit code: 0
+COMMAND: migrate:rollback --step=1
+
+   INFO  Rolling back migrations.  
+
+  2026_12_24_000007_add_security_alert_incident_state ................................................... 35.57ms DONE
+
+Exit code: 0
+COMMAND: migrate
+
+   INFO  Running migrations.  
+
+  2026_12_24_000007_add_security_alert_incident_state ................................................... 50.39ms DONE
+
+Exit code: 0
+COMMAND: migrate:rollback --step=1
+
+   INFO  Rolling back migrations.  
+
+  2026_12_24_000007_add_security_alert_incident_state ................................................... 32.34ms DONE
+
+Exit code: 0
+COMMAND: migrate:reset
+
+   INFO  Rolling back migrations.  
+
+  2026_12_24_000006_track_kiosk_policy_versions ......................................................... 39.71ms DONE
+  2026_12_24_000005_add_kiosk_lease_timestamps ........................................................... 7.03ms DONE
+  2026_12_24_000004_add_kiosk_exit_confirmation ......................................................... 14.67ms DONE
+  2026_12_24_000003_create_android_kiosk_recoveries ...................................................... 7.41ms DONE
+  2026_12_24_000002_extend_android_application_management ............................................... 29.88ms DONE
+  2026_12_24_000001_create_android_policies ............................................................. 30.59ms DONE
+  2026_12_23_000002_create_android_management_enrollments ............................................... 20.11ms DONE
+  2026_12_23_000001_create_emm_tables ................................................................... 32.91ms DONE
+  2026_12_22_000005_enhance_device_browser_events_table ................................................. 15.38ms DONE
+  2026_12_22_000004_add_two_factor_to_users_table ........................................................ 7.31ms DONE
+  2026_12_22_000003_create_device_locations_table ........................................................ 7.33ms DONE
+  2026_12_22_000002_create_policy_profiles_tables ....................................................... 22.71ms DONE
+  2026_12_22_000001_create_managed_apps_and_command_expiry .............................................. 29.24ms DONE
+  2026_12_21_000001_create_remote_support_sessions ...................................................... 21.88ms DONE
+  2026_12_19_000004_create_security_alerts_table ......................................................... 5.69ms DONE
+  2026_12_19_000003_create_device_consents_table ......................................................... 6.00ms DONE
+  2026_12_19_000002_create_remote_sessions_table ......................................................... 6.46ms DONE
+  2026_12_19_000001_add_android_support_consent_and_capabilities ........................................ 52.85ms DONE
+  2026_12_11_000003_add_uninstalled_at_to_devices_table .................................................. 7.12ms DONE
+  2026_12_11_000002_add_requires_consent_to_screen_sessions_table ........................................ 7.36ms DONE
+  2026_12_11_000001_add_asset_code_to_devices_table ..................................................... 16.16ms DONE
+  2026_12_10_000002_create_zone_and_location_masters .................................................... 50.21ms DONE
+  2026_12_10_000001_add_device_placement_and_browser_activity ........................................... 19.07ms DONE
+  2026_12_07_000001_add_offline_unlock_columns_to_devices_table .......................................... 8.59ms DONE
+  2026_12_06_000001_add_android_support_columns ......................................................... 14.25ms DONE
+  2026_12_05_000001_create_screen_sessions_table ......................................................... 6.03ms DONE
+  2026_12_04_000001_add_admin_lock_columns_to_devices_table ............................................. 34.08ms DONE
+  2026_12_01_000001_alter_device_activities_window_title_length ......................................... 78.13ms DONE
+  2026_11_28_000011_alter_devices_add_phase1_columns ..................................................... 9.69ms DONE
+  2026_11_28_000010_create_device_status_logs_table ...................................................... 6.33ms DONE
+  2026_11_28_000009_create_audit_logs_table .............................................................. 6.64ms DONE
+  2026_11_28_000008_create_device_commands_table ......................................................... 6.91ms DONE
+  2026_11_28_000007_create_device_activities_table ....................................................... 7.81ms DONE
+  2026_11_28_000006_create_device_installed_applications_table ........................................... 7.54ms DONE
+  2026_11_28_000005_create_device_assignments_table ...................................................... 7.53ms DONE
+  2026_11_28_000004_add_hardware_telemetry_to_devices_table .............................................. 8.77ms DONE
+  2026_11_28_000003_create_devices_table ................................................................. 8.23ms DONE
+  2026_11_28_000002_create_employees_table .............................................................. 17.41ms DONE
+  2026_11_28_000001_add_role_to_users_table .............................................................. 6.73ms DONE
+  0001_01_01_000002_create_jobs_table ................................................................... 21.76ms DONE
+  0001_01_01_000001_create_cache_table .................................................................. 13.10ms DONE
+  0001_01_01_000000_create_users_table .................................................................. 23.38ms DONE
+
+Exit code: 0
+COMMAND: migrate
+
+   INFO  Running migrations.  
+
+  0001_01_01_000000_create_users_table .................................................................. 86.70ms DONE
+  0001_01_01_000001_create_cache_table .................................................................. 69.06ms DONE
+  0001_01_01_000002_create_jobs_table ................................................................... 80.27ms DONE
+  2026_11_28_000001_add_role_to_users_table .............................................................. 7.34ms DONE
+  2026_11_28_000002_create_employees_table .............................................................. 40.76ms DONE
+  2026_11_28_000003_create_devices_table ............................................................... 109.92ms DONE
+  2026_11_28_000004_add_hardware_telemetry_to_devices_table ............................................. 67.20ms DONE
+  2026_11_28_000005_create_device_assignments_table .................................................... 230.79ms DONE
+  2026_11_28_000006_create_device_installed_applications_table .......................................... 69.93ms DONE
+  2026_11_28_000007_create_device_activities_table ...................................................... 96.37ms DONE
+  2026_11_28_000008_create_device_commands_table ....................................................... 109.23ms DONE
+  2026_11_28_000009_create_audit_logs_table ............................................................. 71.38ms DONE
+  2026_11_28_000010_create_device_status_logs_table ..................................................... 86.00ms DONE
+  2026_11_28_000011_alter_devices_add_phase1_columns .................................................... 91.15ms DONE
+  2026_12_01_000001_alter_device_activities_window_title_length ......................................... 11.14ms DONE
+  2026_12_04_000001_add_admin_lock_columns_to_devices_table ............................................. 96.74ms DONE
+  2026_12_05_000001_create_screen_sessions_table ....................................................... 115.07ms DONE
+  2026_12_06_000001_add_android_support_columns ......................................................... 16.05ms DONE
+  2026_12_07_000001_add_offline_unlock_columns_to_devices_table ......................................... 19.27ms DONE
+  2026_12_10_000001_add_device_placement_and_browser_activity .......................................... 170.15ms DONE
+  2026_12_10_000002_create_zone_and_location_masters ................................................... 249.07ms DONE
+  2026_12_11_000001_add_asset_code_to_devices_table ..................................................... 70.33ms DONE
+  2026_12_11_000002_add_requires_consent_to_screen_sessions_table ........................................ 7.71ms DONE
+  2026_12_11_000003_add_uninstalled_at_to_devices_table ................................................. 16.00ms DONE
+  2026_12_19_000001_add_android_support_consent_and_capabilities ....................................... 200.72ms DONE
+  2026_12_19_000002_create_remote_sessions_table ....................................................... 126.80ms DONE
+  2026_12_19_000003_create_device_consents_table ....................................................... 136.94ms DONE
+  2026_12_19_000004_create_security_alerts_table ....................................................... 166.41ms DONE
+  2026_12_21_000001_create_remote_support_sessions ..................................................... 212.36ms DONE
+  2026_12_22_000001_create_managed_apps_and_command_expiry ............................................. 103.16ms DONE
+  2026_12_22_000002_create_policy_profiles_tables ...................................................... 351.98ms DONE
+  2026_12_22_000003_create_device_locations_table ...................................................... 106.05ms DONE
+  2026_12_22_000004_add_two_factor_to_users_table ....................................................... 24.94ms DONE
+  2026_12_22_000005_enhance_device_browser_events_table ................................................. 67.30ms DONE
+  2026_12_23_000001_create_emm_tables .................................................................. 607.92ms DONE
+  2026_12_23_000002_create_android_management_enrollments .............................................. 341.62ms DONE
+  2026_12_24_000001_create_android_policies ............................................................ 459.11ms DONE
+  2026_12_24_000002_extend_android_application_management ............................................... 98.65ms DONE
+  2026_12_24_000003_create_android_kiosk_recoveries .................................................... 106.31ms DONE
+  2026_12_24_000004_add_kiosk_exit_confirmation .......................................................... 7.96ms DONE
+  2026_12_24_000005_add_kiosk_lease_timestamps .......................................................... 19.75ms DONE
+  2026_12_24_000006_track_kiosk_policy_versions ......................................................... 94.80ms DONE
+  2026_12_24_000007_add_security_alert_incident_state ................................................... 28.24ms DONE
+
+Exit code: 0
+C:\users\bhuva\onedrive\desktop\xampp\mysql\bin\mysql.exe  Ver 15.1 Distrib 10.4.32-MariaDB, for Win64 (AMD64), source revision c4143f909528e3fab0677a28631d10389354c491
+Copyright (c) 2000, 2018, Oracle, MariaDB Corporation Ab and others.
+
+Usage: C:\users\bhuva\onedrive\desktop\xampp\mysql\bin\mysql.exe [OPTIONS] [database]
+
+Default options are read from the following files in the given order:
+C:\Windows\my.ini C:\Windows\my.cnf C:\my.ini C:\my.cnf C:\users\bhuva\onedrive\desktop\xampp\mysql\my.ini C:\users\bhuva\onedrive\desktop\xampp\mysql\my.cnf C:\users\bhuva\onedrive\desktop\xampp\mysql\data\my.ini C:\users\bhuva\onedrive\desktop\xampp\mysql\data\my.cnf 
+The following groups are read: mysql mariadb-client client client-server client-mariadb
+The following options may be given as the first argument:
+--print-defaults          Print the program argument list and exit.
+--no-defaults             Don't read default options from any option file.
+The following specify which files/extra groups are read (specified before remaining options):
+--defaults-file=#         Only read default options from the given file #.
+--defaults-extra-file=#   Read this file after the global files are read.
+--defaults-group-suffix=# Additionally read default groups with # appended as a suffix.
+
+  -?, --help          Display this help and exit.
+  -I, --help          Synonym for -?
+  --abort-source-on-error 
+                      Abort 'source filename' operations in case of errors
+  --auto-rehash       Enable automatic rehashing. One doesn't need to use
+                      'rehash' to get table and field completion, but startup
+                      and reconnecting may take a longer time. Disable with
+                      --disable-auto-rehash.
+                      (Defaults to on; use --skip-auto-rehash to disable.)
+  -A, --no-auto-rehash 
+                      No automatic rehashing. One has to use 'rehash' to get
+                      table and field completion. This gives a quicker start of
+                      mysql and disables rehashing on reconnect.
+  --auto-vertical-output 
+                      Automatically switch to vertical output mode if the
+                      result is wider than the terminal width.
+  -B, --batch         Don't use history file. Disable interactive behavior.
+                      (Enables --silent.)
+  --binary-as-hex     Print binary data as hex
+  --character-sets-dir=name 
+                      Directory for character set files.
+  --column-type-info  Display column type information.
+  -c, --comments      Preserve comments. Send comments to the server. The
+                      default is --skip-comments (discard comments), enable
+                      with --comments.
+  -C, --compress      Use compression in server/client protocol.
+  -#, --debug[=#]     This is a non-debug version. Catch this and exit.
+  --debug-check       Check memory and open file usage at exit.
+  -T, --debug-info    Print some debug info at exit.
+  -D, --database=name Database to use.
+  --default-character-set=name 
+                      Set the default character set.
+  --delimiter=name    Delimiter to be used.
+  -e, --execute=name  Execute command and quit. (Disables --force and history
+                      file.)
+  --enable-cleartext-plugin 
+                      Obsolete option. Exists only for MySQL compatibility.
+  -E, --vertical      Print the output of a query (rows) vertically.
+  -f, --force         Continue even if we get an SQL error. Sets
+                      abort-source-on-error to 0
+  -G, --named-commands 
+                      Enable named commands. Named commands mean this program's
+                      internal commands; see mysql> help . When enabled, the
+                      named commands can be used from any line of the query,
+                      otherwise only from the first line, before an enter.
+                      Disable with --disable-named-commands. This option is
+                      disabled by default.
+  -i, --ignore-spaces Ignore space after function names.
+  --init-command=name SQL Command to execute when connecting to MariaDB server.
+                      Will automatically be re-executed when reconnecting.
+  --local-infile      Enable/disable LOAD DATA LOCAL INFILE.
+  -b, --no-beep       Turn off beep on error.
+  -h, --host=name     Connect to host.
+  -H, --html          Produce HTML output.
+  -X, --xml           Produce XML output.
+  --line-numbers      Write line numbers for errors.
+                      (Defaults to on; use --skip-line-numbers to disable.)
+  -L, --skip-line-numbers 
+                      Don't write line number for errors.
+  -n, --unbuffered    Flush buffer after each query.
+  --column-names      Write column names in results.
+                      (Defaults to on; use --skip-column-names to disable.)
+  -N, --skip-column-names 
+                      Don't write column names in results.
+  --sigint-ignore     Ignore SIGINT (CTRL-C).
+  -o, --one-database  Ignore statements except those that occur while the
+                      default database is the one named at the command line.
+  --pager[=name]      Pager to use to display results. If you don't supply an
+                      option, the default pager is taken from your ENV variable
+                      PAGER. Valid pagers are less, more, cat [> filename],
+                      etc. See interactive help (\h) also. This option does not
+                      work in batch mode. Disable with --disable-pager. This
+                      option is disabled by default.
+  -p, --password[=name] 
+                      Password to use when connecting to server. If password is
+                      not given it's asked from the tty.
+  -W, --pipe          Use named pipes to connect to server.
+  -P, --port=#        Port number to use for connection or 0 for default to, in
+                      order of preference, my.cnf, $MYSQL_TCP_PORT,
+                      /etc/services, built-in default (3306).
+  --progress-reports  Get progress reports for long running commands (like
+                      ALTER TABLE)
+                      (Defaults to on; use --skip-progress-reports to disable.)
+  --prompt=name       Set the command line prompt to this value.
+  --protocol=name     The protocol to use for connection (tcp, socket, pipe).
+  -q, --quick         Don't cache result, print it row by row. This may slow
+                      down the server if the output is suspended. Doesn't use
+                      history file.
+  -r, --raw           Write fields without conversion. Used with --batch.
+  --reconnect         Reconnect if the connection is lost. Disable with
+                      --disable-reconnect. This option is enabled by default.
+                      (Defaults to on; use --skip-reconnect to disable.)
+  -s, --silent        Be more silent. Print results with a tab as separator,
+                      each row on new line.
+  -S, --socket=name   The socket file to use for connection.
+  --ssl               Enable SSL for connection (automatically enabled with
+                      other flags).
+  --ssl-ca=name       CA file in PEM format (check OpenSSL docs, implies
+                      --ssl).
+  --ssl-capath=name   CA directory (check OpenSSL docs, implies --ssl).
+  --ssl-cert=name     X509 cert in PEM format (implies --ssl).
+  --ssl-cipher=name   SSL cipher to use (implies --ssl).
+  --ssl-key=name      X509 key in PEM format (implies --ssl).
+  --ssl-crl=name      Certificate revocation list (implies --ssl).
+  --ssl-crlpath=name  Certificate revocation list path (implies --ssl).
+  --tls-version=name  TLS protocol version for secure connection.
+  --ssl-verify-server-cert 
+                      Verify server's "Common Name" in its cert against
+                      hostname used when connecting. This option is disabled by
+                      default.
+  -t, --table         Output in table format.
+  --tee=name          Append everything into outfile. See interactive help (\h)
+                      also. Does not work in batch mode. Disable with
+                      --disable-tee. This option is disabled by default.
+  -u, --user=name     User for login if not current user.
+  -U, --safe-updates  Only allow UPDATE and DELETE that uses keys.
+  -U, --i-am-a-dummy  Synonym for option --safe-updates, -U.
+  -v, --verbose       Write more. (-v -v -v gives the table output format).
+  -V, --version       Output version information and exit.
+  -w, --wait          Wait and retry if connection is down.
+  --connect-timeout=# Number of seconds before connection timeout.
+  --max-allowed-packet=# 
+                      The maximum packet length to send to or receive from
+                      server.
+  --net-buffer-length=# 
+                      The buffer size for TCP/IP and socket communication.
+  --select-limit=#    Automatic limit for SELECT when using --safe-updates.
+  --max-join-size=#   Automatic limit for rows in a join when using
+                      --safe-updates.
+  --secure-auth       Refuse client connecting to server if it uses old
+                      (pre-4.1.1) protocol.
+  --server-arg=name   Send embedded server this as a parameter.
+  --show-warnings     Show warnings after every statement.
+  --plugin-dir=name   Directory for client-side plugins.
+  --default-auth=name Default authentication client-side plugin to use.
+  --binary-mode       Binary mode allows certain character sequences to be
+                      processed as data that would otherwise be treated with a
+                      special meaning by the parser. Specifically, this switch
+                      turns off parsing of all client commands except \C and
+                      DELIMITER in non-interactive mode (i.e., when binary mode
+                      is combined with either 1) piped input, 2) the --batch
+                      mysql option, or 3) the 'source' command). Also, in
+                      binary mode, occurrences of '\r\n' and ASCII '\0' are
+                      preserved within strings, whereas by default, '\r\n' is
+                      translated to '\n' and '\0' is disallowed in user input.
+  --connect-expired-password 
+                      Notify the server that this client is prepared to handle
+                      expired password sandbox mode even if --batch was
+                      specified.
+
+Variables (--variable-name=value)
+and boolean options {FALSE|TRUE}  Value (after reading options)
+--------------------------------- ----------------------------------------
+abort-source-on-error             FALSE
+auto-rehash                       TRUE
+auto-vertical-output              FALSE
+binary-as-hex                     FALSE
+character-sets-dir                (No default value)
+column-type-info                  FALSE
+comments                          FALSE
+compress                          FALSE
+debug-check                       FALSE
+debug-info                        FALSE
+database                          (No default value)
+default-character-set             auto
+delimiter                         ;
+vertical                          FALSE
+force                             FALSE
+named-commands                    FALSE
+ignore-spaces                     FALSE
+init-command                      (No default value)
+local-infile                      FALSE
+no-beep                           FALSE
+host                              127.0.0.1
+html                              FALSE
+xml                               FALSE
+line-numbers                      TRUE
+unbuffered                        FALSE
+column-names                      TRUE
+sigint-ignore                     FALSE
+port                              51246
+progress-reports                  FALSE
+prompt                            \N [\d]> 
+protocol                          
+quick                             FALSE
+raw                               FALSE
+reconnect                         FALSE
+socket                            (No default value)
+ssl                               FALSE
+ssl-ca                            (No default value)
+ssl-capath                        (No default value)
+ssl-cert                          (No default value)
+ssl-cipher                        (No default value)
+ssl-key                           (No default value)
+ssl-crl                           (No default value)
+ssl-crlpath                       (No default value)
+tls-version                       (No default value)
+ssl-verify-server-cert            FALSE
+table                             FALSE
+user                              root
+safe-updates                      FALSE
+i-am-a-dummy                      FALSE
+connect-timeout                   0
+max-allowed-packet                16777216
+net-buffer-length                 16384
+select-limit                      1000
+max-join-size                     1000000
+secure-auth                       FALSE
+show-warnings                     FALSE
+plugin-dir                        (No default value)
+default-auth                      (No default value)
+binary-mode                       FALSE
+connect-expired-password          FALSE

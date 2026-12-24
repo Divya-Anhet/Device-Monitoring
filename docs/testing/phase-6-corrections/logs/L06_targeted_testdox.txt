@@ -1,0 +1,38 @@
+﻿2026-12-24T16:08:22.9388060+05:30
+PHPUnit 11.5.58 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.2.12
+Configuration: C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\phpunit.xml
+
+..................                                                18 / 18 (100%)
+
+Time: 00:11.057, Memory: 60.00 MB
+
+Android Experience (Tests\Feature\AndroidExperience)
+ ✔ Validates app scope permission types and policy conflicts
+ ✔ Kiosk recovery is device scoped revocable and expires
+
+Android Policy (Tests\Feature\AndroidPolicy)
+ ✔ Dashboard loads versioned policy forms and displays stale edit feedback
+ ✔ Stale edits and rollbacks cannot overwrite newer versions
+ ✔ Group delivery direct override rollback and removal
+ ✔ Api isolation https capabilities and failed recovery
+
+Organization Device Isolation (Tests\Feature\OrganizationDeviceIsolation)
+ ✔ Device inventory and direct management respect membership
+ ✔ Reports and exports exclude other organizations
+ ✔ Policy assignments and audit exports do not expose other devices
+ ✔ Other devices do not receive a managed devices identity on legacy enrollment conflict
+ ✔ Another device bearer cannot report a command result
+
+Phase6Hardening And Reporting (Tests\Feature\Phase6HardeningAndReporting)
+ ✔ Agent uninstall and prolonged offline raise security alerts
+ ✔ Android compliance and kiosk audit reports enforce org isolation and export csv
+ ✔ Kiosk lease timestamps are persisted and exposed in compliance
+ ✔ Compliance csv handles multiple chunks formulas filters and empty exports
+ ✔ Acknowledged offline alert stays open until the device recovers
+ ✔ Dynamic zones and locations block deletion when referenced
+ ✔ Rbac expired leases empty and large csv exports and asset code uniqueness
+
+OK (18 tests, 218 assertions)
+Exit code: 0

@@ -1,0 +1,13 @@
+﻿PHPUnit 11.5.58 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.2.12
+Configuration: C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\phpunit.xml
+
+...............................................................  63 / 159 ( 39%)
+............................................................... 126 / 159 ( 79%)
+.................................                               159 / 159 (100%)
+
+Time: 00:33.181, Memory: 68.00 MB
+
+OK (159 tests, 1966 assertions)
+Laravel exit: 0

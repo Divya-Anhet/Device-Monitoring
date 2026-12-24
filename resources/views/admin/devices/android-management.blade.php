@@ -2,6 +2,9 @@
     <section class="mx-auto max-w-3xl space-y-4 rounded-xl border border-slate-200 bg-white p-6">
         <a href="{{ route('admin.devices.show', $device) }}" class="text-sm font-semibold text-indigo-700">Back to device</a>
         <h1 class="text-xl font-semibold">{{ $device->name }} ? {{ $device->device_uid }}</h1>
+        @if (config('android_management.enterprise_apps_enabled') && config('android_management.policies_enabled'))
+            <a href="{{ route('admin.android-apps.index', $management->organization_id) }}" class="block text-sm font-semibold text-indigo-700">Enterprise Android apps and security</a>
+        @endif
         <dl class="space-y-2 text-sm">
             <div><dt class="font-semibold">Management enrollment</dt><dd>{{ ucfirst(str_replace('_', ' ', $management->state)) }}</dd></div>
             <div><dt class="font-semibold">Last management check-in</dt><dd>{{ $management->reported_at?->toIso8601String() ?? 'None' }}</dd></div>

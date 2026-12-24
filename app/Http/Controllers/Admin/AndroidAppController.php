@@ -1,0 +1,120 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\AndroidManagementEnrollment;
+use App\Models\DeviceCommand;
+use App\Models\ManagedApp;
+use App\Services\AndroidAppJobs;
+use App\Services\AndroidPolicySync;
+use App\Services\ApprovedAndroidApk;
+use App\Services\AuditLogger;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+
+class AndroidAppController extends Controller
+{
+    public function index(Request $request, string $organization, AndroidAppJobs $jobs, AndroidPolicySync $policy): View|JsonResponse
+    {
+        $this->authorizeOrg($request, $organization);
+        $apps = ManagedApp::where('organization_id', $organization)->orderBy('package_id')->orderByDesc('version_code')->paginate(25);
+        $devices = AndroidManagementEnrollment::where('organization_id', $organization)
+            ->with('device')->orderBy('device_id')->limit(200)->get();
+        $groups = DB::table('android_policy_groups')->where('organization_id', $organization)->orderBy('name')->limit(200)->get();
+        foreach ($devices as $enrollment) {
+            $jobs->expire($enrollment->device_id);
+        }
+        $policies = collect();
+        $compliance = collect();
+        $editPolicy = $editVersion = $versions = $policyDevices = $approvedPackages = $policyGroups = $policyCommands = null;
+        $policySettings = [];
+        if (! $request->expectsJson()) {
+            $policies = DB::table('android_policies')->where('organization_id', $organization)->orderBy('name')->get();
+            $policyGroups = DB::table('android_policy_groups')->where('organization_id', $organization)->orderBy('name')->get();
+            if ($request->filled('policy')) {
+                $editPolicy = $policies->firstWhere('id', $request->integer('policy'));
+                abort_unless($editPolicy, 404);
+                $history = DB::table('android_policy_versions')->where('policy_id', $editPolicy->id)->latest('version');
+                $editVersion = (clone $history)->first();
+                $versions = $history->simplePaginate(10, pageName: 'versions')->withQueryString();
+                $policySettings = json_decode($editVersion->settings, true, flags: JSON_THROW_ON_ERROR);
+            }
+            $policyDevices = AndroidManagementEnrollment::where('organization_id', $organization)->with('device')
+                ->orderBy('device_id')->simplePaginate(15, pageName: 'policy_devices')->withQueryString();
+            $compliance = $policy->complianceBatch($policyDevices->getCollection())->keyBy('device_id');
+            $approvedPackages = ManagedApp::where('organization_id', $organization)->select('package_id')->distinct()->orderBy('package_id')->get();
+            $policyCommands = DeviceCommand::where('type', AndroidPolicySync::COMMAND)->with('device')
+                ->whereIn('device_id', AndroidManagementEnrollment::where('organization_id', $organization)->select('device_id'))
+                ->latest('id')->simplePaginate(15, pageName: 'policy_history')->withQueryString();
+        }
+        $commands = DeviceCommand::where('type', AndroidAppJobs::TYPE)
+            ->whereIn('device_id', AndroidManagementEnrollment::where('organization_id', $organization)->select('device_id'))
+            ->latest('id')->paginate(25, pageName: 'history');
+
+        return $request->expectsJson()
+            ? response()->json(compact('apps', 'groups', 'commands'))
+            : view('admin.apps.android-enterprise', compact('apps', 'devices', 'groups', 'commands', 'organization', 'compliance', 'policies',
+                'editPolicy', 'editVersion', 'versions', 'policySettings', 'policyDevices', 'approvedPackages', 'policyGroups', 'policyCommands'));
+    }
+
+    public function upload(Request $request, string $organization, ApprovedAndroidApk $packages): JsonResponse|RedirectResponse
+    {
+        $this->authorizeOrg($request, $organization);
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'package_id' => ['required', 'string', 'max:191'],
+            'version_code' => ['required', 'integer', 'min:1'],
+            'sha256' => ['required', 'regex:/^[0-9a-f]{64}$/i'],
+            'apk' => ['required', 'file', 'max:102400'],
+        ]);
+        $app = $packages->ingest($organization, $request->file('apk'), $data, $request->user()->id);
+        AuditLogger::log('android_app.uploaded', $app, ['organization_id' => $organization, 'package_id' => $app->package_id]);
+
+        return $request->expectsJson() ? response()->json($app, 201) : back()->with('status', 'Approved APK uploaded.');
+    }
+
+    public function dispatch(Request $request, string $organization, int $app, AndroidAppJobs $jobs, AndroidPolicySync $policy): JsonResponse|RedirectResponse
+    {
+        $this->authorizeOrg($request, $organization);
+        $package = ManagedApp::where('organization_id', $organization)->findOrFail($app);
+        $data = $request->validate([
+            'target_type' => ['required', Rule::in(['device', 'group'])],
+            'target_id' => ['required', 'integer', 'min:1'],
+            'action' => ['required', Rule::in(['install', 'uninstall', 'block', 'unblock'])],
+        ]);
+        $commands = DB::transaction(function () use ($request, $organization, $policy, $jobs, $data, $package) {
+            $policy->lockOrganization($organization);
+            $this->authorizeOrg($request, $organization);
+            $targets = AndroidManagementEnrollment::where('organization_id', $organization);
+            if ($data['target_type'] === 'group') {
+                abort_unless(DB::table('android_policy_groups')->where('organization_id', $organization)
+                    ->where('id', $data['target_id'])->exists(), 404);
+                $targets->whereIn('device_id', DB::table('android_policy_devices')->where('group_id', $data['target_id'])->select('device_id'));
+            } else {
+                $targets->whereKey($data['target_id']);
+            }
+            $members = $targets->with('device')->limit(201)->get();
+            abort_if($members->isEmpty(), 404, 'No authorized target devices.');
+            abort_if($members->count() > 200, 422, 'Group deployment supports up to 200 devices per operation.');
+
+            return $members->map(fn ($member) => $jobs->enqueue($member, $package, $data['action'], $request->user()->id)->id);
+        }, 3);
+
+        return $request->expectsJson() ? response()->json(['commands' => $commands], 202) : back()->with('status', 'App action queued.');
+    }
+
+    private function authorizeOrg(Request $request, string $organization): void
+    {
+        abort_unless(config('android_management.enabled') && config('android_management.policies_enabled')
+            && config('android_management.enterprise_apps_enabled'), 404);
+        abort_unless($request->isSecure(), 403);
+        abort_unless($request->user()?->isSuperAdmin() && DB::table('android_management_memberships')
+            ->where('organization_id', $organization)->where('user_id', $request->user()->id)->exists(), 404);
+    }
+}
+

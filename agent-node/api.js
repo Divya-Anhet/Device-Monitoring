@@ -39,8 +39,9 @@ class ApiClient {
       ...(options.headers || {}),
     };
 
-    if (this.apiToken) {
-      headers['Authorization'] = `Bearer ${this.apiToken}`;
+    const sentToken = this.apiToken;
+    if (sentToken) {
+      headers['Authorization'] = `Bearer ${sentToken}`;
     }
 
     const { timeoutMs = 15000, signal, ...fetchOptions } = options;
@@ -53,7 +54,7 @@ class ApiClient {
     const data = await response.json().catch(() => null);
 
     if (!response.ok) {
-      if (response.status === 401 && this.apiToken && this.onUnauthorized) {
+      if (response.status === 401 && sentToken && sentToken === this.apiToken && this.onUnauthorized) {
         Promise.resolve(this.onUnauthorized(endpoint)).catch(() => {});
       }
       const err = new Error(data?.message || `HTTP ${response.status} ${response.statusText}`);

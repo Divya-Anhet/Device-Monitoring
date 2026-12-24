@@ -1,6 +1,8 @@
 <?php
 
+use App\Http\Controllers\Admin\AndroidAppController;
 use App\Http\Controllers\Admin\AndroidManagementEnrollmentController;
+use App\Http\Controllers\Admin\AndroidPolicyController;
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\DashboardController;
@@ -46,9 +48,11 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('/zones', [PlacementMasterController::class, 'zones'])->name('zones');
             Route::post('/zones', [PlacementMasterController::class, 'storeZone'])->name('zones.store');
             Route::patch('/zones/{zone}', [PlacementMasterController::class, 'updateZone'])->name('zones.update');
+            Route::delete('/zones/{zone}', [PlacementMasterController::class, 'destroyZone'])->name('zones.destroy');
             Route::get('/locations', [PlacementMasterController::class, 'locations'])->name('locations');
             Route::post('/locations', [PlacementMasterController::class, 'storeLocation'])->name('locations.store');
             Route::patch('/locations/{location}', [PlacementMasterController::class, 'updateLocation'])->name('locations.update');
+            Route::delete('/locations/{location}', [PlacementMasterController::class, 'destroyLocation'])->name('locations.destroy');
         });
 
         // Device Management & Enrollment
@@ -99,6 +103,28 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/apps', [ManagedAppController::class, 'store'])->name('apps.store');
         Route::delete('/apps/{managedApp}', [ManagedAppController::class, 'destroy'])->name('apps.destroy');
 
+        Route::prefix('android-apps/{organization}')->where(['organization' => '[0-9a-fA-F-]{36}'])->group(function () {
+            Route::get('/', [AndroidAppController::class, 'index'])->name('android-apps.index');
+            Route::post('/', [AndroidAppController::class, 'upload'])->name('android-apps.upload');
+            Route::post('{app}/commands', [AndroidAppController::class, 'dispatch'])->whereNumber('app')->name('android-apps.dispatch');
+        });
+        Route::get('android-policy/organizations', [AndroidPolicyController::class, 'organizations']);
+        Route::prefix('android-policy/{organization}')->where(['organization' => '[0-9a-fA-F-]{36}'])->group(function () {
+            Route::get('/', [AndroidPolicyController::class, 'index']);
+            Route::get('policies/{policy}/versions', [AndroidPolicyController::class, 'versions'])->whereNumber('policy');
+            Route::post('policies', [AndroidPolicyController::class, 'store']);
+            Route::put('policies/{policy}', [AndroidPolicyController::class, 'update'])->whereNumber('policy');
+            Route::post('policies/{policy}/rollback', [AndroidPolicyController::class, 'rollback'])->whereNumber('policy');
+            Route::post('groups', [AndroidPolicyController::class, 'storeGroup']);
+            Route::put('groups/{group}/assignment', [AndroidPolicyController::class, 'assignGroup'])->whereNumber('group');
+            Route::put('devices/{device}/assignment', [AndroidPolicyController::class, 'assignDevice'])->whereNumber('device');
+            Route::post('experience', [AndroidPolicyController::class, 'saveExperience']);
+            Route::post('devices/{device}/kiosk-deactivate', [AndroidPolicyController::class, 'deactivateKiosk'])->whereNumber('device');
+            Route::post('devices/{device}/kiosk-recovery', [AndroidPolicyController::class, 'issueKioskRecovery'])->whereNumber('device');
+            Route::post('devices/{device}/retry', [AndroidPolicyController::class, 'retry'])->whereNumber('device');
+            Route::get('compliance', [AndroidPolicyController::class, 'compliance']);
+        });
+
         // Policy Profiles
         Route::get('/policies', [PolicyProfileController::class, 'index'])->name('policies.index');
         Route::post('/policies', [PolicyProfileController::class, 'store'])->name('policies.store');
@@ -119,6 +145,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('/device-activity', [ReportController::class, 'deviceActivity'])->name('device-activity');
             Route::get('/employee-activity', [ReportController::class, 'employeeActivity'])->name('employee-activity');
             Route::get('/screen-time', [ReportController::class, 'screenTime'])->name('screen-time');
+            Route::get('/android-compliance', [ReportController::class, 'androidCompliance'])->name('android-compliance');
+            Route::get('/android-kiosk-audit', [ReportController::class, 'androidKioskAudit'])->name('android-kiosk-audit');
         });
 
         // Audit Logs

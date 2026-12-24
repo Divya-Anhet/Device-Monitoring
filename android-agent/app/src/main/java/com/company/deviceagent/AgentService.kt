@@ -21,6 +21,7 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
@@ -188,6 +189,7 @@ class AgentService : Service() {
 
     private suspend fun loop() {
         var interval = 30
+        var policySyncJob: Job? = null
         DeviceOwnerSetup.apply(this)
         ScreenTimeCollector.register(this)
         var nextInventorySyncAt = 0L
@@ -234,6 +236,7 @@ class AgentService : Service() {
                         interval = maxOf(30, json.optInt("heartbeat_interval", 30))
                         updateOfflineGraceFromHeartbeat(json)
                     }
+                    ManagedKiosk.check(this)
                     Store.supportConsentVersion = json.optInt("support_consent_version")
                     if (json.has("consent_valid")) {
                         Store.consentValid = json.optBoolean("consent_valid", false)
@@ -241,10 +244,26 @@ class AgentService : Service() {
                     if (json.has("consent_version")) {
                         Store.consentVersion = json.optInt("consent_version", Store.consentVersion)
                     }
+                    if (json.optJSONObject("android_management")?.optBoolean("policy_sync") == true &&
+                        policySyncJob?.isActive != true
+                    ) {
+                        policySyncJob = scope.launch {
+                            runCatching {
+                                ManagedPolicySync.checkIn(this@AgentService)
+                                if (json.optJSONObject("android_management")?.optBoolean("app_sync") == true &&
+                                    Store.hasManagedEnrollment && EnterprisePackages.runOne(this@AgentService)
+                                ) {
+                                    syncInstalledApps()
+                                }
+                            }
+                                .onFailure { Log.w(TAG, "Android policy check-in will retry", it) }
+                        }
+                    }
                     val policyObj = json.optJSONObject("policy")
                     PolicyManager.applyFromHeartbeat(this, policyObj)
                     LocationCollector.collectIfDue(this, policyObj)
                     val session = json.optJSONObject("screen_session")
+                        ?.takeUnless { EnterpriseSecurity.screenCaptureBlocked(this) }
                     val notified = withContext(Dispatchers.Main) {
                         RemoteSupportActivity.update(this@AgentService, json.optJSONObject("remote_support"))
                         ScreenShareRequests.update(this@AgentService, session)

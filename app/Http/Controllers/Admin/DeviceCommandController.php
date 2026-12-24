@@ -91,7 +91,7 @@ class DeviceCommandController extends Controller
                 'ttl_seconds' => $ttl,
             ];
         } elseif (in_array($type, ['install_app', 'uninstall_app'], true)) {
-            $managedApp = ManagedApp::find($request->validated('managed_app_id'));
+            $managedApp = ManagedApp::whereNull('organization_id')->find($request->validated('managed_app_id'));
             if (! $managedApp || $managedApp->platform !== $device->platform) {
                 return back()->with('error', 'Selected managed app is not compatible with this device platform.');
             }

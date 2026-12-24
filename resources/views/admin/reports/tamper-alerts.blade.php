@@ -35,6 +35,7 @@
                         <option value="">All</option>
                         <option value="open" {{ request('state') === 'open' ? 'selected' : '' }}>Open</option>
                         <option value="acknowledged" {{ request('state') === 'acknowledged' ? 'selected' : '' }}>Acknowledged</option>
+                        <option value="resolved" {{ request('state') === 'resolved' ? 'selected' : '' }}>Resolved</option>
                     </select>
                 </div>
                 <div class="flex items-end gap-2">
@@ -68,14 +69,16 @@
                                 <td class="px-6 py-4 text-xs">{{ $rec->message }}</td>
                                 <td class="px-6 py-4 text-xs">{{ $rec->detected_at?->format('M d, Y H:i:s') }}</td>
                                 <td class="px-6 py-4">
-                                    @if ($rec->acknowledged_at)
+                                    @if ($rec->resolved_at)
+                                        <span class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">Resolved</span>
+                                    @elseif ($rec->acknowledged_at)
                                         <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">Acknowledged</span>
                                     @else
                                         <span class="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-600/20">Open</span>
                                     @endif
                                 </td>
                                 <td class="px-6 py-4 text-right">
-                                    @if (! $rec->acknowledged_at)
+                                    @if (! $rec->acknowledged_at && ! $rec->resolved_at)
                                         <form method="POST" action="{{ route('admin.security-alerts.acknowledge', $rec) }}">
                                             @csrf
                                             <button type="submit" class="rounded-md bg-amber-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-amber-700">Acknowledge</button>

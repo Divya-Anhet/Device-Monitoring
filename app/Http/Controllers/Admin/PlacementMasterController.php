@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Device;
 use App\Models\Location;
 use App\Models\Zone;
 use App\Services\AuditLogger;
@@ -84,5 +85,35 @@ class PlacementMasterController extends Controller
         });
 
         return redirect()->route('admin.masters.locations')->with('status', 'Location updated.');
+    }
+
+    public function destroyZone(Zone $zone): RedirectResponse
+    {
+        if ($zone->locations()->exists() || Device::where('zone_id', $zone->id)->exists()) {
+            return redirect()->route('admin.masters.zones')
+                ->withErrors(['zone' => 'Cannot delete a zone that has locations or assigned devices.']);
+        }
+
+        DB::transaction(function () use ($zone) {
+            AuditLogger::log('zone_deleted', $zone, ['name' => $zone->name]);
+            $zone->delete();
+        });
+
+        return redirect()->route('admin.masters.zones')->with('status', 'Zone deleted.');
+    }
+
+    public function destroyLocation(Location $location): RedirectResponse
+    {
+        if (Device::where('location_id', $location->id)->exists()) {
+            return redirect()->route('admin.masters.locations')
+                ->withErrors(['location' => 'Cannot delete a location that has assigned devices.']);
+        }
+
+        DB::transaction(function () use ($location) {
+            AuditLogger::log('location_deleted', $location, ['zone_id' => $location->zone_id, 'name' => $location->name]);
+            $location->delete();
+        });
+
+        return redirect()->route('admin.masters.locations')->with('status', 'Location deleted.');
     }
 }

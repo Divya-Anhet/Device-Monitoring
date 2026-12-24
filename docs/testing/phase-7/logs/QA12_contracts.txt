@@ -1,0 +1,66 @@
+﻿2026-12-24T16:34:53.5866620+05:30
+PHPUnit 11.5.58 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.2.12
+Configuration: C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\phpunit.xml
+
+......................................                            38 / 38 (100%)
+
+Time: 00:19.709, Memory: 68.00 MB
+
+Android Experience (Tests\Feature\AndroidExperience)
+ ✔ Validates app scope permission types and policy conflicts
+ ✔ Kiosk recovery is device scoped revocable and expires
+
+Android Management Enrollment (Tests\Feature\AndroidManagementEnrollment)
+ ✔ Issued ticket enrolls once and owner status requires authenticated check in
+ ✔ Expiration rotation and organization membership are enforced
+ ✔ Recovery preserves the record rejects other hardware and rotates credentials
+ ✔ Qr requires https and a valid signing checksum
+ ✔ Legacy enrollment remains available only to unbound records
+
+Android Policy (Tests\Feature\AndroidPolicy)
+ ✔ Dashboard loads versioned policy forms and displays stale edit feedback
+ ✔ Stale edits and rollbacks cannot overwrite newer versions
+ ✔ Group delivery direct override rollback and removal
+ ✔ Api isolation https capabilities and failed recovery
+
+Android Support (Tests\Feature\AndroidSupport)
+ ✔ Heartbeat returns platform specific interval and conditional payload
+ ✔ Android restart requires the agent to report device owner support
+ ✔ Android removal revokes reporting and immediately marks the device offline
+ ✔ Android device stays online longer and scheduler respects platform thresholds
+ ✔ Android provisioning qr renders on token banner and labels are platform neutral
+ ✔ Android provisioning qr is hidden when feature flag is false
+ ✔ Android screen view requires fresh interactive consent and discards frames on stop
+ ✔ Unlock clears locked badge when agent reports unlocked state
+
+Organization Device Isolation (Tests\Feature\OrganizationDeviceIsolation)
+ ✔ Device inventory and direct management respect membership
+ ✔ Reports and exports exclude other organizations
+ ✔ Policy assignments and audit exports do not expose other devices
+ ✔ Other devices do not receive a managed devices identity on legacy enrollment conflict
+ ✔ Another device bearer cannot report a command result
+
+Phase6Hardening And Reporting (Tests\Feature\Phase6HardeningAndReporting)
+ ✔ Agent uninstall and prolonged offline raise security alerts
+ ✔ Android compliance and kiosk audit reports enforce org isolation and export csv
+ ✔ Kiosk lease timestamps are persisted and exposed in compliance
+ ✔ Compliance csv handles multiple chunks formulas filters and empty exports
+ ✔ Acknowledged offline alert stays open until the device recovers
+ ✔ Dynamic zones and locations block deletion when referenced
+ ✔ Rbac expired leases empty and large csv exports and asset code uniqueness
+
+Remote Support (Tests\Feature\RemoteSupport)
+ ✔ Feature is disabled by default and does not change heartbeat payload
+ ✔ Android invitation requires consent and audits handoff and native connection separately
+ ✔ Windows can decline and an expired request cannot be approved
+
+Wipe And Managed App (Tests\Feature\WipeAndManagedApp)
+ ✔ Wipe device is hidden and blocked when temporarily disabled
+ ✔ Wipe requires super admin device name and password and logs audit
+ ✔ Expired wipe command is not delivered on heartbeat
+ ✔ Managed app catalog validation and deployment audit
+
+OK (38 tests, 533 assertions)
+Exit code: 0

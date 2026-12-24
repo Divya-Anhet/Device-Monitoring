@@ -15,7 +15,13 @@ class ManagedApp extends Model
         '{8d6e4a2c-9f3b-4e1c-b7d5-3a82f190e4d1}',
     ];
 
+    protected $hidden = ['apk_path'];
+
     protected $fillable = [
+        'organization_id',
+        'version_code',
+        'signer_sha256',
+        'apk_path',
         'name',
         'platform',
         'package_id',

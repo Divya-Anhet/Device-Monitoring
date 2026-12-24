@@ -34,6 +34,7 @@ class ScreenSession extends Model
         'lock_active' => 'Device locked by administrator',
         'agent_stopped' => 'Agent stopped',
         'indicator_unavailable' => 'Sharing indicator unavailable',
+        'capture_blocked_by_policy' => 'Android screen capture policy prevented viewing',
         'capture_failed' => 'Android screen capture failed',
         'frame_stream_lost' => 'The Android device stopped sending screen frames',
         'approval_scope_changed' => 'Device assignment or authorization changed',

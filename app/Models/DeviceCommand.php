@@ -17,6 +17,8 @@ class DeviceCommand extends Model
     use HasFactory;
 
     public const TYPE_LABELS = [
+        'android_app_action' => 'Android App Deployment',
+        'android_policy_sync' => 'Android Policy Sync',
         'lock' => 'Lock Device',
         'unlock' => 'Unlock Device',
         'restart' => 'Restart Device',

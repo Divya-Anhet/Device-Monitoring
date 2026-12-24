@@ -1,0 +1,68 @@
+2026-12-24T04:42:16.387Z P303 Android 14 AOSP disposable emulator: existing enrollment and Device Owner verified.
+2026-12-24T04:42:20.165Z P303 Admin HTTPS: policy version 1 and group created, group policy and device membership assigned.
+2026-12-24T04:42:25.570Z P303 Admin HTTPS compliance=compliant desiredVersion=1 command=1 observed={"disable_camera":false,"block_unknown_sources":false}
+2026-12-24T04:42:26.176Z P303 Updated policy to version 2 with camera and unknown-source restrictions enabled.
+2026-12-24T04:43:02.680Z P303 Admin HTTPS compliance=compliant desiredVersion=2 command=2 observed={"disable_camera":true,"block_unknown_sources":true}
+2026-12-24T04:43:02.780Z P303 enabled Android DPM: disableCamera=false
+2026-12-24T04:43:06.966Z P303 BLOCKED spawnSync C:\Users\bhuva\AppData\Local\Android\Sdk\platform-tools\adb.exe ENOBUFS
+2026-12-24T04:43:41.392Z P303 Android 14 AOSP disposable emulator: existing enrollment and Device Owner verified.
+2026-12-24T04:43:41.918Z P303 Resuming at verified version 2 after increasing the ADB screenshot buffer.
+2026-12-24T04:43:42.478Z P303 Admin HTTPS compliance=compliant desiredVersion=2 command=2 observed={"disable_camera":true,"block_unknown_sources":true}
+2026-12-24T04:43:45.789Z Emulator screenshot P303_Emulator_Unknown_Sources_Restricted
+2026-12-24T04:43:46.360Z P303 Rollback published version 3 using version 1 settings.
+2026-12-24T04:44:11.072Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:44:13.008Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:44:14.950Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:44:17.291Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:44:19.278Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:44:21.559Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:44:23.543Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:44:25.469Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:44:27.901Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:44:29.837Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:44:32.114Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:44:34.160Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:44:36.524Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:44:38.904Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:44:40.993Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:44:43.190Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:44:45.533Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:44:47.692Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:44:49.873Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:44:52.398Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:44:54.458Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:44:56.730Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:44:58.832Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:45:00.800Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:45:02.909Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:45:05.193Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:45:07.384Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:45:09.458Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:45:11.776Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:45:13.986Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:45:16.688Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:45:19.093Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:45:21.363Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:45:23.693Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:45:26.025Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:45:28.254Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:45:30.493Z P303 Native readback reports noncompliant {"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}
+2026-12-24T04:45:32.203Z P303 Last API compliance: {"status":"noncompliant","version":3,"result":{"observed":{"disable_camera":true,"block_unknown_sources":false},"operation_failed":false}}
+2026-12-24T04:45:32.204Z P303 BLOCKED Native policy did not become compliant
+2026-12-24T04:46:33.521Z P303 Android 14 AOSP disposable emulator: existing enrollment and Device Owner verified.
+2026-12-24T04:46:38.290Z P303 Authorized retry after camera rollback readback failure; queued command 4.
+2026-12-24T04:46:43.032Z P303 Admin HTTPS compliance=compliant desiredVersion=3 command=4 observed={"disable_camera":false,"block_unknown_sources":false}
+2026-12-24T04:47:18.946Z P303 Admin HTTPS compliance=compliant desiredVersion=4 command=5 observed={"disable_camera":true,"block_unknown_sources":true}
+2026-12-24T04:47:22.852Z Emulator screenshot P303_Emulator_Unknown_Sources_Restricted
+2026-12-24T04:47:23.249Z P303 Rollback published version 5 using version 1 settings.
+2026-12-24T04:47:53.226Z P303 Admin HTTPS compliance=compliant desiredVersion=5 command=6 observed={"disable_camera":false,"block_unknown_sources":false}
+2026-12-24T04:47:57.495Z Emulator screenshot P303_Emulator_Device_Owner_After_Rollback
+2026-12-24T04:48:01.079Z P303 Second organization authenticated as Super Admin; cross-organization compliance read returned 404.
+2026-12-24T04:48:36.434Z P303 Android 14 AOSP disposable emulator: existing enrollment and Device Owner verified.
+2026-12-24T04:49:07.460Z P306 Final APK installed on the Android 14 Device Owner emulator.
+2026-12-24T04:49:08.543Z P303 Admin HTTPS compliance=compliant desiredVersion=5 command=6 observed={"disable_camera":false,"block_unknown_sources":false}
+2026-12-24T04:49:18.768Z P303 Admin HTTPS compliance=compliant desiredVersion=6 command=7 observed={"disable_camera":true,"block_unknown_sources":true}
+2026-12-24T04:49:21.229Z P303 Rollback published version 7 using version 1 settings.
+2026-12-24T04:49:51.805Z P303 Admin HTTPS compliance=compliant desiredVersion=7 command=8 observed={"disable_camera":false,"block_unknown_sources":false}
+2026-12-24T04:49:57.441Z Emulator screenshot P303_Emulator_Device_Owner_After_Rollback
+2026-12-24T04:50:01.724Z P303 Second organization authenticated as Super Admin; cross-organization compliance read returned 404.

@@ -781,6 +781,11 @@ namespace DeviceAgentService
 
                     proc.WaitForExit();
                     Log("WARN", "agent.js exited with code " + proc.ExitCode);
+                    if (proc.ExitCode == 78)
+                    {
+                        Log("WARN", "Administrator re-enrollment is required. The agent will resume after authorized service re-enrollment.");
+                        return;
+                    }
                 }
                 catch (Exception ex)
                 {

@@ -71,8 +71,13 @@
                             <tr>
                                 <td class="break-words px-4 py-3 font-medium text-slate-900">{{ $record->name }}</td>
                                 <td class="px-4 py-3 text-slate-600">{{ $isLocation ? $record->zone->name : $record->locations_count }}</td>
-                                <td class="px-4 py-3 text-right">
+                                <td class="px-4 py-3 text-right space-x-3">
                                     <a href="{{ route($route, ['edit' => $record->id]) }}" aria-label="Edit {{ $record->name }}" class="font-semibold text-indigo-700">Edit</a>
+                                    <form method="POST" action="{{ route($route . '.destroy', $record) }}" class="inline">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" aria-label="Delete {{ $record->name }}" class="font-semibold text-rose-700">Delete</button>
+                                    </form>
                                 </td>
                             </tr>
                         @empty

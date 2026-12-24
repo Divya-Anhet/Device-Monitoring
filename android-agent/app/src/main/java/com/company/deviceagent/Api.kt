@@ -12,6 +12,8 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /** Same REST contract as the Windows agent: /api/v1/devices/... with Bearer dvt_ token. */
@@ -81,6 +83,52 @@ object Api {
     private fun managementPost(server: String, endpoint: String, body: JSONObject): Res {
         check(ManagedProvisioning.isTrustedServer(server, BuildConfig.SERVER_URL))
         return send(base(server) + endpoint, endpoint, body.toString().toRequestBody(JSON), null, managementHttp)
+    }
+
+    fun syncAndroidPolicy() = managedPolicyPost("/android-policy/sync", JSONObject().put("protocol", 3))
+
+    fun reportKioskExit(version: Long, reason: String) =
+        managedPolicyPost("/android-policy/kiosk-exit", JSONObject().put("version_id", version).put("reason", reason))
+
+    fun reportAndroidPolicy(command: Long, result: JSONObject) =
+        managedPolicyPost("/android-policy/commands/$command/result", result)
+
+    private fun managedPolicyPost(endpoint: String, body: JSONObject): Res {
+        val server = Store.serverUrl
+        check(ManagedProvisioning.isTrustedServer(server, BuildConfig.SERVER_URL))
+        return send(base(server) + endpoint, "/android-policy", body.toString().toRequestBody(JSON), Store.deviceToken, managementHttp)
+    }
+
+    fun pollEnterpriseApp() = managedPolicyPost("/android-apps/sync", JSONObject())
+
+    fun reportEnterpriseApp(id: Long, result: JSONObject) = managedPolicyPost("/android-apps/$id/result", result)
+
+    fun downloadEnterpriseApp(id: Long, target: File, expected: String): Boolean {
+        val server = Store.serverUrl
+        check(ManagedProvisioning.isTrustedServer(server, BuildConfig.SERVER_URL))
+        val request = Request.Builder().url(base(server) + "/android-apps/$id/download")
+            .header("Authorization", "Bearer "+Store.deviceToken).get().build()
+        val max = 100L * 1024 * 1024
+        val digest = MessageDigest.getInstance("SHA-256")
+        managementHttp.newCall(request).execute().use { response ->
+            val body = response.body ?: return false
+            if (!response.isSuccessful || body.contentLength() > max) return false
+            var count = 0L
+            body.byteStream().use { input ->
+                target.outputStream().use { output ->
+                    val buffer = ByteArray(32 * 1024)
+                    while (true) {
+                        val size = input.read(buffer)
+                        if (size == -1) break
+                        count += size
+                        if (count > max) return false
+                        digest.update(buffer, 0, size)
+                        output.write(buffer, 0, size)
+                    }
+                }
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) } == expected
     }
 
     fun supportStatus() = send(base() + "/status", "/status", null, Store.deviceToken, http)

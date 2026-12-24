@@ -1,0 +1,8 @@
+﻿2026-12-24T15:05:27.7890598+05:30
+Disposable emulator fixture forward upgrade
+
+   INFO  Running migrations.  
+
+  2026_12_24_000005_add_kiosk_lease_timestamps .......................................................... 25.99ms DONE
+
+Exit code: 0

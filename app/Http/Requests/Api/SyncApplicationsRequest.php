@@ -27,6 +27,8 @@ class SyncApplicationsRequest extends FormRequest
         return [
             'applications' => ['required', 'array'],
             'applications.*.name' => ['required', 'string', 'max:255'],
+            'applications.*.package_id' => ['nullable', 'string', 'max:191'],
+            'applications.*.version_code' => ['nullable', 'integer', 'min:0'],
             'applications.*.version' => ['nullable', 'string', 'max:100'],
             'applications.*.publisher' => ['nullable', 'string', 'max:255'],
             'applications.*.installed_at' => ['nullable', 'date'],

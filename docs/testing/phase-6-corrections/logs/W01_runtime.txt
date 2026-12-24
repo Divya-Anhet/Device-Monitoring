@@ -1,0 +1,3 @@
+﻿2026-12-24T15:53:53.2884414+05:30
+Valid service heartbeat → revoked 401 → runtime DPAPI cleanup → authorized setup → new heartbeat: PASS
+Exit code: 0

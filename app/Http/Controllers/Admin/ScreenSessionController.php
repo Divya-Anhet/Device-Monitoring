@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Device;
 use App\Models\ScreenSession;
 use App\Models\DeviceSupportConsent;
+use App\Services\AndroidPolicySync;
 use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -35,6 +36,16 @@ class ScreenSessionController extends Controller
             return $this->errorResponse($request, 'Device is currently locked by an administrator.');
         }
 
+        $captureBlocked = false;
+        if ($device->platform === 'android') {
+            $observed = $device->commands()->where('type', AndroidPolicySync::COMMAND)->whereNotNull('completed_at')
+                ->latest('id')->value('result_message');
+            $captureBlocked = ($device->capabilities['screen_capture_blocked'] ?? false)
+                || (data_get(json_decode($observed ?? '', true), 'observed.disable_screen_capture') === true);
+        }
+        if ($captureBlocked) {
+            return $this->errorResponse($request, 'Screen viewing is unavailable while the Android screen capture policy is active.');
+        }
         if (! $device->reportedScreenView()) {
             return $this->errorResponse($request, 'Screen viewing is unavailable. The Android agent must report readiness.');
         }

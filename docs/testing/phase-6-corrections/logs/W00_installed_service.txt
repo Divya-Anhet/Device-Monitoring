@@ -1,0 +1,8 @@
+﻿2026-12-24T16:08:37.3549202+05:30
+SCM service: DeviceMonitoringAgent
+SCM state: Running
+SCM account: LocalSystem
+Observed child images: node.exe, node.exe
+Service wrapper data directory default: C:\ProgramData\DeviceAgent
+Service wrapper passes DEVICE_MONITORING_DATA_DIR to agent.js --service.
+Installed service was inspected only. Runtime verification uses a separate child process and disposable storage.

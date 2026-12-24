@@ -1,0 +1,32 @@
+﻿2026-12-24T16:30:39.3164288+05:30
+Artifact: app-release-unsigned.apk
+SHA-256: 36C75FB28FCFA52109E8ED176646B8A11FB438EB662EE9B2FEAD1BA4DF6DD608
+package: name='com.company.deviceagent' versionCode='8' versionName='1.0.7' platformBuildVersionName='14' platformBuildVersionCode='34' compileSdkVersion='34' compileSdkVersionCodename='14'
+sdkVersion:'26'
+targetSdkVersion:'34'
+DOES NOT VERIFY
+ERROR: Missing META-INF/MANIFEST.MF
+Signature verification exit: 1
+Artifact: dm7-qa-debug.apk
+SHA-256: 178E11703DE7F8D8E5C2C3A9E7EEC9F308F6F3C650B96DF79538F7EA20A144C8
+package: name='com.company.deviceagent' versionCode='8' versionName='1.0.7' platformBuildVersionName='14' platformBuildVersionCode='34' compileSdkVersion='34' compileSdkVersionCodename='14'
+sdkVersion:'26'
+targetSdkVersion:'34'
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): false
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: C=US, O=Android, CN=Android Debug
+Signer #1 certificate SHA-256 digest: 5880c8c49a0d98c9190cf8349ffe0a60e71dfe2035901c37292ffc5e734b14d2
+Signer #1 certificate SHA-1 digest: 4c26bb58b569c86b0d9c3b3f67ec5801768b2d94
+Signer #1 certificate MD5 digest: f7516192c5fa6d7836f03c9b44c16ff9
+Signer #1 key algorithm: RSA
+Signer #1 key size (bits): 2048
+Signer #1 public key SHA-256 digest: ff403945da606acbd4d620cc2ad0d4020a54bfaaaf42ee5954bbfb5942c14a58
+Signer #1 public key SHA-1 digest: d4ff967669b1c718db5654f5e8611079dff4373c
+Signer #1 public key MD5 digest: 4efe0ebfa86b485db726dd44721c9c3a
+Signature verification exit: 0

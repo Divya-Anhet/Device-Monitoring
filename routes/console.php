@@ -63,6 +63,7 @@ Artisan::command('monitoring:detect-offline-devices', function () {
         // Find enrolled devices whose last_seen_at is older than the platform threshold
         $devices = Device::where('platform', $platform)
             ->where('status', 'enrolled')
+            ->whereNull('uninstalled_at')
             ->where(function ($q) use ($threshold) {
                 $q->whereNull('last_seen_at')
                     ->orWhere('last_seen_at', '<', $threshold);
@@ -99,6 +100,24 @@ Artisan::command('monitoring:detect-offline-devices', function () {
                 $offlineDetected++;
             }
         }
+    }
+
+    $longOfflineHours = max(1, (int) config('monitoring.long_offline_hours', 24));
+    $prolongedThreshold = now()->subHours($longOfflineHours);
+    $prolongedDevices = Device::where('status', 'enrolled')
+        ->whereNull('uninstalled_at')
+        ->whereNotNull('last_seen_at')
+        ->where('last_seen_at', '<', $prolongedThreshold)
+        ->get();
+
+    foreach ($prolongedDevices as $device) {
+        SecurityAlert::raiseOnce(
+            $device,
+            'prolonged_offline',
+            "Device [{$device->device_uid}] has been offline for over {$longOfflineHours} hours.",
+            'high',
+            ['last_seen_at' => $device->last_seen_at?->toIso8601String(), 'threshold_hours' => $longOfflineHours]
+        );
     }
 
     $this->info("Detected and recorded {$offlineDetected} offline devices.");

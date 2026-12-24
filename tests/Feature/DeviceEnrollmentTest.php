@@ -483,4 +483,37 @@ class DeviceEnrollmentTest extends TestCase
         $this->assertEquals(1, $stats['online_devices']);
         $this->assertEquals(1, $stats['offline_devices']);
     }
+
+    public function test_heartbeat_records_online_transition_after_a_logged_outage(): void
+    {
+        $plainToken = 'dvt_reconnect_probe_token_001';
+        $device = Device::factory()->enrolled()->create([
+            'employee_id' => $this->employee->id,
+            'platform' => 'windows',
+            'api_token_hash' => hash('sha256', $plainToken),
+            'last_seen_at' => now()->subMinutes(15),
+        ]);
+
+        DeviceStatusLog::create([
+            'device_id' => $device->id,
+            'status' => 'offline',
+            'changed_at' => now()->subMinutes(10),
+        ]);
+
+        $response = $this->withToken($plainToken)
+            ->postJson('/api/v1/devices/heartbeat', [
+                'os_name' => 'Windows 11 Pro',
+                'os_version' => '24H2',
+            ]);
+
+        $response->assertOk();
+
+        $latest = DeviceStatusLog::where('device_id', $device->id)
+            ->latest('changed_at')
+            ->latest('id')
+            ->first();
+
+        $this->assertNotNull($latest);
+        $this->assertSame('online', $latest->status);
+    }
 }

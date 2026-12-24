@@ -1,0 +1,92 @@
+﻿
+> device-monitoring-agent-windows@1.0.5 test
+> node test_setup_server.js && node test_activity_resilience.js && node test_lock_manager.js && node test_screen_manager.js && node test_single_instance.js
+
+--- Testing Agent Local Setup Server & Fixed Server URL ---
+Γ£ô Test 0: Server URL precedence (env > config > build_config > fallback) passes
+[05:34:31] [INFO] Setup server listening on http://127.0.0.1:7878/setup
+Γ£ô Test 1: GET /setup serves transparency policy, readonly Server URL, and token form
+Γ£ô Test 2: DNS Rebinding Protection (Host header check) passes (403)
+Γ£ô Test 3: Origin header check rejects external POST with 403
+Γ£ô Test 4: Token format validation rejects non-matching tokens with 422
+Γ£ô Test 5: Token-only enrollment uses fixed serverUrl and succeeds
+
+--- ALL SETUP SERVER UNIT TESTS PASSED ---
+--- Testing Activity Truncation & 422 Poison-Pill Resilience ---
+Γ£ô Test 1: Truncation respects exact Form Request max lengths and appends "..."
+Γ£ô Test 2: ActivityQueue rescues oversized stuck items on load & preserves client_event_id
+[05:34:32] [WARN] [Test] Rejected 1 invalid activities to rejected_activities.json after 422; continuing remaining batch.
+[05:34:32] [INFO] [Test] Activities uploaded: accepted=2, duplicates=0 (remaining in queue: 0)
+Γ£ô Test 3: Local 422 poison-pill moves unsendable item to rejected_activities.json and uploads valid items
+[05:34:32] [WARN] [TestServer422] Rejected 1 server-rejected (422) activities to rejected_activities.json; continuing remaining batch.
+[05:34:32] [INFO] [TestServer422] Activities uploaded: accepted=1, duplicates=0 (remaining in queue: 0)
+Γ£ô Test 4: Server-index 422 moves offending item to rejected_activities.json and uploads rest
+[05:34:32] [DEBUG] Closed app focus: [Google Chrome] - 1983872s
+[05:34:32] [INFO] Session event detected: [login] for user [SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS...]
+Γ£ô Test 5: WindowTracker & SessionMonitor truncate, extract bare process_name, and filter system processes
+
+--- ALL ACTIVITY RESILIENCE TESTS PASSED ---
+[05:34:41] [INFO] Started lock overlay (PID: 40001)
+[05:34:41] [WARN] Lock overlay exited unexpectedly while locked; respawning...
+[05:34:42] [INFO] Started lock overlay (PID: 40002)
+[05:34:42] [INFO] Started lock overlay (PID: 40003)
+[05:34:42] [INFO] Rejected offline unlock attempt because server is reachable
+[05:34:42] [INFO] Invalid offline unlock attempt
+[05:34:42] [INFO] Invalid offline unlock attempt
+[05:34:42] [INFO] Invalid offline unlock attempt
+[05:34:42] [INFO] Invalid offline unlock attempt
+[05:34:42] [INFO] Max wrong offline unlock attempts reached; lockout enabled for 60s
+[05:34:42] [INFO] Started lock overlay (PID: 40004)
+[05:34:42] [INFO] Stopped lock overlay (PID: 40004)
+[05:34:42] [INFO] Verified offline HMAC unlock locally; queued unlock event for reconnect sync
+[05:34:42] [INFO] Flushing 1 queued offline unlock event(s) before heartbeat...
+[05:34:42] [WARN] Failed to upload offline unlock event; keeping queued for retry (503 Unavailable)
+[05:34:42] [INFO] Flushing 1 queued offline unlock event(s) before heartbeat...
+[05:34:42] [INFO] Server returned should_relock=true for offline unlock event -> re-locking immediately
+[05:34:42] [INFO] Started lock overlay (PID: 40005)
+[05:34:42] [INFO] Stopped lock overlay (PID: 40005)
+[05:34:42] [INFO] Started lock overlay (PID: 40006)
+[05:34:42] [INFO] Stopped lock overlay (PID: 40006)
+[05:34:42] [INFO] Verified offline HMAC unlock locally; queued unlock event for reconnect sync
+[05:34:42] [INFO] Flushing 1 queued offline unlock event(s) before heartbeat...
+[05:34:42] [INFO] Offline unlock event acknowledged by server
+[05:34:42] [INFO] Received remote command #77: [restart]
+[05:34:42] [INFO] Initiated Windows restart (30s) for command #77
+[05:34:42] [DEBUG] Ignoring already processed command #77
+ALL LOCK MANAGER UNIT TESTS PASSED
+[05:34:42] [INFO] Starting authorized screen viewing stream for session #20
+[05:34:42] [INFO] Uploading screen frame for session #20 {"bytes":4,"capture_ms":0}
+[05:34:42] [INFO] Screen frame upload succeeded for session #20 {"http_status":200,"duration_ms":2,"total_ms":2,"bytes":4,"frame_count":null}
+[05:34:42] [INFO] Uploading screen frame for session #20 {"bytes":4,"capture_ms":0}
+[05:34:42] [INFO] Screen frame upload succeeded for session #20 {"http_status":200,"duration_ms":2,"total_ms":2,"bytes":4,"frame_count":null}
+[05:34:42] [INFO] Server requested stop for screen session #20
+[05:34:42] [INFO] Starting authorized screen viewing stream for session #30
+[05:34:42] [INFO] Uploading screen frame for session #30 {"bytes":4,"capture_ms":0}
+[05:34:42] [INFO] Screen frame upload succeeded for session #30 {"http_status":200,"duration_ms":2,"total_ms":2,"bytes":4,"frame_count":null}
+[05:34:42] [INFO] Local max_duration reached for screen session #30; stopping.
+[05:34:42] [INFO] Starting authorized screen viewing stream for session #31
+[05:34:42] [INFO] Uploading screen frame for session #31 {"bytes":4,"capture_ms":0}
+[05:34:42] [INFO] Screen frame upload succeeded for session #31 {"http_status":200,"duration_ms":1,"total_ms":1,"bytes":4,"frame_count":null}
+[05:34:42] [INFO] Starting authorized screen viewing stream for session #40
+[05:34:42] [INFO] Uploading screen frame for session #40 {"bytes":4,"capture_ms":0}
+[05:34:42] [ERROR] Screen frame upload failed for session #40: HTTP 500 Internal Server Error {"http_status":500,"duration_ms":2,"total_ms":2}
+[05:34:42] [INFO] Uploading screen frame for session #40 {"bytes":4,"capture_ms":0}
+[05:34:42] [INFO] Screen frame upload succeeded for session #40 {"http_status":200,"duration_ms":8,"total_ms":8,"bytes":4,"frame_count":2}
+[05:34:42] [INFO] Starting authorized screen viewing stream for session #50
+[05:34:42] [INFO] Uploading screen frame for session #50 {"bytes":4,"capture_ms":0}
+[05:34:42] [INFO] Screen frame upload succeeded for session #50 {"http_status":200,"duration_ms":1,"total_ms":1,"bytes":4,"frame_count":null}
+[05:34:42] [INFO] Starting authorized screen viewing stream for session #51
+[05:34:42] [INFO] Uploading screen frame for session #51 {"bytes":4,"capture_ms":0}
+[05:34:42] [INFO] Screen frame upload succeeded for session #51 {"http_status":200,"duration_ms":2,"total_ms":2,"bytes":4,"frame_count":null}
+[05:34:42] [INFO] Employee clicked Stop on screen indicator for session #51
+[05:34:42] [INFO] Starting authorized screen viewing stream for session #54
+[05:34:42] [INFO] Starting authorized screen viewing stream for session #60
+[05:34:42] [INFO] Uploading screen frame for session #60 {"bytes":4,"capture_ms":0}
+[05:34:42] [INFO] Screen frame upload succeeded for session #60 {"http_status":200,"duration_ms":1,"total_ms":1,"bytes":4,"frame_count":null}
+ALL SCREEN MANAGER UNIT TESTS PASSED
+ALL SINGLE INSTANCE UNIT TESTS PASSED
+Windows exit: 0
+[05:34:43] [INFO] Started Windows RustDesk remote session #101 (ID: 123456789)
+[05:34:43] [INFO] Ended Windows RustDesk session #101 and rotated password
+test_remote_support_ipc.js passed
+Windows IPC exit: 0

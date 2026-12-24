@@ -14,7 +14,7 @@ class ManagedAppController extends Controller
 {
     public function index(): View
     {
-        $apps = ManagedApp::with('creator')->orderBy('platform')->orderBy('name')->get();
+        $apps = ManagedApp::whereNull('organization_id')->with('creator')->orderBy('platform')->orderBy('name')->get();
 
         return view('admin.apps.index', compact('apps'));
     }
@@ -63,6 +63,7 @@ class ManagedAppController extends Controller
 
     public function destroy(ManagedApp $managedApp): RedirectResponse
     {
+        abort_unless($managedApp->organization_id === null, 404);
         $meta = [
             'name' => $managedApp->name,
             'platform' => $managedApp->platform,

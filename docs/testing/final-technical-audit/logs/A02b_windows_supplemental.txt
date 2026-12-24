@@ -1,0 +1,63 @@
+﻿2026-12-24T15:18:36.3087284+05:30
+TEST test_policy_manager.js
+--- Testing Windows PolicyManager (Mocked Registry) ---
+✓ Test 1: Chrome & Edge URLBlocklist and Incognito/InPrivate registry ops generated
+✓ Test 2: PolicyManager applies registry ops, reports status, and caches version
+[09:48:14] [33m[WARN][0m Policy registry op failed (HKLM\SOFTWARE\Policies\Google\Chrome\IncognitoModeAvailability): Mock reg failure
+[09:48:14] [33m[WARN][0m Policy registry op failed (HKLM\SOFTWARE\Policies\Microsoft\Edge\InPrivateModeAvailability): Mock reg failure
+✓ Test 3: Partial registry failure reports per-setting status
+--- ALL POLICY MANAGER TESTS PASSED ---
+test_policy_manager.js exit: 0
+TEST test_phase2_ipc_helper.js
+--- Phase 2 Tests: IPC, Helper Liveness, Fast User Switching, Reboot, Pipe Rejection ---
+✓ Test 1: Strict IPC schema, size limits, and rate limits pass
+[09:48:14] [33m[WARN][0m Disconnecting locked Windows session 1 (helper_exited_while_locked)
+[09:48:14] [33m[WARN][0m Disconnecting locked Windows session 1 (helper_heartbeat_timeout)
+[09:48:14] [33m[WARN][0m Disconnecting locked Windows session 1 (helper_exited_while_locked)
+[09:48:14] [33m[WARN][0m Disconnecting locked Windows session 1 (helper_heartbeat_timeout)
+[09:48:14] [33m[WARN][0m Disconnecting locked Windows session 1 (helper_exited_while_locked)
+[09:48:14] [33m[WARN][0m Disconnecting locked Windows session 1 (helper_heartbeat_timeout)
+[09:48:14] [33m[WARN][0m Disconnecting locked Windows session 1 (helper_exited_while_locked)
+[09:48:14] [33m[WARN][0m Disconnecting locked Windows session 1 (helper_heartbeat_timeout)
+[09:48:14] [33m[WARN][0m Disconnecting locked Windows session 1 (helper_exited_while_locked)
+[09:48:15] [33m[WARN][0m Disconnecting locked Windows session 1 (helper_heartbeat_timeout)
+✓ Test 2: Repeated helper kill and suspend while locked triggers disconnect & re-lock (5 cycles)
+✓ Test 3: Fast user switching & single-helper-per-session lock pass
+[09:48:15] [32m[INFO][0m Started lock overlay (PID: 1)
+[09:48:15] [32m[INFO][0m Started lock overlay (PID: 2)
+@@IPC_OUT@@{"type":"set_lock_state","locked":true}
+[09:48:15] [32m[INFO][0m Invalid offline unlock attempt
+[09:48:15] [32m[INFO][0m Invalid offline unlock attempt
+[09:48:15] [32m[INFO][0m Invalid offline unlock attempt
+[09:48:15] [32m[INFO][0m Invalid offline unlock attempt
+[09:48:15] [32m[INFO][0m Max wrong offline unlock attempts reached; lockout enabled for 60s
+✓ Test 4: Reboot while locked & service-side offline unlock rate-limiting pass
+✓ Test 5: Unauthorized second process rejected by C# named pipe PID check
+--- ALL PHASE 2 TESTS PASSED ---
+test_phase2_ipc_helper.js exit: 0
+TEST test_phase1_secrets_service.js
+--- Phase 1 Tests: DPAPI CurrentUser Secrets & C# Service Pipe ---
+✓ Test 1: DpapiSecretStore stores api_token & device_secret with CurrentUser scope
+✓ Test 2: agent.js strips api_token from config.json and enforces SYSTEM service --re-enroll
+✓ Test 3: DeviceAgentService.exe compiled to temp & --test-pipe passed
+--- ALL PHASE 1 TESTS PASSED ---
+test_phase1_secrets_service.js exit: 0
+TEST test_phase3_migration_uninstall.js
+--- Phase 3 Tests: Multi-Profile Migration, ACLs, Upgrade & Admin Uninstall ---
+✓ Test 1: Multi-profile legacy migration purges old tokens/secrets/lock_state
+✓ Test 2: ProgramData ACLs restrict access strictly to SYSTEM & Administrators
+✓ Test 3: DeviceAgent.iss upgrade, admin uninstall, and UAC elevation verified
+✓ Test 4: Tray icon, monitoring policy, and unloaded NTUSER.DAT cleanup verified
+--- ALL PHASE 3 TESTS PASSED ---
+test_phase3_migration_uninstall.js exit: 0
+TEST test_wipe_and_app_deploy.js
+--- Testing Windows Wipe (Mocked) & Managed App Deployment ---
+[09:48:36] [32m[INFO][0m Received remote command #1: [wipe]
+[09:48:36] [32m[INFO][0m Received remote command #2: [wipe]
+[09:48:36] [32m[INFO][0m Received remote command #3: [wipe]
+[09:48:36] [32m[INFO][0m Received remote command #4: [wipe]
+✓ Tests 1-4: Windows wipe flag, TTL, edition check, and pre-wipe success status pass
+[09:48:36] [32m[INFO][0m Installed managed app [GoodApp]
+✓ Tests 5-6: Agent uninstall protection, SHA-256 check, signature check, and silent install pass
+--- ALL WIPE & MANAGED APP TESTS PASSED ---
+test_wipe_and_app_deploy.js exit: 0

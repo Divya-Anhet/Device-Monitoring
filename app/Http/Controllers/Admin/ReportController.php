@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AndroidManagementEnrollment;
+use App\Models\AuditLog;
 use App\Models\Device;
 use App\Models\DeviceActivity;
 use App\Models\DeviceCommand;
@@ -12,6 +14,7 @@ use App\Models\Employee;
 use App\Models\RemoteSession;
 use App\Models\ScreenSession;
 use App\Models\SecurityAlert;
+use App\Services\AndroidPolicySync;
 use App\Services\CsvExportService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -425,9 +428,11 @@ class ReportController extends Controller
             ->when($request->filled('alert_type'), fn ($q) => $q->where('alert_type', $request->alert_type))
             ->when($request->filled('state'), function ($q) use ($request) {
                 if ($request->state === 'open') {
-                    $q->whereNull('acknowledged_at');
+                    $q->whereNull('acknowledged_at')->whereNull('resolved_at');
                 } elseif ($request->state === 'acknowledged') {
-                    $q->whereNotNull('acknowledged_at');
+                    $q->whereNotNull('acknowledged_at')->whereNull('resolved_at');
+                } elseif ($request->state === 'resolved') {
+                    $q->whereNotNull('resolved_at');
                 }
             })
             ->latest('detected_at')
@@ -436,7 +441,7 @@ class ReportController extends Controller
         if ($request->input('export') === 'csv') {
             return CsvExportService::stream(
                 'tamper_alerts_report_' . now()->format('Ymd_His') . '.csv',
-                ['ID', 'Device', 'Device UID', 'Type', 'Severity', 'Message', 'Detected At', 'Acknowledged At', 'Acknowledged By'],
+                ['ID', 'Device', 'Device UID', 'Type', 'Severity', 'Message', 'Detected At', 'Acknowledged At', 'Acknowledged By', 'Resolved At'],
                 function ($writer) use ($query, $timezone) {
                     $query->chunk(500, function ($records) use ($writer, $timezone) {
                         foreach ($records as $item) {
@@ -448,8 +453,9 @@ class ReportController extends Controller
                                 ucfirst($item->severity),
                                 $item->message,
                                 $item->detected_at?->copy()->timezone($timezone)->toIso8601String(),
-                                $item->acknowledged_at?->copy()->timezone($timezone)->toIso8601String() ?? 'Open',
+                                $item->acknowledged_at?->copy()->timezone($timezone)->toIso8601String() ?? '',
                                 $item->acknowledger?->name ?? '—',
+                                $item->resolved_at?->copy()->timezone($timezone)->toIso8601String() ?? '',
                             ]);
                         }
                     });
@@ -603,5 +609,160 @@ class ReportController extends Controller
         $records = $query->paginate(20)->withQueryString();
 
         return view('admin.reports.screen-time', compact('records', 'devices', 'employees'));
+    }
+
+    /**
+     * Report 12: Android Enterprise Compliance Report (with organization isolation and CSV export).
+     */
+    public function androidCompliance(Request $request, AndroidPolicySync $sync): View|StreamedResponse
+    {
+        $user = $request->user();
+        $organizations = $user?->isSuperAdmin()
+            ? DB::table('android_management_organizations as org')
+                ->join('android_management_memberships as m', 'm.organization_id', '=', 'org.id')
+                ->where('m.user_id', $user->id)
+                ->orderBy('org.name')
+                ->get(['org.id', 'org.name'])
+            : collect();
+
+        $orgIds = $organizations->pluck('id')->all();
+        $selectedOrg = $request->input('organization_id');
+        if ($selectedOrg && ! in_array($selectedOrg, $orgIds, true)) {
+            abort(404);
+        }
+
+        $orgNames = $organizations->pluck('name', 'id');
+
+        $query = AndroidManagementEnrollment::with('device')
+            ->when(empty($orgIds), fn ($q) => $q->whereRaw('1 = 0'))
+            ->when(! empty($orgIds), fn ($q) => $q->whereIn('organization_id', $selectedOrg ? [$selectedOrg] : $orgIds))
+            ->orderBy('device_id');
+
+        $rows = $query->lazyById(200, 'device_id')->chunk(200)->flatMap(function ($batch) use ($sync, $orgNames) {
+            $enrollments = $batch->collect();
+            $snapshots = $sync->complianceBatch($enrollments)->keyBy('device_id');
+
+            return $enrollments->map(function (AndroidManagementEnrollment $enrollment) use ($snapshots, $orgNames) {
+                $compliance = $snapshots->get($enrollment->device_id);
+                $observed = $compliance['last_result']['observed'] ?? [];
+                $errors = $compliance['last_result']['errors'] ?? [];
+
+                return (object) [
+                    'organization_name' => $orgNames->get($enrollment->organization_id, $enrollment->organization_id),
+                    'device_name' => $enrollment->device?->name ?? 'Unknown',
+                    'device_uid' => $compliance['device_uid'],
+                    'desired_policy_id' => $compliance['desired_policy_id'],
+                    'desired_version' => $compliance['desired_version'],
+                    'status' => $compliance['status'],
+                    'kiosk_mode' => $compliance['kiosk_enforcement']['mode'] ?? 'Unknown',
+                    'runtime_permissions_applied' => $observed['runtime_permissions_applied'] ?? null,
+                    'application_rules_applied' => $observed['application_rules_applied'] ?? null,
+                    'errors' => is_array($errors) ? implode('; ', $errors) : '',
+                    'last_result_at' => $compliance['last_result_at'],
+                ];
+            });
+        })->when($request->filled('status'), fn ($c) => $c->where('status', $request->status))->values();
+
+        if ($request->input('export') === 'csv') {
+            return CsvExportService::stream(
+                'android_compliance_report_' . now()->format('Ymd_His') . '.csv',
+                ['Organization', 'Device', 'Device UID', 'Policy ID', 'Version', 'Status', 'Kiosk Mode', 'Permissions Applied', 'App Rules Applied', 'Errors', 'Last Reported At'],
+                function ($writer) use ($rows) {
+                    foreach ($rows as $row) {
+                        $writer([
+                            $row->organization_name,
+                            $row->device_name,
+                            $row->device_uid,
+                            $row->desired_policy_id,
+                            $row->desired_version,
+                            $row->status,
+                            $row->kiosk_mode,
+                            $row->runtime_permissions_applied === null ? '' : ($row->runtime_permissions_applied ? 'Yes' : 'No'),
+                            $row->application_rules_applied === null ? '' : ($row->application_rules_applied ? 'Yes' : 'No'),
+                            $row->errors,
+                            $row->last_result_at?->toIso8601String() ?? '',
+                        ]);
+                    }
+                }
+            );
+        }
+
+        $page = \Illuminate\Pagination\Paginator::resolveCurrentPage();
+        $perPage = 25;
+        $records = new \Illuminate\Pagination\Paginator(
+            $rows->skip(($page - 1) * $perPage)->take($perPage + 1)->collect(),
+            $perPage,
+            $page,
+            ['path' => $request->url()],
+        );
+
+        return view('admin.reports.android-compliance', [
+            'rows' => $records->withQueryString(),
+            'organizations' => $organizations,
+        ]);
+    }
+
+    /**
+     * Report 13: Android Kiosk & Policy Audit Report (with organization isolation and CSV export).
+     */
+    public function androidKioskAudit(Request $request): View|StreamedResponse
+    {
+        $user = $request->user();
+        $organizations = $user?->isSuperAdmin()
+            ? DB::table('android_management_organizations as org')
+                ->join('android_management_memberships as m', 'm.organization_id', '=', 'org.id')
+                ->where('m.user_id', $user->id)
+                ->orderBy('org.name')
+                ->get(['org.id', 'org.name'])
+            : collect();
+
+        $orgIds = $organizations->pluck('id')->all();
+        $selectedOrg = $request->input('organization_id');
+        if ($selectedOrg && ! in_array($selectedOrg, $orgIds, true)) {
+            abort(404);
+        }
+
+        $targetOrgs = $selectedOrg ? [$selectedOrg] : $orgIds;
+
+        $query = AuditLog::with('user')
+            ->where('action', 'like', 'android_policy.%')
+            ->when(empty($targetOrgs), fn ($q) => $q->whereRaw('1 = 0'))
+            ->when(! empty($targetOrgs), function ($q) use ($targetOrgs) {
+                $q->where(function ($inner) use ($targetOrgs) {
+                    foreach ($targetOrgs as $orgId) {
+                        $inner->orWhere('meta->organization_id', $orgId);
+                    }
+                });
+            })
+            ->when($request->filled('action'), fn ($q) => $q->where('action', $request->action))
+            ->when($request->filled('from'), fn ($q) => $q->whereDate('created_at', '>=', $request->from))
+            ->when($request->filled('to'), fn ($q) => $q->whereDate('created_at', '<=', $request->to))
+            ->latest('id');
+
+        if ($request->input('export') === 'csv') {
+            return CsvExportService::stream(
+                'android_kiosk_audit_report_' . now()->format('Ymd_His') . '.csv',
+                ['ID', 'Action', 'Actor', 'Target Type', 'Target ID', 'Metadata', 'Timestamp'],
+                function ($writer) use ($query) {
+                    $query->chunk(500, function ($records) use ($writer) {
+                        foreach ($records as $log) {
+                            $writer([
+                                $log->id,
+                                $log->action,
+                                $log->user?->name ?? 'System',
+                                $log->target_type,
+                                $log->target_id,
+                                json_encode($log->meta ?? []),
+                                $log->created_at?->toIso8601String(),
+                            ]);
+                        }
+                    });
+                }
+            );
+        }
+
+        $records = $query->paginate(25)->withQueryString();
+
+        return view('admin.reports.android-kiosk-audit', compact('records', 'organizations'));
     }
 }

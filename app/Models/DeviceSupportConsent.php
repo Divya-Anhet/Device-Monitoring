@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasOrganizationDeviceScope;
 use Illuminate\Database\Eloquent\Model;
 
 class DeviceSupportConsent extends Model
 {
+    use HasOrganizationDeviceScope;
+
     public const VERSION = 1;
 
     public $timestamps = false;

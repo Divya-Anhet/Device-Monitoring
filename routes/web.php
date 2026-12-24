@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\AndroidManagementEnrollmentController;
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\DashboardController;
@@ -54,6 +55,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/devices/{device}/live', [DeviceController::class, 'live'])->name('devices.live');
         Route::post('/devices/{device}/revoke', [DeviceController::class, 'revoke'])->name('devices.revoke');
         Route::post('/devices/{device}/acknowledge-uninstall', [DeviceController::class, 'acknowledgeUninstall'])->name('devices.acknowledge-uninstall');
+        Route::get('/devices/{device}/android-management', [AndroidManagementEnrollmentController::class, 'show'])->name('devices.android-management');
+        Route::post('/devices/{device}/android-management/ticket', [AndroidManagementEnrollmentController::class, 'issue'])
+            ->middleware('throttle:10,1')->name('devices.android-management.issue');
         Route::post('/devices/{device}/reset-enrollment', [DeviceController::class, 'resetEnrollment'])->name('devices.reset-enrollment');
         Route::patch('/devices/{device}/asset-code', [DeviceController::class, 'updateAssetCode'])->name('devices.asset-code.update');
         Route::post('/devices/{device}/reassign', [DeviceController::class, 'reassign'])->name('devices.reassign');

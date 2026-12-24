@@ -15,7 +15,9 @@ class SecurityHeadersMiddleware
 
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
-        $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
+        if (! $response->headers->has('Referrer-Policy')) {
+            $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
+        }
 
         if ($request->isSecure() || app()->isProduction() || env('FORCE_HTTPS', false)) {
             $maxAge = (int) env('HSTS_MAX_AGE', 31536000);

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasOrganizationDeviceScope;
 use Database\Factories\DeviceInstalledApplicationFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -9,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class DeviceInstalledApplication extends Model
 {
+    use HasOrganizationDeviceScope;
+
     /** @use HasFactory<DeviceInstalledApplicationFactory> */
     use HasFactory;
 

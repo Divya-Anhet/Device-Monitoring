@@ -23,7 +23,7 @@ object Store {
     private fun migrateLegacyServerUrl() {
         val current = serverUrl.trim()
         val target = BuildConfig.SERVER_URL.trim().trimEnd('/')
-        if (enrolled && target.startsWith("https://", ignoreCase = true) &&
+        if (enrolled && !hasManagedEnrollment && target.startsWith("https://", ignoreCase = true) &&
             (current.contains("52.66.178.114") ||
                 current.contains("deicemonitoring.duckdns.org") ||
                 !current.startsWith("https://", ignoreCase = true))
@@ -41,6 +41,18 @@ object Store {
     var deviceToken: String get() = s("token"); set(v) = s("token", v)
     var deviceUid: String get() = s("uid"); set(v) = s("uid", v)
     var deviceUser: String get() = s("user"); set(v) = s("user", v)
+    var managementOrganization: String get() = s("management_organization"); set(v) = s("management_organization", v)
+    var managementState: String get() = s("management_state"); set(v) = s("management_state", v)
+    val hasManagedEnrollment get() = managementState.isNotBlank()
+
+    fun saveManagedEnrollment(server: String, token: String, uid: String): Boolean =
+        sp.edit()
+            .putString("server", server)
+            .putString("token", token)
+            .putString("uid", uid)
+            .putString("management_state", "awaiting_check_in")
+            .commit()
+
     var pendingServer: String get() = s("p_server"); set(v) = s("p_server", v)
     var pendingToken: String get() = s("p_token"); set(v) = s("p_token", v)
     var openPkg: String get() = s("open_pkg"); set(v) = s("open_pkg", v)
@@ -139,6 +151,7 @@ object Store {
     }
 
     fun clearEnrollment() {
+        managementState = ""
         deviceToken = ""
         deviceUid = ""
         BrowserEventQueue.clear()

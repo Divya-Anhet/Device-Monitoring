@@ -1,0 +1,22 @@
+PHPUnit 11.5.58 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.2.12
+Configuration: C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\phpunit.xml
+
+..F                                                                 3 / 3 (100%)
+
+Time: 00:02.149, Memory: 48.00 MB
+
+Temporary Phase2Evidence (Tests\Feature\TemporaryPhase2Evidence)
+ ✔ Managed routes are disabled when flag is off
+ ✔ Pilot app commands are blocked with no command queued
+ ✘ Legacy view still lacks cross organization visibility isolation
+   │
+   │ TC041 cross-organization legacy device page should be denied.
+   │ Failed asserting that an array contains 200.
+   │
+   │ C:\Users\bhuva\AppData\Local\Temp\dm-phase2-evidence-20270109\TemporaryPhase2EvidenceTest.php:65
+   │
+
+FAILURES!
+Tests: 3, Assertions: 10, Failures: 1.

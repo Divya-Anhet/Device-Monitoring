@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasOrganizationDeviceScope;
 use App\Services\AuditLogger;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -9,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class SecurityAlert extends Model
 {
+    use HasOrganizationDeviceScope;
+
     use HasFactory;
 
     public const TYPE_LABELS = [

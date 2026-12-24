@@ -52,7 +52,8 @@ object DeviceOwnerSetup {
      * TODO: Validate real remote OS keyguard unlock flow under full Android Enterprise Device Owner.
      */
     fun apply(c: Context) {
-        if (!isOwner(c)) return
+        // Provisioning foundation uses the existing admin receiver without applying legacy hardening.
+        if (!Store.enrolled || Store.hasManagedEnrollment || !isOwner(c)) return
         val d = dpm(c); val a = admin(c); val pkg = c.packageName
         runCatching { d.setLockTaskPackages(a, arrayOf(pkg)) }
         if (Build.VERSION.SDK_INT >= 28) runCatching {

@@ -52,5 +52,8 @@ object SysInfo {
             .put("os_version", Build.VERSION.RELEASE)
             .put("locked_state", Store.adminLocked)
             .put("current_username", Store.deviceUser)
+            .apply {
+                if (Store.hasManagedEnrollment) put("android_management", ManagedProvisioning.snapshot(c))
+            }
     }
 }

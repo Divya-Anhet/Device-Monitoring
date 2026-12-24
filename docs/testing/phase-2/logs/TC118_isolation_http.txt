@@ -1,0 +1,15 @@
+2026-12-23T10:40:33.039Z BLOCKED Error Page load failed
+2026-12-23T10:41:34.084Z BLOCKED Error Page load failed at /admin/login
+2026-12-23T10:43:28.356Z Authorized detail response 200
+2026-12-23T10:43:28.358Z TC118 Authorized legacy device detail HTTP 200
+2026-12-23T10:43:31.235Z Screenshot TC118_Authorized_Device_Detail_HTTP_200.png
+2026-12-23T10:43:32.374Z BLOCKED AssertionError The input did not match the regular expression /^DEV-[A-Z0-9]{8}$/. Input:
+2026-12-23T10:44:54.829Z Authorized detail response 200
+2026-12-23T10:44:54.831Z TC118 Authorized legacy device detail HTTP 200
+2026-12-23T10:44:57.259Z Screenshot TC118_Authorized_Device_Detail_HTTP_200.png
+2026-12-23T10:44:58.972Z BLOCKED AssertionError The "string" argument must be of type string. Received type undefined (undefined)
+2026-12-23T10:47:14.716Z Authorized detail response 200
+2026-12-23T10:47:14.720Z TC118 Authorized legacy device detail HTTP 200
+2026-12-23T10:47:16.712Z Screenshot TC118_Authorized_Device_Detail_HTTP_200.png
+2026-12-23T10:47:19.773Z TC119 Organization B member legacy device detail HTTP 404; dedicated enrollment page HTTP 404
+2026-12-23T10:47:21.373Z Screenshot TC119_Unauthorized_Device_Detail_HTTP_404.png

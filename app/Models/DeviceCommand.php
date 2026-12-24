@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasOrganizationDeviceScope;
 use Database\Factories\DeviceCommandFactory;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -10,6 +11,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class DeviceCommand extends Model
 {
+    use HasOrganizationDeviceScope;
+
     /** @use HasFactory<DeviceCommandFactory> */
     use HasFactory;
 

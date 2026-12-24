@@ -1,0 +1,10 @@
+2026-12-23T10:37:40.312Z TC023 Android management authorization saved. Issue the enrollment ticket through the dashboard.
+2026-12-23T10:37:43.614Z Screenshot TC114_Native_Enrollment_QR_Redacted.png
+2026-12-23T10:37:44.242Z TC115 Verified emulator AVD and Android API 34; Device Agent is Device Owner
+2026-12-23T10:38:13.274Z Screenshot TC116_Native_Awaiting_Check_In.png
+2026-12-23T10:38:16.293Z Screenshot TC115_Emulator_Native_Registration.png
+2026-12-23T10:38:46.622Z Screenshot TC117_Native_Enrolled_Heartbeat.png
+2026-12-23T10:38:48.572Z Screenshot TC117_Emulator_Device_Owner.png
+2026-12-23T10:38:48.578Z TC117 Native management heartbeat confirmed, existing UID matched
+2026-12-23T10:39:14.179Z BLOCKED Error Page load failed
+2026-12-23T10:47:33.2435289+00:00 Refreshed native owner screen capture after reopening Device Agent

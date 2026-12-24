@@ -264,6 +264,7 @@ class MainActivity : Activity() {
                 Ui.text(
                     this,
                     "Enrolled: ${Store.deviceUid}\nServer: ${Store.serverUrl}\n" +
+                        (if (Store.hasManagedEnrollment) "Management enrollment: ${Store.managementState.replace('_', ' ')}\n" else "") +
                         "Device Owner: ${DeviceOwnerSetup.isOwner(this)} | Locked: ${Store.effectiveLocked} " +
                         "(admin=${Store.adminLocked}, grace=${Store.graceLocked})\n" +
                         "Offline Unlock: $offlineUnlockStatus"
@@ -283,7 +284,9 @@ class MainActivity : Activity() {
             return
         }
         // Manual enrollment (Level 1 / sideload / testing). Server URL is fixed at build time via BuildConfig.SERVER_URL.
-        val token = Ui.input(this, "ENROLL-XXXX-XXXX-XXXX", Store.pendingToken)
+        val token = Ui.input(this, "Enrollment code or management ticket", Store.pendingToken).apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
         val consent = CheckBox(this).apply { text = "I have read the notice below" }
         val err = Ui.text(this, "", 14f)
 
@@ -331,9 +334,10 @@ class MainActivity : Activity() {
             } else {
                 BuildConfig.SERVER_URL
             }
+            val enteredToken = token.text.toString().trim()
             err.text = "Enrolling..."
             Thread {
-                val e = Enroller.enroll(this, token.text.toString(), selectedServer)
+                val e = Enroller.enroll(this, enteredToken, selectedServer)
                 runOnUiThread { if (e == null) render() else err.text = e }
             }.start()
         })

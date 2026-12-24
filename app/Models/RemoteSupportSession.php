@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasOrganizationDeviceScope;
 use Illuminate\Database\Eloquent\Model;
 
 class RemoteSupportSession extends Model
 {
+    use HasOrganizationDeviceScope;
+
     public const OPEN = ['requested', 'approved', 'handed_off'];
 
     protected $fillable = [

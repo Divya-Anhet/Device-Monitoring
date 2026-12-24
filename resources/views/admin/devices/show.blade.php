@@ -358,6 +358,11 @@
             </div>
         @endif
 
+        @if (config('android_management.enabled') && $device->platform === 'android'
+            && \App\Models\AndroidManagementEnrollment::find($device->id)?->permits(auth()->user()))
+            <a href="{{ route('admin.devices.android-management', $device) }}" class="inline-flex text-sm font-semibold text-indigo-700">Android management enrollment</a>
+        @endif
+
         <!-- One-Time Token Generation Banner -->
         @if (session('plain_enrollment_token'))
             <div class="rounded-xl bg-gradient-to-r from-indigo-900 to-slate-900 text-white p-6 shadow-lg border border-indigo-700">

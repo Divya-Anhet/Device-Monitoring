@@ -1,3 +1,7 @@
+import java.net.URI
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -50,6 +54,69 @@ android {
     kotlinOptions { jvmTarget = "21" }
     kotlin {
         jvmToolchain(21)
+    }
+}
+
+
+abstract class GenerateEmulatorTrustResources : DefaultTask() {
+    @get:Optional
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val caCertificate: RegularFileProperty
+
+    @get:Input
+    abstract val serverUrl: Property<String>
+
+    @get:OutputDirectory
+    abstract val resources: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val output = resources.get().asFile
+        output.deleteRecursively()
+        output.mkdirs()
+        val certificate = caCertificate.orNull?.asFile ?: return
+        val endpoint = URI(serverUrl.get())
+        require(endpoint.scheme == "https" && endpoint.host == "10.0.2.2" && endpoint.userInfo == null) {
+            "An emulator lab CA may only be used with an HTTPS URL on 10.0.2.2"
+        }
+
+        val parsed = certificate.inputStream().use {
+            CertificateFactory.getInstance("X.509").generateCertificate(it)
+                as X509Certificate
+        }
+        parsed.checkValidity()
+        require(parsed.basicConstraints >= 0) { "Provide the lab CA certificate, not a server leaf" }
+
+        output.resolve("raw").mkdirs()
+        output.resolve("raw/emulator_lab_ca.der").writeBytes(parsed.encoded)
+        output.resolve("xml").mkdirs()
+        output.resolve("xml/network_security_config.xml").writeText(
+            """
+            <network-security-config>
+                <base-config cleartextTrafficPermitted="false" />
+                <domain-config cleartextTrafficPermitted="false">
+                    <domain>10.0.2.2</domain>
+                    <trust-anchors>
+                        <certificates src="@raw/emulator_lab_ca" />
+                    </trust-anchors>
+                </domain-config>
+            </network-security-config>
+            """.trimIndent()
+        )
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        val trustResources = tasks.register<GenerateEmulatorTrustResources>("generateEmulatorTrustResources") {
+            serverUrl.set(debugServerUrl.trim())
+            providers.gradleProperty("EMULATOR_LAB_CA_FILE").orNull?.let {
+                caCertificate.set(layout.projectDirectory.file(it))
+            }
+            resources.set(layout.buildDirectory.dir("generated/emulatorTrust"))
+        }
+        variant.sources.res?.addGeneratedSourceDirectory(trustResources, GenerateEmulatorTrustResources::resources)
     }
 }
 

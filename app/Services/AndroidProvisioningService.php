@@ -21,6 +21,31 @@ class AndroidProvisioningService
         ];
     }
 
+    public function canIssueManagedQr(): bool
+    {
+        foreach ([config('app.url'), config('monitoring.android.apk_url')] as $url) {
+            $parts = is_string($url) ? parse_url($url) : false;
+            if (! $parts || ! filter_var($url, FILTER_VALIDATE_URL)
+                || ($parts['scheme'] ?? null) !== 'https' || empty($parts['host'])
+                || isset($parts['user']) || isset($parts['pass']) || isset($parts['fragment'])) {
+                return false;
+            }
+        }
+
+        return parse_url(config('app.url'), PHP_URL_QUERY) === null
+            && config('monitoring.android.package', 'com.company.deviceagent') === 'com.company.deviceagent'
+            && preg_match('/^[A-Za-z0-9_-]{43}$/D', (string) config('monitoring.android.signature_checksum')) === 1;
+    }
+
+    public function managedJson(string $token): string
+    {
+        if (! $this->canIssueManagedQr()) {
+            throw new \LogicException('Managed provisioning requires HTTPS and a signing certificate checksum.');
+        }
+
+        return json_encode($this->payload($token), JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+    }
+
     public function json(string $plainEnrollToken): string
     {
         return json_encode($this->payload($plainEnrollToken), JSON_UNESCAPED_SLASHES);

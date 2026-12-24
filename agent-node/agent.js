@@ -366,6 +366,8 @@ async function main() {
 
   // Initialize Modules
   let sessionCoordinator = null;
+  let serviceActivityFlushTimer = null;
+  let pendingServiceActivityFlush = null;
   const serviceNoopProc = () => ({ pid: 99999, killed: false, stdout: { on: () => {} }, stdin: { write: () => {}, destroyed: false }, on: () => {}, kill: () => {} });
   const lockManager = new LockManager({
     baseDir: DATA_DIR,
@@ -615,7 +617,12 @@ async function main() {
     stdinRl.on('line', (line) => sessionCoordinator.handleRawLine(line));
     setInterval(() => sessionCoordinator.checkHeartbeats(), 2000);
     appScanner.start();
-    setInterval(() => flushActivityQueue(apiClient).catch(() => {}), 10000);
+    serviceActivityFlushTimer = setInterval(() => {
+      if (pendingServiceActivityFlush) return;
+      pendingServiceActivityFlush = flushActivityQueue(apiClient, queue)
+        .catch(err => logger.warn('Windows service activity upload failed', err.message))
+        .finally(() => { pendingServiceActivityFlush = null; });
+    }, 10000);
   } else if (!isMockMode) {
     await windowTracker.init();
     windowTracker.start(() => currentUsername);
@@ -902,6 +909,7 @@ async function main() {
     shuttingDown = true;
     logger.info(`Received ${signal}. Shutting down agent gracefully...`);
     if (heartbeatTimer) clearTimeout(heartbeatTimer);
+    if (serviceActivityFlushTimer) clearInterval(serviceActivityFlushTimer);
     await screenManager.shutdown();
     lockManager.shutdown();
     windowTracker.stop();
@@ -916,7 +924,8 @@ async function main() {
       started_at: formatDateTime(new Date()),
     });
 
-    // Flush any remaining items in queue (with 422 poison-pill isolation)
+    // Let the periodic upload finish before draining the same queue on exit.
+    if (pendingServiceActivityFlush) await pendingServiceActivityFlush;
     if (queue.size() > 0) {
       logger.info(`Flushing final ${queue.size()} activities to server...`);
       await flushActivityQueue(apiClient, queue, { logPrefix: '[ExitFlush]' });

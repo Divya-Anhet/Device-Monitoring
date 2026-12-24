@@ -1,0 +1,50 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
+
+class AndroidManagementEnrollment extends Model
+{
+    protected $primaryKey = 'device_id';
+
+    public $incrementing = false;
+
+    protected $fillable = [
+        'device_id', 'organization_id', 'state', 'identity_hash', 'ticket_hash',
+        'ticket_expires_at', 'ticket_issued_by', 'capabilities', 'reported_at',
+    ];
+
+    protected $hidden = ['identity_hash', 'ticket_hash'];
+
+    protected function casts(): array
+    {
+        return [
+            'ticket_expires_at' => 'datetime',
+            'reported_at' => 'datetime',
+            'capabilities' => 'array',
+        ];
+    }
+
+    public function device(): BelongsTo
+    {
+        return $this->belongsTo(Device::class);
+    }
+
+    public function permits(?User $admin): bool
+    {
+        return $admin?->isSuperAdmin() && DB::table('android_management_memberships')
+            ->where('organization_id', $this->organization_id)
+            ->where('user_id', $admin->id)
+            ->exists();
+    }
+
+    public function acceptsTicket(string $hash): bool
+    {
+        return $this->ticket_hash !== null && hash_equals($this->ticket_hash, $hash)
+            && $this->ticket_expires_at?->isFuture()
+            && $this->permits(User::find($this->ticket_issued_by));
+    }
+}

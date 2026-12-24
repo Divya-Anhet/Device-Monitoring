@@ -7,6 +7,7 @@ use App\Models\Device;
 use App\Models\EmmDevice;
 use App\Models\EmmPolicy;
 use App\Models\EmmPolicyVersion;
+use App\Models\Scopes\OrganizationDeviceScope;
 use App\Services\AuditLogger;
 use App\Services\Emm\EmmProvider;
 use App\Services\Emm\EmmService;
@@ -24,7 +25,12 @@ class EmmController extends Controller
             ->latest('id')
             ->get();
 
-        $policies = EmmPolicy::with(['versions', 'assignments.emmDevice'])
+        $policies = EmmPolicy::with([
+            'versions',
+            'assignments' => fn ($query) => $query
+                ->where(fn ($assignment) => $assignment->whereNull('emm_device_id')->orWhereHas('emmDevice'))
+                ->with('emmDevice'),
+        ])
             ->latest('id')
             ->get();
 
@@ -46,6 +52,7 @@ class EmmController extends Controller
 
     public function syncDevices(EmmService $emmService): RedirectResponse
     {
+        $this->authorizeProviderWideAction();
         $result = $emmService->syncDevices(auth()->user());
 
         return back()->with($result['ok'] ? 'status' : 'error', $result['message']);
@@ -61,6 +68,10 @@ class EmmController extends Controller
                 Rule::unique('emm_devices', 'device_id')->ignore($emmDevice->id),
             ],
         ]);
+
+        if (isset($validated['device_id'])) {
+            Device::findOrFail($validated['device_id']);
+        }
 
         $emmDevice->update([
             'device_id' => $validated['device_id'] ?? null,
@@ -179,6 +190,7 @@ class EmmController extends Controller
         $version = $emmPolicy->versions()->firstOrFail();
 
         if (($validated['target_type'] ?? 'device') === 'group') {
+            $this->authorizeProviderWideAction();
             $assignment = $emmService->publishAndAssignToGroup(
                 $emmPolicy,
                 $version,
@@ -262,6 +274,13 @@ class EmmController extends Controller
                 ? "EMM command [{$type}] executed."
                 : "EMM command [{$type}] {$cmd->status}: {$cmd->error_reason}"
         );
+    }
+
+    private function authorizeProviderWideAction(): void
+    {
+        abort_if(EmmDevice::withoutGlobalScope(OrganizationDeviceScope::class)
+            ->whereIn('device_id', OrganizationDeviceScope::hiddenDeviceIds(auth()->id()))
+            ->exists(), 404);
     }
 
     /**

@@ -1,0 +1,12 @@
+PHPUnit 11.5.58 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.2.12
+Configuration: C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\phpunit.xml
+
+...............................................................  63 / 152 ( 41%)
+............................................................... 126 / 152 ( 82%)
+..........................                                      152 / 152 (100%)
+
+Time: 00:26.549, Memory: 70.00 MB
+
+OK (152 tests, 1830 assertions)

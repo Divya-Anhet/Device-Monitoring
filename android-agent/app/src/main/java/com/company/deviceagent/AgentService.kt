@@ -214,6 +214,11 @@ class AgentService : Service() {
                 val r = Api.heartbeat(SysInfo.build(this))
                 if (r.ok && r.json != null) {
                     val json = r.json
+                    json.optJSONObject("android_management")?.optString("state")?.let { state ->
+                        if (Store.hasManagedEnrollment && state in listOf("enrolled", "owner_lost")) {
+                            Store.managementState = state
+                        }
+                    }
                     runCatching { CommandHandler.reportRestart(this) }
                         .onFailure { Log.w(TAG, "Restart result will retry", it) }
                     Store.lastSuccessfulHeartbeatAt = System.currentTimeMillis()

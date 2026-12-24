@@ -56,6 +56,31 @@ Use direct HTTPS downloads for this test. Work Browser transfers public files th
 
 Android delivers its own uninstall confirmation after the app alerts the dashboard. A direct removal from Android Settings bypasses that in-app reporting flow. Device Owner removal remains an IT-managed offboarding operation.
 
+## Custom DPC Phase 2 pilot
+
+The existing `com.company.deviceagent/.AdminReceiver` is the Device Owner component. The scoped Phase 2 enrollment path requires Android 12 or later. Start physical acceptance on the spare Honor Pad 9 running Android 14. Manual enrollment and the existing unscoped monitoring path remain available for devices outside the pilot. Device Owner reports in Laravel are authenticated agent observations, rather than remote platform attestation. Phase 2 adds enrollment and status only.
+
+### Prepare an isolated local environment
+
+1. Use a local Laravel environment and an isolated SQLite database. Confirm the database path before running migrations. Use an HTTPS origin reachable from the emulator or tablet with a certificate it trusts. For the new endpoints, Laravel must see the request as HTTPS.
+2. In that environment set `ANDROID_MANAGEMENT_ENABLED=true`, `APP_URL=https://your-dpc-test-host`, `ANDROID_AGENT_APK_URL=https://your-approved-host/device-agent.apk`, and `ANDROID_AGENT_SIGNATURE_CHECKSUM` to the URL-safe Base64 SHA-256 checksum of the APK signing certificate, without padding. Keep `ANDROID_SHOW_PROVISIONING_QR=false` for this pilot. The scoped page issues its own QR. Keep wipe disabled.
+3. Run `php artisan migrate` against the local database. Create or use an existing local Super Admin and create an Android device record from **Devices**. Use a fresh pending record for the first managed enrollment. On an existing record with a hardware binding, first managed enrollment must match that binding.
+4. Run `php artisan android-management:authorize "Pilot Organization" admin@example.test DEV-XXXXXXXX` locally with the real local account and device UID. This explicitly gives that Super Admin access to the organization and binds the record to it. Each further organization member requires an explicit operator authorization. A device cannot be reassigned to another organization through this command.
+5. Build with `.\gradlew.bat testDebugUnitTest assembleRelease "-PSERVER_URL_RELEASE=https://your-dpc-test-host"` from `android-agent`. Sign the APK using the existing authorized Device Agent release identity for an in-place update. For a clean emulator-only test, a debug build can use its debug certificate with a matching dedicated test configuration. Host the signed file before generating the QR. Certificates and signing keys are different. Leave the private key in the approved signing system.
+
+### Verify development provisioning
+
+1. Use a disposable, account-free emulator with Android 12+ and no existing Device Owner. For an emulator that supports the documented development provisioning route, install the test APK and run `adb shell dpm set-device-owner com.company.deviceagent/.AdminReceiver` on that emulator only. This exercises Device Owner behavior and does not establish production QR eligibility.
+2. Open the enrolled record's **Android management enrollment** page as a Super Admin who belongs to the configured organization. Choose **Issue 15-minute enrollment ticket**. The page shows the QR and a single-use ticket. Keep both out of screenshots, logs, and messages.
+3. Enter the ticket into Device Agent and accept the notice. Check that the server goes from **Awaiting check in** to **Enrolled** after the agent heartbeat. Check the displayed API level, Device Owner status, and last management check-in. Verify the tablet still appears under the same device UID in the monitoring dashboard.
+4. To test a lost or expired ticket, issue a replacement for the same record. If the account is locally unenrolled but the app is already Device Owner, use the recovery ticket in Device Agent. If the Setup Wizard is still open, use its replacement-ticket field. Successful recovery rotates access credentials and preserves the record and history. Revocation ends the pilot enrollment and invalidates outstanding tickets.
+
+### Verify signed QR provisioning on an authorized tablet
+
+1. Confirm [Google's custom DPC approval requirements](https://support.google.com/work/android/answer/16694822) and the signing identity's enrollment eligibility. Use a new or separately authorized factory-reset spare device with its backup and recovery details confirmed. If Google or the OEM blocks enrollment, stop and follow the official approval process.
+2. Connect the tablet to a network that can reach the APK and Laravel HTTPS endpoints. On a supported Setup Wizard, tap the welcome screen six times to open the QR scanner. Scan a fresh ticket and complete Android Setup Wizard and Device Agent's consent screen. [Android dedicated-device provisioning](https://developer.android.com/work/dpc/dedicated-devices)
+3. Verify Device Owner locally, then verify the same device UID, last check-in, and owner report in Laravel. Test an expired ticket, interrupted enrollment, reboot, sleep/wake, and continued monitoring with the signed build. ManageEngine, Miradore, Managed Google Play, and external EMM credentials are unnecessary for this path. Production approval and physical OEM behavior are separate from automated or emulator tests.
+
 ## 2. Backend Environment Keys (`.env`)
 | Key | Default | Purpose |
 | :--- | :--- | :--- |

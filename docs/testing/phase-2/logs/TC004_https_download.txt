@@ -1,0 +1,1 @@
+2026-12-23T10:11:46.436Z HTTP 200 over certificate-verified HTTPS; 4341532 matching APK bytes. Windows client only.

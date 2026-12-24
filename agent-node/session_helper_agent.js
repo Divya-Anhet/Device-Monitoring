@@ -270,6 +270,18 @@ class SessionHelperAgent {
       case 'screen_stop':
         this.screenConsentResponse = null;
         return this.screenManager.handleHeartbeat(null);
+      case 'remote_consent_request':
+        this.handleRemoteConsentRequest(msg);
+        break;
+      case 'remote_banner_start':
+        this.startRemoteBanner(msg.admin_name || 'Administrator');
+        break;
+      case 'remote_banner_stop':
+        this.stopRemoteBanner();
+        break;
+      case 'remote_launch_app':
+        this.launchRemoteApp(msg.exe_path);
+        break;
       default:
         break;
     }

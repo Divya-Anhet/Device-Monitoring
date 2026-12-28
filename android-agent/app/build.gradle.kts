@@ -2,10 +2,37 @@ import java.net.URI
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+fun loadReleaseSigning(): Properties? {
+    val envPath = System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+    val envStorePass = System.getenv("ANDROID_KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
+    val envAlias = System.getenv("ANDROID_KEY_ALIAS")?.takeIf { it.isNotBlank() }
+    val envKeyPass = System.getenv("ANDROID_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+    if (envPath != null && envStorePass != null && envAlias != null && envKeyPass != null) {
+        return Properties().apply {
+            setProperty("storeFile", envPath)
+            setProperty("storePassword", envStorePass)
+            setProperty("keyAlias", envAlias)
+            setProperty("keyPassword", envKeyPass)
+        }
+    }
+    val candidates = listOfNotNull(
+        rootProject.file("keystore.properties").takeIf { it.isFile },
+        System.getProperty("user.home")?.let {
+            file("$it/.android/release-signing/device-agent-release.properties")
+        }?.takeIf { it.isFile }
+    )
+    val propsFile = candidates.firstOrNull() ?: return null
+    return Properties().apply { propsFile.inputStream().use { load(it) } }
+}
+
+val releaseSigningProps = loadReleaseSigning()
 
 fun escapeBuildConfigString(value: String): String =
     value.trim().trimEnd('/').replace("\\", "\\\\").replace("\"", "\\\"")
@@ -36,6 +63,17 @@ android {
     buildFeatures {
         buildConfig = true
     }
+    signingConfigs {
+        if (releaseSigningProps != null) {
+            create("release") {
+                val sf = releaseSigningProps.getProperty("storeFile")
+                if (!sf.isNullOrBlank()) storeFile = file(sf)
+                storePassword = releaseSigningProps.getProperty("storePassword")
+                keyAlias = releaseSigningProps.getProperty("keyAlias")
+                keyPassword = releaseSigningProps.getProperty("keyPassword")
+            }
+        }
+    }
     buildTypes {
         debug {
             manifestPlaceholders["cleartext"] = "false"   // HTTPS mandatory even in test/debug builds
@@ -45,6 +83,7 @@ android {
             manifestPlaceholders["cleartext"] = "false"        // HTTPS mandatory in production
             buildConfigField("String", "SERVER_URL", "\"${escapeBuildConfigString(releaseServerUrl)}\"")
             isMinifyEnabled = false
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
     compileOptions {

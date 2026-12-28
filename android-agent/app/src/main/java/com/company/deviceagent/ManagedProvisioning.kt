@@ -42,17 +42,20 @@ object ManagedProvisioning {
         }
 
         val manager = DeviceOwnerSetup.dpm(context)
-        manager.setOrganizationId(organization)
-        Store.managementOrganization = organization
-        val identity = manager.enrollmentSpecificId
-        check(identity.isNotBlank()) { "Android did not provide a managed enrollment identifier." }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            manager.setOrganizationId(organization)
+            Store.managementOrganization = organization
+            val identity = manager.enrollmentSpecificId
+            check(identity.isNotBlank()) { "Android did not provide a managed enrollment identifier." }
 
-        return JSONObject()
-            .put("protocol", PROTOCOL)
-            .put("sdk_int", Build.VERSION.SDK_INT)
-            .put("device_owner", true)
-            .put("device_admin_active", true)
-            .put("enrollment_id", identity)
+            return JSONObject()
+                .put("protocol", PROTOCOL)
+                .put("sdk_int", Build.VERSION.SDK_INT)
+                .put("device_owner", true)
+                .put("device_admin_active", true)
+                .put("enrollment_id", identity)
+        }
+        error("Managed enrollment requires Android 12 or later.")
     }
 
     fun snapshot(context: Context): JSONObject {

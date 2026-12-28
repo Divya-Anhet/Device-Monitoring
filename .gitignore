@@ -1,4 +1,9 @@
 *.log
+*.jks
+*.keystore
+*.p12
+keystore.properties
+android-agent/keystore.properties
 .DS_Store
 .env
 .env.backup

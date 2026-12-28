@@ -44,6 +44,11 @@ class DeviceActivity extends Model
         return $this->belongsTo(Device::class);
     }
 
+    public function usageEmployee(): BelongsTo
+    {
+        return $this->belongsTo(Employee::class, 'usage_employee_id');
+    }
+
     /**
      * Exclude noisy Windows system/lock/shell processes from focus reports.
      */

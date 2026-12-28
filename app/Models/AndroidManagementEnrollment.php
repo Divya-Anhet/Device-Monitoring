@@ -43,7 +43,7 @@ class AndroidManagementEnrollment extends Model
 
     public function acceptsTicket(string $hash): bool
     {
-        return $this->ticket_hash !== null && hash_equals($this->ticket_hash, $hash)
+        return $this->state !== 'revoked' && $this->ticket_hash !== null && hash_equals($this->ticket_hash, $hash)
             && $this->ticket_expires_at?->isFuture()
             && $this->permits(User::find($this->ticket_issued_by));
     }

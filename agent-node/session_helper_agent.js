@@ -44,37 +44,62 @@ class SessionHelperAgent {
     this.windowPollTimer = null;
     this.activeWinModule = null;
     this.currentActivity = null;
+    this.pendingActivities = [];
+    this.windowPollInProgress = false;
+    this.lastWindowObservation = null;
     this.overlayProcess = null;
     this.trayProcess = null;
     this.remoteConsentProcess = null;
     this.remoteBannerProcess = null;
     this.isLocked = false;
+    this.isSessionLocked = false;
     this.lockState = null;
-    this.screenConsentResponse = null;
+    this.screenConsentResponses = new Map();
+    this.screenFrameId = 0;
+    this.pendingScreenFrame = null;
 
     this.screenManager = new ScreenManager({
       baseDir: this.baseDir,
       waitForActiveHeartbeat: true,
+      lockManager: { isOverlayRunning: () => this.isLocked || this.isSessionLocked },
       apiClient: {
         respondScreenSession: async (sessionId, allow, consentMode = 'interactive') => {
-          this.screenConsentResponse = {
+          const response = {
             type: 'screen_consent_result',
             session_id: this.sessionId,
             screen_session_id: sessionId,
             decision: allow ? 'allow' : 'deny',
             consent_mode: consentMode,
           };
-          this.send(this.screenConsentResponse);
+          this.screenConsentResponses.set(sessionId, response);
+          if (this.screenConsentResponses.size > 128) this.screenConsentResponses.delete(this.screenConsentResponses.keys().next().value);
+          this.send(response);
         },
-        uploadScreenFrame: async (sessionId, frameBuffer) => {
-          this.send({
+        uploadScreenFrame: (sessionId, frameBuffer) => new Promise((resolve, reject) => {
+          const frameId = ++this.screenFrameId;
+          const finish = (result) => {
+            clearTimeout(timer);
+            this.pendingScreenFrame = null;
+            if (result.http_status >= 200 && result.http_status < 300) {
+              resolve({ httpStatus: result.http_status, continue: result.continue, frame_count: result.frame_count });
+            } else {
+              reject(Object.assign(new Error('Screen frame relay failed'), {
+                status: result.http_status,
+                data: { continue: result.continue },
+              }));
+            }
+          };
+          const timer = setTimeout(() => finish({}), 12000);
+          timer.unref();
+          this.pendingScreenFrame = { sessionId, frameId, finish };
+          if (!this.send({
             type: 'screen_frame',
             session_id: this.sessionId,
             screen_session_id: sessionId,
+            frame_id: frameId,
             frame_base64: Buffer.from(frameBuffer).toString('base64'),
-          });
-          return { ok: true, status: 200 };
-        },
+          })) finish({});
+        }),
         endScreenSession: async (sessionId, reason) => {
           this.send({
             type: 'screen_stop',
@@ -108,27 +133,45 @@ class SessionHelperAgent {
   closeCurrentActivity(endTime = new Date()) {
     if (!this.currentActivity) return;
     const endedAt = formatDateTime(endTime);
-    const durationSeconds = Math.max(
-      1,
-      Math.round((endTime.getTime() - this.currentActivity._startedMs) / 1000)
-    );
+    const durationSeconds = Math.floor(endTime.getTime() / 1000) - Math.floor(this.currentActivity._startedMs / 1000);
     const payload = normalizeActivity({
       ...this.currentActivity,
       ended_at: endedAt,
       duration_seconds: durationSeconds,
     });
     delete payload._startedMs;
-    this.send({ type: 'activity', session_id: this.sessionId, activity: payload });
+    delete payload.focused_at;
+    if (durationSeconds > 0) {
+      this.pendingActivities.push(payload);
+      this.flushActivities();
+    }
     this.currentActivity = null;
   }
 
+  flushActivities() {
+    while (this.pendingActivities.length > 0) {
+      if (!this.send({ type: 'activity', session_id: this.sessionId, activity: this.pendingActivities[0] })) break;
+      this.pendingActivities.shift();
+    }
+    if (this.pendingActivities.length > 1000) {
+      this.pendingActivities.shift();
+      logger.warn('Windows activity backlog reached the session helper limit');
+    }
+  }
+
   async pollActiveWindow() {
-    if (!this.activeWinModule || typeof this.activeWinModule.activeWindow !== 'function') return;
+    if (this.windowPollInProgress || typeof this.activeWinModule?.activeWindow !== 'function') return;
+    this.windowPollInProgress = true;
     try {
-      const win = await this.activeWinModule.activeWindow();
+      const win = this.isLocked || this.isSessionLocked ? null : await this.activeWinModule.activeWindow();
       const now = new Date();
-      if (!win) {
+      if (this.lastWindowObservation && now - this.lastWindowObservation > 12000) {
+        this.closeCurrentActivity(this.lastWindowObservation);
+      }
+      this.lastWindowObservation = now;
+      if (!win || this.isLocked || this.isSessionLocked) {
         this.closeCurrentActivity(now);
+        this.send({ type: 'foreground', session_id: this.sessionId, activity: null });
         return;
       }
 
@@ -143,14 +186,16 @@ class SessionHelperAgent {
         isIgnoredOverlayWindow(processName, windowTitle)
       ) {
         this.closeCurrentActivity(now);
+        this.send({ type: 'foreground', session_id: this.sessionId, activity: null });
         return;
       }
 
-      if (
-        !this.currentActivity ||
-        this.currentActivity.app_name !== appName ||
-        this.currentActivity.window_title !== windowTitle
-      ) {
+      const sameWindow = this.currentActivity?.app_name === appName
+        && this.currentActivity.process_name === processName
+        && this.currentActivity.window_title === windowTitle
+        && this.currentActivity.windows_username === windowsUsername;
+      if (!sameWindow || now.getTime() - this.currentActivity._startedMs >= 60000) {
+        const focusedAt = sameWindow ? this.currentActivity.focused_at : formatDateTime(now);
         this.closeCurrentActivity(now);
         this.currentActivity = {
           client_event_id: uuidv4(),
@@ -161,10 +206,19 @@ class SessionHelperAgent {
           window_title: windowTitle,
           started_at: formatDateTime(now),
           _startedMs: now.getTime(),
+          focused_at: focusedAt,
         };
       }
-    } catch {
-      // Ignore transient active-win errors
+      this.send({ type: 'foreground', session_id: this.sessionId, activity: {
+        app_name: appName, window_title: windowTitle, started_at: this.currentActivity.focused_at,
+      } });
+    } catch (error) {
+      if (this.currentActivity && this.lastWindowObservation) this.closeCurrentActivity(this.lastWindowObservation);
+      this.lastWindowObservation = null;
+      this.send({ type: 'foreground', session_id: this.sessionId, activity: null });
+      logger.debug('Unable to read the Windows foreground window', error.message);
+    } finally {
+      this.windowPollInProgress = false;
     }
   }
 
@@ -240,7 +294,7 @@ class SessionHelperAgent {
     switch (msg.type) {
       case 'lock':
         this.spawnLockOverlay(msg);
-        break;
+        return this.screenManager.handleHeartbeat(null);
       case 'unlock':
         this.stopLockOverlay();
         break;
@@ -251,24 +305,28 @@ class SessionHelperAgent {
           } catch {}
         }
         break;
-      case 'screen_request':
-        if (msg.status === 'requested' && this.screenConsentResponse?.screen_session_id === msg.screen_session_id) {
-          // Retry the decision while the server still reports this request as pending.
-          this.send(this.screenConsentResponse);
+      case 'screen_request': {
+        const response = this.screenConsentResponses.get(msg.screen_session_id);
+        if (msg.status === 'requested' && response) {
+          this.send(response);
           break;
         }
-        this.screenConsentResponse = null;
         return this.screenManager.handleHeartbeat({
           id: msg.screen_session_id,
           status: msg.status || 'requested',
-          admin_name: msg.admin_name || 'Administrator',
+          requested_by_name: msg.requested_by_name || msg.admin_name || 'Administrator',
           requires_consent: msg.requires_consent !== false,
-          consent_timeout_seconds: msg.consent_timeout_seconds || 30,
-          frame_interval_seconds: msg.frame_interval_seconds || 2,
-          max_duration_seconds: msg.max_duration_seconds || 900,
+          consent_timeout: msg.consent_timeout || msg.consent_timeout_seconds,
+          frame_interval: msg.frame_interval || msg.frame_interval_seconds,
+          max_duration: msg.max_duration || msg.max_duration_seconds,
         });
+      }
+      case 'screen_frame_result': {
+        const pending = this.pendingScreenFrame;
+        if (pending && pending.sessionId === msg.screen_session_id && pending.frameId === msg.frame_id) pending.finish(msg);
+        break;
+      }
       case 'screen_stop':
-        this.screenConsentResponse = null;
         return this.screenManager.handleHeartbeat(null);
       case 'remote_consent_request':
         this.handleRemoteConsentRequest(msg);
@@ -388,6 +446,7 @@ class SessionHelperAgent {
     sock.on('connect', () => {
       logger.info(`Session helper connected to service pipe (session=${this.sessionId})`);
       this.send({ type: 'helper_heartbeat', session_id: this.sessionId, timestamp: Date.now() });
+      this.flushActivities();
     });
 
     const rl = readline.createInterface({ input: sock });
@@ -447,6 +506,11 @@ class SessionHelperAgent {
     }, 3000);
 
     this.sessionMonitor = new SessionMonitor((eventType, user, extra) => {
+      if (eventType === 'lock' || eventType === 'logout') {
+        this.isSessionLocked = true;
+        this.screenManager.handleHeartbeat(null);
+      }
+      if (eventType === 'unlock' || eventType === 'login') this.isSessionLocked = false;
       if (user) this.username = user;
       this.send({
         type: 'session_event',

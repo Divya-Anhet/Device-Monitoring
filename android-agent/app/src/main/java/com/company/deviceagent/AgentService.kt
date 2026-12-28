@@ -265,6 +265,7 @@ class AgentService : Service() {
                     val session = json.optJSONObject("screen_session")
                         ?.takeUnless { EnterpriseSecurity.screenCaptureBlocked(this) }
                     val notified = withContext(Dispatchers.Main) {
+                        RustDeskHelper.clearActiveSessionNotification(this@AgentService)
                         RemoteSupportActivity.update(this@AgentService, json.optJSONObject("remote_support"))
                         ScreenShareRequests.update(this@AgentService, session)
                     }

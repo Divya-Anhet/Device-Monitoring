@@ -139,7 +139,17 @@
                                 @endif
                             </form>
 
-                        @if (in_array($device->platform, ['android', 'windows'], true))
+                        @if ($device->platform === 'android')
+                            @if (config('monitoring.remote_support.enabled'))
+                                <a href="{{ route('admin.devices.remote-support', $device) }}" class="rounded-xl border border-violet-200 bg-violet-50 px-3.5 py-2 text-sm font-semibold text-violet-800 hover:bg-violet-100">
+                                    Start Remote Support
+                                </a>
+                            @else
+                                <button type="button" disabled title="Attended RustDesk support is disabled on this server" class="rounded-xl border border-violet-200 px-3.5 py-2 text-sm font-semibold text-violet-500 opacity-60">
+                                    Start Remote Support
+                                </button>
+                            @endif
+                        @elseif ($device->platform === 'windows')
                             <div class="inline-flex items-center gap-2">
                                 <!-- Default / Disabled Start Remote Support button -->
                                 <button
@@ -358,9 +368,19 @@
             </div>
         @endif
 
-        @if (config('android_management.enabled') && $device->platform === 'android'
-            && \App\Models\AndroidManagementEnrollment::find($device->id)?->permits(auth()->user()))
-            <a href="{{ route('admin.devices.android-management', $device) }}" class="inline-flex text-sm font-semibold text-indigo-700">Android management enrollment</a>
+        @if ($androidManagement || $canAuthorizeAndroid)
+            <section class="rounded-xl border border-slate-200 bg-white px-5 py-4">
+                <h2 class="text-sm font-semibold text-slate-900">Android management</h2>
+                <p class="mt-1 text-sm text-slate-600">
+                    {{ $androidManagement ? ucfirst(str_replace('_', ' ', $androidManagement->state)) : 'Standard Monitoring' }}
+                    @if (isset($androidManagement->capabilities['device_owner']))
+                        &middot; Last reported Device Owner {{ $androidManagement->capabilities['device_owner'] ? 'Yes' : 'No' }}
+                    @endif
+                </p>
+                <a href="{{ route('admin.devices.android-management', $device) }}" class="mt-2 inline-flex text-sm font-semibold text-indigo-700">
+                    {{ $androidManagement ? 'Android management enrollment' : 'Authorize Android management' }}
+                </a>
+            </section>
         @endif
 
         <!-- One-Time Token Generation Banner -->
@@ -671,7 +691,7 @@
                 </div>
             </div>
 
-            <p x-show="!live.current_app" @if ($liveSnapshot['current_app']) style="display: none;" @endif class="text-sm font-medium text-slate-400 italic">No activity yet</p>
+            <p x-show="!live.current_app" @if ($liveSnapshot['current_app']) style="display: none;" @endif class="text-sm font-medium text-slate-400 italic">{{ $device->platform === 'windows' ? 'No recent foreground activity' : 'No activity yet' }}</p>
         </div>
 
         <!-- Details Grid: Specs & Employee -->

@@ -154,3 +154,189 @@ QA13 also verified the off-policy rollback and removal of the temporary screen-l
 
 ![Actual terminal evidence for native security controls and Medium credential acceptance](screenshots/QA13_Native_Security_And_Password_Complexity.png)
 
+
+## Physical-device and live HTTPS acceptance tracker
+
+Baseline reviewed locally on `7a90429e`. The reconnect history regression is fixed and has an automated result in QA10 above. The deployed revision and physical behavior need separate verification. All entries below start as **NOT TESTED**. No production device or database was changed. Existing evidence and local verification above remain historical results.
+
+### Prerequisites and evidence
+
+- Authorized QA accounts, a known enrolled Windows QA laptop for the first case, and an authorized Android QA mobile or tablet for subsequent cases. A second test administrator and preferably a second QA endpoint are needed for tenant, stale edit, group, and attended-support cases.
+- For fresh Fully Managed provisioning, use the approved signed release, the trusted live HTTPS deployment and approved QR route. A new or already reset tablet must be at Setup Wizard. An already configured tablet normally must be reset to test fresh provisioning. Existing Device Owner checks do not require a reset. Request explicit approval for a specific QA tablet before any reset. [Google provisioning guide](https://developers.google.com/android/management/provision-device) · [Google DPC allowlist guidance](https://support.google.com/work/android/answer/16694822?hl=en).
+- Confirm owner approval before any test that changes live records, policies, app deployment, enrollment, or device state. Use QA-only groups, approved non-sensitive APKs and verified kiosk recovery. Wipe is excluded. Mask non-QA identity, credentials, tickets, QR and recovery codes, and RustDesk secrets.
+- Save new evidence under `screenshots/physical-live/` and use the test ID as the filename prefix. Capture the actual device and dashboard where applicable. Record rollout/Agent build when known, timestamp and timezone, observed result and command/session ID. Granted and denied runtime states and Default are three independent observations within each permission case.
+
+### Existing monitoring and attended support
+
+| ID | Feature | Target | Expected result | Actual | Status | Evidence / logs |
+|---|---|---|---|---|---|---|
+| MON-01 | Windows Device Inventory and filters | Windows laptop | The exact QA record opens from Devices with the correct UID and Windows platform. | Pending | NOT TESTED | Pending |
+| MON-02 | Windows online/offline status | Windows QA | Connectivity changes after disconnect/reconnect and reporting threshold. | Pending | NOT TESTED | Pending |
+| MON-03 | Windows online/offline history | Windows QA | The same outage has an Offline and subsequent Online event. | Pending | NOT TESTED | Pending |
+| MON-04 | Windows last-seen timestamp | Windows QA | Last seen advances with new check-ins and pauses during disconnect. | Pending | NOT TESTED | Pending |
+| MON-05 | Windows battery, RAM and storage | Windows QA | Reported values are plausible and unsupported telemetry is clearly represented. | Pending | NOT TESTED | Pending |
+| MON-06 | Windows current application | Windows QA | The current application switches between two foreground test apps. | Pending | NOT TESTED | Pending |
+| MON-07 | Windows application usage reporting | Windows QA | Both test apps appear under the correct device/date. | Pending | NOT TESTED | Pending |
+| MON-08 | Windows installed application inventory | Windows QA | Known app name/version match local inventory. | Pending | NOT TESTED | Pending |
+| MON-09 | Windows browser history | Windows QA | Supported browser extension reports the test visit. | Pending | NOT TESTED | Pending |
+| MON-10 | Windows download history | Windows QA | Supported browser extension reports the harmless test download. | Pending | NOT TESTED | Pending |
+| MON-11 | Windows enrollment | Windows QA | Authorized installer and enroll ticket create an authenticated QA device. | Pending | NOT TESTED | Pending |
+| MON-12 | Windows remote lock and supported unlock | Windows QA | Project lock applies and clears; OS credentials remain protected. | Pending | NOT TESTED | Pending |
+| MON-13 | Windows remote restart | Windows QA | QA Windows reboots and checks in. | Pending | NOT TESTED | Pending |
+| MON-14 | Windows live screen view with consent | Windows QA | Deny yields no frames; Allow yields moving frames; Stop ends viewing. | Pending | NOT TESTED | Pending |
+| MON-15 | Windows attended RustDesk | Windows QA | The attended QA session connects, responds and disconnects. | Pending | NOT TESTED | Pending |
+| MON-16 | Windows command history | Windows QA | Actual command outcome appears for the correct device. | Pending | NOT TESTED | Pending |
+| MON-17 | Android device enrollment | Android QA | Standard authenticated enrollment succeeds without requiring Device Owner. | Pending | NOT TESTED | Pending |
+| MON-18 | Android Device Inventory | Android QA | QA record opens with correct UID and Android platform. | Pending | NOT TESTED | Pending |
+| MON-19 | Android online/offline status | Android QA | Connectivity changes after disconnect/reconnect and reporting threshold. | Pending | NOT TESTED | Pending |
+| MON-20 | Android online/offline history | Android QA | The same outage has an Offline and subsequent Online event. | Pending | NOT TESTED | Pending |
+| MON-21 | Android last-seen timestamp | Android QA | Last seen advances with new check-ins. | Pending | NOT TESTED | Pending |
+| MON-22 | Android battery, RAM and storage | Android QA | Supported telemetry matches the approximate device state. | Pending | NOT TESTED | Pending |
+| MON-23 | Android current application tracking | Android QA | Reported foreground app changes with authorized Usage Access. | Pending | NOT TESTED | Pending |
+| MON-24 | Android application usage reports | Android QA | Test app activity appears under the correct device/date. | Pending | NOT TESTED | Pending |
+| MON-25 | Android installed app inventory | Android QA | Known app and version match. | Pending | NOT TESTED | Pending |
+| MON-26 | Android browser history | Android QA | The Work Browser reports the test visit. | Pending | NOT TESTED | Pending |
+| MON-27 | Android download history | Android QA | A supported test download appears in the device report. | Pending | NOT TESTED | Pending |
+| MON-28 | Android remote lock and supported unlock | Android QA | Project lock applies and clears; Android keyguard remains independent. | Pending | NOT TESTED | Pending |
+| MON-29 | Android remote restart | Managed Android QA | Device Owner reboots and reports post-boot status. | Pending | NOT TESTED | Pending |
+| MON-30 | Android live screen view with consent | Android QA | Deny yields zero frames; interactive and Android authorization allow frames; Stop ends sharing. | Pending | NOT TESTED | Pending |
+| MON-31 | Android attended RustDesk support | Android QA | The approved customer/employee and admin QA endpoints connect and disconnect. | Pending | NOT TESTED | Pending |
+| MON-32 | Android command history | Android QA | Actual device outcomes appear against the correct commands. | Pending | NOT TESTED | Pending |
+| MON-33 | Offline unlock challenge | Authorized QA endpoint | Only an authorized valid challenge response releases the supported project lock. | Pending | NOT TESTED | Pending |
+| MON-34 | Support consent record and revocation | QA endpoint | Consent record changes and subsequent attended requests honor scope. | Pending | NOT TESTED | Pending |
+| MON-35 | Browser reporting credential issue/revoke | QA endpoint | Authorized browser reporting works, then ingestion with the revoked QA credential stops. | Pending | NOT TESTED | Pending |
+
+### Fully Managed provisioning
+
+| ID | Feature | Target | Expected result | Actual | Status | Evidence / logs |
+|---|---|---|---|---|---|---|
+| DPC-01 | Authorized release APK, signing identity and package | Build laptop | Approved cert fingerprint, package and APK digest match the release record. | Pending | NOT TESTED | Pending |
+| DPC-02 | Live HTTPS and APK download | Honor Pad 9 QA | Approved APK downloads over trusted HTTPS from the configured endpoint. | Pending | NOT TESTED | Pending |
+| DPC-03 | Fully Managed QR generation | Laptop + tablet | Authorized QA record issues a signed-artifact QR without exposing it in evidence. | Pending | NOT TESTED | Pending |
+| DPC-04 | Device Owner QR provisioning | Honor Pad 9 QA | Allowed Setup Wizard provisioning completes and activates Device Owner. | Pending | NOT TESTED | Pending |
+| DPC-05 | Secure enrollment tickets | Isolated QA records | Valid ticket works once; invalid, expired, replaced, or reused tickets fail. | Pending | NOT TESTED | Pending |
+| DPC-06 | Device Owner status | Managed Android QA | Platform and dashboard both confirm the same Device Owner state. | Pending | NOT TESTED | Pending |
+| DPC-07 | Management heartbeat | Managed Android QA | Enrolled status and management sync advance on an authenticated check-in. | Pending | NOT TESTED | Pending |
+| DPC-08 | Management capability synchronization | Managed Android QA | Reported platform capabilities match the managed device. | Pending | NOT TESTED | Pending |
+| DPC-09 | Managed enrollment recovery | Managed Android QA | Authorized recovery preserves the device UID/history and replaces credentials. | Pending | NOT TESTED | Pending |
+
+### Policy lifecycle
+
+| ID | Feature | Target | Expected result | Actual | Status | Evidence / logs |
+|---|---|---|---|---|---|---|
+| POL-01 | Create policy | Managed Android QA | Initial version is recorded. | Pending | NOT TESTED | Pending |
+| POL-02 | Edit policy | Managed Android QA | A new immutable version is recorded. | Pending | NOT TESTED | Pending |
+| POL-03 | Policy version history | Laptop | History retains the original and published changes. | Pending | NOT TESTED | Pending |
+| POL-04 | Individual assignment | Managed Android QA | Direct policy becomes the effective policy. | Pending | NOT TESTED | Pending |
+| POL-05 | QA group assignment and precedence | QA-only group | The group policy applies; an explicit direct assignment takes precedence. | Pending | NOT TESTED | Pending |
+| POL-06 | Policy synchronization and retry | Managed Android QA | Authorized check-in applies policy; failed retry has a new tracked attempt. | Pending | NOT TESTED | Pending |
+| POL-07 | Assignment removal | Managed Android QA | The expected group fallback or cleared configuration applies. | Pending | NOT TESTED | Pending |
+| POL-08 | Policy rollback | Managed Android QA | Restore creates a new version and the device confirms it. | Pending | NOT TESTED | Pending |
+| POL-09 | Policy command execution status | Managed Android QA | Pending, dispatched, applied, failure and unsupported states have accurate evidence where applicable. | Pending | NOT TESTED | Pending |
+| POL-10 | Device policy compliance | Managed Android QA | Compliance agrees with device readback. | Pending | NOT TESTED | Pending |
+| POL-11 | Concurrent/stale edit protection | Laptop test admin sessions | Second stale save is rejected and preserves the accepted version. | Pending | NOT TESTED | Pending |
+
+### Managed APKs and app rules
+
+| ID | Feature | Target | Expected result | Actual | Status | Evidence / logs |
+|---|---|---|---|---|---|---|
+| APP-01 | Approved APK upload and metadata | Laptop | Approved APK is cataloged with correct package/version/digest. | Pending | NOT TESTED | Pending |
+| APP-02 | APK signer and checksum rejection | Laptop | Wrong signer or checksum is rejected without a deployment. | Pending | NOT TESTED | Pending |
+| APP-03 | Remote app installation | Managed Android QA | Approved app exists and command verifies package state. | Pending | NOT TESTED | Pending |
+| APP-04 | Remote app uninstallation | Managed Android QA | Approved QA app is absent after verified removal. | Pending | NOT TESTED | Pending |
+| APP-05 | Application blocking | Managed Android QA | Approved QA app is suspended. | Pending | NOT TESTED | Pending |
+| APP-06 | Application unblocking | Managed Android QA | Approved QA app opens again. | Pending | NOT TESTED | Pending |
+| APP-07 | Application allowlist | Managed Android QA | Approved catalog packages follow configured allowlist scope. | Pending | NOT TESTED | Pending |
+| APP-08 | Application blocklist | Managed Android QA | Selected approved catalog packages are suspended. | Pending | NOT TESTED | Pending |
+| APP-09 | Package and version synchronization | Managed Android QA | Dashboard installed package/version matches device. | Pending | NOT TESTED | Pending |
+| APP-10 | Deployment history | Laptop | History matches completed app actions. | Pending | NOT TESTED | Pending |
+| APP-11 | QA group app dispatch and protected targets | QA-only group | Only current QA members receive the action; protected targets are rejected. | Pending | NOT TESTED | Pending |
+
+### Device-wide Android restrictions
+
+| ID | Feature | Target | Expected result | Actual | Status | Evidence / logs |
+|---|---|---|---|---|---|---|
+| SEC-01 | Camera | Managed Android QA | Check native behavior, dashboard observation and restore baseline before the next case. | Pending | NOT TESTED | Pending |
+| SEC-02 | Screen capture and consent interaction | Managed Android QA | Check native behavior, dashboard observation and restore baseline before the next case. | Pending | NOT TESTED | Pending |
+| SEC-03 | USB data transfer | Managed Android QA | Check native behavior, dashboard observation and restore baseline before the next case. | Pending | NOT TESTED | Pending |
+| SEC-04 | Wi-Fi configuration | Managed Android QA | Check native behavior, dashboard observation and restore baseline before the next case. | Pending | NOT TESTED | Pending |
+| SEC-05 | Bluetooth configuration | Managed Android QA | Check native behavior, dashboard observation and restore baseline before the next case. | Pending | NOT TESTED | Pending |
+| SEC-06 | Unknown-source APK installation | Managed Android QA | Check native behavior, dashboard observation and restore baseline before the next case. | Pending | NOT TESTED | Pending |
+| SEC-07 | Application installation | Managed Android QA | Check native behavior, dashboard observation and restore baseline before the next case. | Pending | NOT TESTED | Pending |
+| SEC-08 | Application uninstallation | Managed Android QA | Check native behavior, dashboard observation and restore baseline before the next case. | Pending | NOT TESTED | Pending |
+| SEC-09 | Password complexity with qualifying credential | Managed Android QA | Check native behavior, dashboard observation and restore baseline before the next case. | Pending | NOT TESTED | Pending |
+| SEC-10 | Screen-lock timeout | Managed Android QA | Check native behavior, dashboard observation and restore baseline before the next case. | Pending | NOT TESTED | Pending |
+| SEC-11 | Policy removal and rollback | Managed Android QA | Check native behavior, dashboard observation and restore baseline before the next case. | Pending | NOT TESTED | Pending |
+
+### App-specific runtime permissions
+
+| ID | Feature | Target | Expected result | Actual | Status | Evidence / logs |
+|---|---|---|---|---|---|---|
+| PER-01 | Camera — Grant / Deny / Default | Managed Android QA | Log each state independently against an approved app that declares the permission; verify OS support and restore baseline. | Pending | NOT TESTED | Pending |
+| PER-02 | Microphone — Grant / Deny / Default | Managed Android QA | Log each state independently against an approved app that declares the permission; verify OS support and restore baseline. | Pending | NOT TESTED | Pending |
+| PER-03 | Coarse location — Grant / Deny / Default | Managed Android QA | Log each state independently against an approved app that declares the permission; verify OS support and restore baseline. | Pending | NOT TESTED | Pending |
+| PER-04 | Fine location — Grant / Deny / Default | Managed Android QA | Log each state independently against an approved app that declares the permission; verify OS support and restore baseline. | Pending | NOT TESTED | Pending |
+| PER-05 | Read contacts — Grant / Deny / Default | Managed Android QA | Log each state independently against an approved app that declares the permission; verify OS support and restore baseline. | Pending | NOT TESTED | Pending |
+| PER-06 | Write contacts — Grant / Deny / Default | Managed Android QA | Log each state independently against an approved app that declares the permission; verify OS support and restore baseline. | Pending | NOT TESTED | Pending |
+| PER-07 | Read phone state — Grant / Deny / Default | Managed Android QA | Log each state independently against an approved app that declares the permission; verify OS support and restore baseline. | Pending | NOT TESTED | Pending |
+| PER-08 | Call phone — Grant / Deny / Default | Managed Android QA | Log each state independently against an approved app that declares the permission; verify OS support and restore baseline. | Pending | NOT TESTED | Pending |
+| PER-09 | Read calendar — Grant / Deny / Default | Managed Android QA | Log each state independently against an approved app that declares the permission; verify OS support and restore baseline. | Pending | NOT TESTED | Pending |
+| PER-10 | Write calendar — Grant / Deny / Default | Managed Android QA | Log each state independently against an approved app that declares the permission; verify OS support and restore baseline. | Pending | NOT TESTED | Pending |
+| PER-11 | Bluetooth scan — Grant / Deny / Default | Managed Android QA | Log each state independently against an approved app that declares the permission; verify OS support and restore baseline. | Pending | NOT TESTED | Pending |
+| PER-12 | Bluetooth connect — Grant / Deny / Default | Managed Android QA | Log each state independently against an approved app that declares the permission; verify OS support and restore baseline. | Pending | NOT TESTED | Pending |
+| PER-13 | Post notifications — Grant / Deny / Default | Managed Android QA | Log each state independently against an approved app that declares the permission; verify OS support and restore baseline. | Pending | NOT TESTED | Pending |
+
+### Kiosk lifecycle
+
+| ID | Feature | Target | Expected result | Actual | Status | Evidence / logs |
+|---|---|---|---|---|---|---|
+| KSK-01 | Recovery code issue and recovery readiness | Managed Android QA | Correlate physical Lock Task or recovery state with dashboard observation. | Pending | NOT TESTED | Pending |
+| KSK-02 | Single-app activation and confirmed Lock Task | Managed Android QA | Correlate physical Lock Task or recovery state with dashboard observation. | Pending | NOT TESTED | Pending |
+| KSK-03 | Multi-app activation and allowed apps | Managed Android QA | Correlate physical Lock Task or recovery state with dashboard observation. | Pending | NOT TESTED | Pending |
+| KSK-04 | Authorized local exit | Managed Android QA | Correlate physical Lock Task or recovery state with dashboard observation. | Pending | NOT TESTED | Pending |
+| KSK-05 | Remote deactivation and confirmed exit | Managed Android QA | Correlate physical Lock Task or recovery state with dashboard observation. | Pending | NOT TESTED | Pending |
+| KSK-06 | Offline exit and acknowledgement after reconnect | Managed Android QA | Correlate physical Lock Task or recovery state with dashboard observation. | Pending | NOT TESTED | Pending |
+| KSK-07 | Device reboot recovery | Managed Android QA | Correlate physical Lock Task or recovery state with dashboard observation. | Pending | NOT TESTED | Pending |
+| KSK-08 | Lease expiry | Managed Android QA | Correlate physical Lock Task or recovery state with dashboard observation. | Pending | NOT TESTED | Pending |
+| KSK-09 | Lease renewal | Managed Android QA | Correlate physical Lock Task or recovery state with dashboard observation. | Pending | NOT TESTED | Pending |
+| KSK-10 | Kiosk policy rollback | Managed Android QA | Correlate physical Lock Task or recovery state with dashboard observation. | Pending | NOT TESTED | Pending |
+| KSK-11 | Conflicting or unsupported kiosk configuration | Managed Android QA | Correlate physical Lock Task or recovery state with dashboard observation. | Pending | NOT TESTED | Pending |
+
+### Dashboard, alerts, and governance
+
+| ID | Feature | Target | Expected result | Actual | Status | Evidence / logs |
+|---|---|---|---|---|---|---|
+| GOV-01 | Android Compliance report | Laptop + QA device where applicable | Verify the named behavior using QA records and capture the corresponding log or dashboard result. | Pending | NOT TESTED | Pending |
+| GOV-02 | Kiosk Audit report | Laptop + QA device where applicable | Verify the named behavior using QA records and capture the corresponding log or dashboard result. | Pending | NOT TESTED | Pending |
+| GOV-03 | CSV reports and tenant filters | Laptop + QA device where applicable | Verify the named behavior using QA records and capture the corresponding log or dashboard result. | Pending | NOT TESTED | Pending |
+| GOV-04 | Agent uninstall/deactivation notification | Laptop + QA device where applicable | Verify the named behavior using QA records and capture the corresponding log or dashboard result. | Pending | NOT TESTED | Pending |
+| GOV-05 | Prolonged-offline alert | Laptop + QA device where applicable | Verify the named behavior using QA records and capture the corresponding log or dashboard result. | Pending | NOT TESTED | Pending |
+| GOV-06 | Alert deduplication and incident closure | Laptop + QA device where applicable | Verify the named behavior using QA records and capture the corresponding log or dashboard result. | Pending | NOT TESTED | Pending |
+| GOV-07 | Asset code edit | Laptop + QA device where applicable | Verify the named behavior using QA records and capture the corresponding log or dashboard result. | Pending | NOT TESTED | Pending |
+| GOV-08 | Asset code uniqueness | Laptop + QA device where applicable | Verify the named behavior using QA records and capture the corresponding log or dashboard result. | Pending | NOT TESTED | Pending |
+| GOV-09 | Zone create/edit/delete and referenced deletion guard | Laptop + QA device where applicable | Verify the named behavior using QA records and capture the corresponding log or dashboard result. | Pending | NOT TESTED | Pending |
+| GOV-10 | Location create/edit/delete and referenced deletion guard | Laptop + QA device where applicable | Verify the named behavior using QA records and capture the corresponding log or dashboard result. | Pending | NOT TESTED | Pending |
+| GOV-11 | Windows 401 and authorized re-enrollment | Laptop + QA device where applicable | Verify the named behavior using QA records and capture the corresponding log or dashboard result. | Pending | NOT TESTED | Pending |
+| GOV-12 | Cross-organization device access and exports | Laptop + QA device where applicable | Verify the named behavior using QA records and capture the corresponding log or dashboard result. | Pending | NOT TESTED | Pending |
+| GOV-13 | Role-based access control | Laptop + QA device where applicable | Verify the named behavior using QA records and capture the corresponding log or dashboard result. | Pending | NOT TESTED | Pending |
+| GOV-14 | Administrative audit logs | Laptop + QA device where applicable | Verify the named behavior using QA records and capture the corresponding log or dashboard result. | Pending | NOT TESTED | Pending |
+| GOV-15 | Scheduler and supporting activity, session, consent and alert reports | Laptop + QA device where applicable | Verify the named behavior using QA records and capture the corresponding log or dashboard result. | Pending | NOT TESTED | Pending |
+
+### MON-01 active test procedure
+
+- Use the laptop browser and an authorized admin account. Have the known QA Windows device UID ready. Open `https://deicemonitoring.duckdns.org/admin/devices`. In Device Inventory, enter the exact QA UID, choose **Windows 10/11**, and click **Filter**. Click the matching device name. Compare its name, UID and Windows platform against the known record. No terminal command or Agent operation is required.
+- Laravel reads the scoped device records and filters by the submitted search and platform. The device itself should remain in the same state. The dashboard should return the matching QA record and open the same record on its detail page. Record the enrollment badge as observed. Connection checks have separate cases.
+- PASS if the right record is found and the matching detail opens. If the known record is missing or the details disagree, first clear filters, check the exact UID and verify the authorized account's scope. BLOCKED if no known enrolled QA Windows laptop or approved account is available. FAIL if an expected accessible record stays missing or incorrect after these checks.
+- Save **MON-01_Windows_Inventory.png** and **MON-01_Windows_Device_Detail.png** from the laptop browser to `docs/testing/phase-7/screenshots/physical-live/`. Capture the Windows filter and matching row for the first, and the UID, platform and badge on the second. Mask employee details and unrelated rows. Cleanup is limited to **Reset** on the inventory filter if desired.
+- Actual result, device details, screenshots and supporting logs are pending user evidence. No bug is attributed to this case yet. The next case waits for the user's MON-01 result.
+
+
+
+## Phase 7 monitoring and support corrections
+
+The local BUG-01 through BUG-04 correction record is in the [bug-fix and retest report](PHASE_7_BUG_FIX_AND_RETEST_REPORT.md). Fresh results are **176 Laravel tests and 2,201 assertions**, **13 Windows test files**, **21 Android unit tests**, a successful Android debug and unsigned release build, and a focused usage-query check on disposable MariaDB. The local installed Windows package reproduced the screen approval IPC rejection. The updated package and Android build were prepared locally. Live acceptance of all four bugs and authorized APK signing remain pending. The report retains the preceding results, blockers and checklist.
+
+
+## Dashboard-based Android management authorization
+
+The [implementation and verification report](PHASE_7_ANDROID_MANAGEMENT_AUTHORIZATION_REPORT.md) documents the Standard Monitoring and Fully Managed Android provisioning modes, organization-scoped authorization, explicit revocation and recovery, and page-level ticket readiness messages. Local Laravel, Android and Windows regression tests passed. The signed APK, live deployment and physical Honor Pad 9 enrollment remain pending.

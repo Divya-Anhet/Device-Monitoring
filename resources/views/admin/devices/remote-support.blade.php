@@ -59,7 +59,7 @@
             <h2 class="text-base font-semibold">Request history</h2>
             <ul class="divide-y divide-slate-200 text-sm">
                 @forelse ($history as $entry)
-                    @php($expired = in_array($entry->status, ['requested', 'approved'], true) && $entry->expires_at->isPast())
+                    @php($expired = in_array($entry->status, \App\Models\RemoteSupportSession::OPEN, true) && $entry->expires_at->isPast() && ! $entry->provider_started_at)
                     <li class="py-2">
                         #{{ $entry->id }} &middot; {{ $entry->requester?->name ?? 'Former administrator' }}
                         &middot; {{ $entry->created_at->format('Y-m-d H:i:s T') }}

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Device;
 use App\Models\DeviceActivity;
+use App\Models\DeviceAssignment;
 use App\Models\Employee;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -167,8 +168,66 @@ class Phase3FeaturesTest extends TestCase
         ]);
     }
 
-    public function test_device_detail_current_activity_card_states(): void
+    public function test_windows_heartbeat_replaces_old_history_and_expires_foreground(): void
     {
+        $token = 'dvt_windows_foreground_regression';
+        $this->device->update(['api_token_hash' => hash('sha256', $token)]);
+        DeviceActivity::factory()->create([
+            'device_id' => $this->device->id,
+            'type' => 'app_focus',
+            'app_name' => 'WhatsApp.Root',
+            'started_at' => now()->subDays(2),
+            'ended_at' => now()->subDays(2)->addMinute(),
+        ]);
+        $live = route('admin.devices.live', $this->device);
+        $heartbeat = '/api/v1/devices/heartbeat';
+        $this->actingAs($this->adminUser)->getJson($live)->assertJsonPath('current_app', null);
+        foreach (['Notepad', 'Calculator'] as $app) {
+            $this->withToken($token)->postJson($heartbeat, [
+                'windows_foreground' => ['app_name' => $app, 'window_title' => "$app QA", 'started_at' => now()->toIso8601String()],
+                'battery_level' => 85,
+            ])->assertOk();
+            $this->getJson($live)->assertJsonPath('current_app.app_name', $app)->assertJsonPath('battery.level', 85);
+        }
+
+        $this->travel(20)->seconds();
+        $this->postJson($heartbeat, ['battery_level' => 86])->assertOk();
+        $this->getJson($live)->assertJsonPath('is_online', true)->assertJsonPath('current_app', null);
+        $this->postJson($heartbeat, ['windows_foreground' => null])->assertOk();
+        $this->getJson($live)->assertJsonPath('current_app', null);
+    }
+
+    public function test_windows_usage_clips_overlaps_and_date_range_and_preserves_previous_employee(): void
+    {
+        $previous = Employee::factory()->create(['name' => 'Historical QA Employee']);
+        DeviceAssignment::create([
+            'device_id' => $this->device->id, 'employee_id' => $previous->id,
+            'assigned_at' => '2026-01-01 12:00:00', 'ended_at' => '2026-01-02 04:00:00',
+        ]);
+        foreach ([
+            ['Notepad', '2026-01-01 23:59:50', '2026-01-02 00:00:20'],
+            ['Calculator', '2026-01-02 00:00:10', '2026-01-02 00:00:30'],
+            ['UnclosedWindow', '2026-01-02 00:01:00', null],
+        ] as [$app, $start, $end]) {
+            DeviceActivity::factory()->create([
+                'device_id' => $this->device->id, 'type' => 'app_focus', 'app_name' => $app,
+                'process_name' => "$app.exe", 'started_at' => $start, 'ended_at' => $end, 'duration_seconds' => 9999,
+            ]);
+        }
+
+        $response = $this->actingAs($this->adminUser)->get(route('admin.reports.app-usage', [
+            'device_id' => $this->device->id, 'employee_id' => $previous->id,
+            'start_date' => '2026-01-02', 'end_date' => '2026-01-02',
+        ]))->assertOk()->assertSee($previous->name)->assertDontSee('UnclosedWindow');
+        $rows = $response->viewData('records')->getCollection()->keyBy('app_name');
+        $this->assertCount(2, $rows);
+        $this->assertSame(10, (int) $rows['Notepad']->total_duration_seconds);
+        $this->assertSame(20, (int) $rows['Calculator']->total_duration_seconds);
+    }
+
+    public function test_android_device_detail_current_activity_card_states(): void
+    {
+        $this->device->update(['platform' => 'android']);
         // 1. Empty state -> "No activity yet"
         $emptyResponse = $this->actingAs($this->adminUser)
             ->get(route('admin.devices.show', $this->device));
@@ -214,14 +273,12 @@ class Phase3FeaturesTest extends TestCase
 
     public function test_device_live_endpoint_returns_expected_json_and_auth_rules(): void
     {
-        DeviceActivity::factory()->create([
-            'device_id' => $this->device->id,
-            'type' => 'app_focus',
+        $this->device->update(['capabilities' => ['windows_foreground' => [
             'app_name' => 'Google Chrome',
-            'process_name' => 'chrome.exe',
             'window_title' => 'Dashboard - Google Chrome',
-            'started_at' => now()->subSeconds(20),
-        ]);
+            'started_at' => now()->subSeconds(20)->toIso8601String(),
+            'received_at' => now()->toIso8601String(),
+        ]]]);
 
         // Guest -> 302 redirect to login
         $this->get(route('admin.devices.live', $this->device))

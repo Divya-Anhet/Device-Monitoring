@@ -200,7 +200,11 @@
                                         @endif
                                     </td>
                                     <td class="whitespace-nowrap px-6 py-4 text-right text-xs">
-                                        @if (in_array($device->platform, ['android', 'windows'], true) && ! $device->isRevoked())
+                                        @if ($device->platform === 'android' && ! $device->isRevoked() && config('monitoring.remote_support.enabled'))
+                                            <a href="{{ route('admin.devices.remote-support', $device) }}" class="rounded-md border border-violet-200 bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-800 hover:bg-violet-100">
+                                                Start Remote Support
+                                            </a>
+                                        @elseif ($device->platform === 'windows' && ! $device->isRevoked())
                                             @php
                                                 $openRemote = $device->remoteSessions->first();
                                                 $rcReady = $device->reportedRemoteControl() && $device->isOnline() && ! $device->admin_locked;

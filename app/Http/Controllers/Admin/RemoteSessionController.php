@@ -17,12 +17,16 @@ use Symfony\Component\HttpFoundation\Response;
 class RemoteSessionController extends Controller
 {
     /**
-     * Admin starts a new remote control session for an enrolled Android device.
+     * Start the existing Windows RustDesk command flow.
      */
     public function store(Request $request, Device $device): RedirectResponse|JsonResponse
     {
-        if (! in_array($device->platform, ['android', 'windows'], true)) {
-            return $this->errorResponse($request, 'RustDesk remote control is only supported for Windows and Android devices.');
+        if ($device->platform === 'android') {
+            return $this->errorResponse($request, 'Open the device’s attended Remote Support page to request Android support.');
+        }
+
+        if ($device->platform !== 'windows') {
+            return $this->errorResponse($request, 'This RustDesk command is only supported for Windows devices.');
         }
 
         if (! $device->isEnrolled()) {
@@ -167,7 +171,7 @@ class RemoteSessionController extends Controller
         /** @var Device $device */
         $device = $request->get('device');
 
-        if ($remoteSession->device_id !== $device->id) {
+        if ($device->platform !== 'windows' || $remoteSession->device_id !== $device->id) {
             return response()->json(['message' => 'Remote session does not belong to this device.'], Response::HTTP_FORBIDDEN);
         }
 
@@ -239,14 +243,14 @@ class RemoteSessionController extends Controller
     }
 
     /**
-     * Android agent reports its RustDesk ID and password once RustDesk is running.
+     * Windows agent reports RustDesk credentials for the existing Windows command flow.
      */
     public function credentials(Request $request, RemoteSession $remoteSession): JsonResponse
     {
         /** @var Device $device */
         $device = $request->get('device');
 
-        if ($remoteSession->device_id !== $device->id) {
+        if ($device->platform !== 'windows' || $remoteSession->device_id !== $device->id) {
             return response()->json(['message' => 'Remote session does not belong to this device.'], Response::HTTP_FORBIDDEN);
         }
 

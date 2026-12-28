@@ -134,19 +134,57 @@ class ReportController extends Controller
         $devices = Device::orderBy('name')->get();
         $employees = Employee::orderBy('name')->get();
 
-        $query = DeviceActivity::with(['device.employee'])
-            ->select('device_id', 'app_name', 'process_name', DB::raw('SUM(duration_seconds) as total_duration_seconds'), DB::raw('COUNT(*) as focus_count'))
+        $start = $request->filled('start_date') ? Carbon::parse($request->start_date)->startOfDay() : null;
+        $end = $request->filled('end_date') ? Carbon::parse($request->end_date)->startOfDay()->addDay() : null;
+        $driver = DB::getDriverName();
+        $least = $driver === 'sqlite' ? 'MIN' : 'LEAST';
+        $greatest = $driver === 'sqlite' ? 'MAX' : 'GREATEST';
+
+        $focus = DeviceActivity::query()
+            ->join('devices as usage_device', 'usage_device.id', '=', 'device_activities.device_id')
+            ->select('device_activities.device_id', 'app_name', 'process_name', 'started_at', 'ended_at', 'duration_seconds', 'usage_device.platform')
+            ->selectRaw("CASE WHEN usage_device.platform = 'windows' AND EXISTS (
+                SELECT 1 FROM device_assignments WHERE device_id = device_activities.device_id
+            ) THEN (
+                SELECT assignment.employee_id FROM device_assignments AS assignment
+                WHERE assignment.device_id = device_activities.device_id
+                    AND assignment.assigned_at <= device_activities.started_at
+                    AND (assignment.ended_at IS NULL OR assignment.ended_at > device_activities.started_at)
+                ORDER BY assignment.assigned_at DESC, assignment.id DESC LIMIT 1
+            ) ELSE usage_device.employee_id END AS usage_employee_id")
+            ->selectRaw('LEAD(started_at) OVER (PARTITION BY device_activities.device_id ORDER BY started_at, device_activities.id) AS next_started_at')
             ->where('type', 'app_focus')
             ->whereNotNull('app_name')
+            ->where(fn ($q) => $q->where('usage_device.platform', 'android')->orWhereNotNull('ended_at'))
             ->excludeSystemProcesses()
-            ->when($request->filled('device_id'), fn ($q) => $q->where('device_id', $request->device_id))
-            ->when($request->filled('employee_id'), function ($q) use ($request) {
-                $q->whereHas('device', fn ($dq) => $dq->where('employee_id', $request->employee_id));
-            })
-            ->when($request->filled('start_date'), fn ($q) => $q->where('started_at', '>=', Carbon::parse($request->start_date)->startOfDay()))
-            ->when($request->filled('end_date'), fn ($q) => $q->where('started_at', '<=', Carbon::parse($request->end_date)->endOfDay()))
-            ->groupBy('device_id', 'app_name', 'process_name')
-            ->orderByDesc('total_duration_seconds');
+            ->when($request->filled('device_id'), fn ($q) => $q->where('device_activities.device_id', $request->device_id));
+
+        $windowsEnd = "$least(ended_at, COALESCE(next_started_at, ended_at))";
+        $intervals = DB::query()->fromSub($focus->toBase(), 'focus_intervals')
+            ->select('device_id', 'app_name', 'process_name', 'platform', 'duration_seconds', 'usage_employee_id')
+            ->selectRaw($start ? "$greatest(started_at, ?) AS usage_start" : 'started_at AS usage_start', $start ? [$start] : [])
+            ->selectRaw($end ? "$least($windowsEnd, ?) AS usage_end" : "$windowsEnd AS usage_end", $end ? [$end] : [])
+            ->when($start, fn ($q) => $q->where(fn ($q) => $q
+                ->where('started_at', '>=', $start)
+                ->orWhere(fn ($q) => $q->where('platform', 'windows')->where('ended_at', '>', $start))))
+            ->when($end, fn ($q) => $q->where('started_at', '<', $end))
+            ->when($request->filled('employee_id'), fn ($q) => $q->where('usage_employee_id', $request->integer('employee_id')));
+
+        $elapsed = match ($driver) {
+            'sqlite' => "strftime('%s', usage_end) - strftime('%s', usage_start)",
+            'pgsql' => 'EXTRACT(EPOCH FROM (CAST(usage_end AS timestamp) - CAST(usage_start AS timestamp)))',
+            default => 'TIMESTAMPDIFF(SECOND, usage_start, usage_end)',
+        };
+
+        $query = DeviceActivity::withoutGlobalScopes()
+            ->fromSub($intervals, 'usage_intervals')
+            ->with(['device', 'usageEmployee'])
+            ->select('device_id', 'app_name', 'process_name', 'usage_employee_id')
+            ->selectRaw("SUM(CASE WHEN platform = 'windows' THEN $elapsed ELSE COALESCE(duration_seconds, 0) END) AS total_duration_seconds")
+            ->selectRaw('COUNT(*) AS focus_count')
+            ->where(fn ($q) => $q->where('platform', 'android')->orWhereColumn('usage_end', '>', 'usage_start'))
+            ->groupBy('device_id', 'app_name', 'process_name', 'usage_employee_id')
+            ->orderByDesc('total_duration_seconds')->orderBy('device_id')->orderBy('app_name')->orderBy('process_name')->orderBy('usage_employee_id');
 
         if ($request->input('export') === 'csv') {
             return CsvExportService::stream(
@@ -158,7 +196,7 @@ class ReportController extends Controller
                             $writer([
                                 $item->device?->name,
                                 $item->device?->device_uid,
-                                $item->device?->employee?->name ?? 'Unassigned',
+                                $item->usageEmployee?->name ?? 'Unassigned',
                                 $item->app_name,
                                 DeviceActivity::formatProcessName($item->process_name, $item->device?->platform),
                                 $item->total_duration_seconds ?? 0,

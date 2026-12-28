@@ -32,6 +32,7 @@ class ScreenManager {
 
     this.captureTimeoutMs = Math.max(1000, Number(options.captureTimeoutMs || 10000));
     this.promptingSessionId = null;
+    this.consentAttempt = null;
     this.consentProcess = null;
     this.approvedSessionIds = new Set();
     this.deniedSessionIds = new Set();
@@ -251,6 +252,12 @@ class ScreenManager {
   }
 
   async handleHeartbeat(screenSession) {
+    const sessionId = screenSession?.id;
+    if (this.promptingSessionId && (this.promptingSessionId !== sessionId || screenSession?.status !== 'requested' || this.isLockActive())) {
+      this.promptingSessionId = null;
+      this.consentAttempt = null;
+      if (this.consentProcess) this.killProcessFn(this.consentProcess);
+    }
     if (this.isLockActive()) {
       if (this.activeSessionId) {
         await this.stopStreaming('lock_active', true);
@@ -265,12 +272,18 @@ class ScreenManager {
       return;
     }
 
+    if (this.activeSessionId && this.activeSessionId !== sessionId) {
+      await this.stopStreaming('session_replaced', false);
+    }
+
     if (screenSession.status === 'requested') {
-      if (this.deniedSessionIds.has(screenSession.id) || this.promptingSessionId === screenSession.id) {
+      if (this.approvedSessionIds.has(screenSession.id) || this.deniedSessionIds.has(screenSession.id) || this.promptingSessionId === screenSession.id) {
         return;
       }
 
       this.promptingSessionId = screenSession.id;
+      const attempt = {};
+      this.consentAttempt = attempt;
       try {
         const scope = screenSession.approval_scope;
         const validScope = typeof scope === 'string' && /^[a-f0-9]{64}$/.test(scope) ? scope : null;
@@ -284,7 +297,7 @@ class ScreenManager {
               Boolean(validScope)
             );
 
-        if (this.isLockActive()) {
+        if (this.isLockActive() || this.consentAttempt !== attempt) {
           return;
         }
 
@@ -303,7 +316,8 @@ class ScreenManager {
       } catch (err) {
         logger.warn(`Screen consent handling error for session #${screenSession.id}`, err.message);
       } finally {
-        if (this.promptingSessionId === screenSession.id) {
+        if (this.consentAttempt === attempt) {
+          this.consentAttempt = null;
           this.promptingSessionId = null;
         }
       }
@@ -426,7 +440,7 @@ class ScreenManager {
         frame_count: res?.frame_count ?? null,
       });
 
-      if (res && res.continue === false) {
+      if (this.activeSessionId === sessionId && res && res.continue === false) {
         logger.info(`Server requested stop for screen session #${sessionId}`);
         await this.stopStreaming('server_stopped', false);
       }
@@ -441,7 +455,7 @@ class ScreenManager {
         total_ms: totalMs,
       });
 
-      if (err && (err.data?.continue === false || err.status === 404 || err.status === 410 || err.status === 422)) {
+      if (this.activeSessionId === sessionId && err && (err.data?.continue === false || err.status === 404 || err.status === 410 || err.status === 422)) {
         if (err.status === 422 && err.data?.continue === true) {
           // Transient invalid frame warning; stay alive
           logger.warn(`Screen frame validation warning for session #${sessionId}: ${err.message}`);

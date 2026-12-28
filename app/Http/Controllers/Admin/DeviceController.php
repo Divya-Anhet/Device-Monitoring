@@ -15,6 +15,7 @@ use App\Models\DeviceLocation;
 use App\Models\Employee;
 use App\Models\ManagedApp;
 use App\Models\Zone;
+use App\Services\AndroidManagementAuthorization;
 use App\Services\AuditLogger;
 use App\Services\OfflineUnlockService;
 use Illuminate\Http\JsonResponse;
@@ -75,24 +76,28 @@ class DeviceController extends Controller
     /**
      * Show the form for provisioning a new device enrollment.
      */
-    public function create(Request $request): View
+    public function create(Request $request, AndroidManagementAuthorization $authorization): View
     {
         $employees = Employee::where('status', 'active')->orderBy('name')->get();
         $selectedEmployeeId = $request->query('employee_id');
 
         $zones = Zone::with('locations')->orderBy('name')->get();
 
-        return view('admin.devices.create', compact('employees', 'selectedEmployeeId', 'zones'));
+        $managementOrganizations = $authorization->organizations($request->user());
+
+        return view('admin.devices.create', compact('employees', 'selectedEmployeeId', 'zones', 'managementOrganizations'));
     }
 
     /**
      * Store a newly provisioned device and generate secure enrollment token.
      */
-    public function store(StoreDeviceRequest $request): RedirectResponse
+    public function store(StoreDeviceRequest $request, AndroidManagementAuthorization $authorization): RedirectResponse
     {
-        $plainEnrollmentToken = 'ENROLL-' . strtoupper(Str::random(4)) . '-' . strtoupper(Str::random(4)) . '-' . strtoupper(Str::random(4));
+        $fullyManaged = $request->validated('management_mode') === 'fully_managed';
+        $plainEnrollmentToken = $fullyManaged ? null
+            : 'ENROLL-' . strtoupper(Str::random(4)) . '-' . strtoupper(Str::random(4)) . '-' . strtoupper(Str::random(4));
 
-        $device = DB::transaction(function () use ($request, $plainEnrollmentToken) {
+        $device = DB::transaction(function () use ($request, $plainEnrollmentToken, $fullyManaged, $authorization) {
             $zone = $request->validated('zone_id') ? Zone::findOrFail($request->validated('zone_id')) : null;
             $location = $zone?->locations()->findOrFail($request->validated('location_id'));
 
@@ -106,10 +111,14 @@ class DeviceController extends Controller
                 'platform' => $request->platform,
                 'zone_id' => $zone?->id,
                 'location_id' => $location?->id,
-                'enrollment_token_hash' => hash('sha256', $plainEnrollmentToken),
-                'enrollment_token_expires_at' => now()->addHours(48),
+                'enrollment_token_hash' => $plainEnrollmentToken ? hash('sha256', $plainEnrollmentToken) : null,
+                'enrollment_token_expires_at' => $plainEnrollmentToken ? now()->addHours(48) : null,
                 'status' => 'pending',
             ]);
+
+            if ($fullyManaged) {
+                $authorization->authorize($createdDevice, $request->user(), $request->validated('organization_id'));
+            }
 
             // Track initial assignment history record
             $createdDevice->assignments()->create([
@@ -132,6 +141,11 @@ class DeviceController extends Controller
             return $createdDevice;
         });
 
+        if ($fullyManaged) {
+            return redirect()->route('admin.devices.android-management', $device)
+                ->with('status', 'Device provisioned for Fully Managed Android. Issue its enrollment ticket when the device is ready.');
+        }
+
         return redirect()
             ->route('admin.devices.show', $device)
             ->with([
@@ -143,7 +157,7 @@ class DeviceController extends Controller
     /**
      * Display the specified device details.
      */
-    public function show(Device $device): View
+    public function show(Request $request, Device $device, AndroidManagementAuthorization $authorization): View
     {
         $device->load([
             'employee',
@@ -165,7 +179,17 @@ class DeviceController extends Controller
         $managedApps = ManagedApp::whereNull('organization_id')->where('platform', $device->platform)->orderBy('name')->get();
         $latestLocation = DeviceLocation::where('device_id', $device->id)->latest('recorded_at')->first();
 
-        return view('admin.devices.show', compact('device', 'activeEmployees', 'liveSnapshot', 'managedApps', 'latestLocation'));
+        $androidManagement = null;
+        $canAuthorizeAndroid = false;
+        if (config('android_management.enabled') && $device->platform === 'android') {
+            $record = AndroidManagementEnrollment::find($device->id);
+            $androidManagement = $record?->permits($request->user()) ? $record : null;
+            $canAuthorizeAndroid = ! $record && ! $device->isRevoked() && $authorization->organizations($request->user())->isNotEmpty();
+        }
+
+        return view('admin.devices.show', compact(
+            'device', 'activeEmployees', 'liveSnapshot', 'managedApps', 'latestLocation', 'androidManagement', 'canAuthorizeAndroid',
+        ));
     }
 
     public function updateAssetCode(Request $request, Device $device): RedirectResponse
@@ -195,6 +219,26 @@ class DeviceController extends Controller
      */
     protected function buildCurrentActivityPayload(Device $device): ?array
     {
+        if ($device->platform === 'windows') {
+            $foreground = $device->capabilities['windows_foreground'] ?? null;
+            $maxAge = max(15, (int) config('monitoring.platform.windows.heartbeat_interval', 5) * 3);
+            if (! $foreground || ! $device->isOnline() || $device->locked_state || $device->admin_locked
+                || \Illuminate\Support\Carbon::parse($foreground['received_at'])->lt(now()->subSeconds($maxAge))) {
+                return null;
+            }
+
+            $startedAt = \Illuminate\Support\Carbon::parse($foreground['started_at'])->timezone(config('app.timezone', 'UTC'));
+
+            return [
+                'app_name' => $foreground['app_name'],
+                'window_title' => filled($foreground['window_title'] ?? null) ? Str::limit($foreground['window_title'], 80) : null,
+                'started_at' => $startedAt->toIso8601String(),
+                'started_at_formatted' => $startedAt->format('M d, Y H:i:s'),
+                'started_at_human' => $startedAt->diffForHumans(),
+                'status' => 'Active',
+            ];
+        }
+
         $latest = DeviceActivity::where('device_id', $device->id)
             ->whereIn('type', ['app_focus', 'idle_start', 'idle_end'])
             ->latest('started_at')

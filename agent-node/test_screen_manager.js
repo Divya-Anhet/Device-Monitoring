@@ -308,7 +308,12 @@ async function runTests() {
       return true;
     };
     const manager = helper.screenManager;
-    manager.spawnConsentFn = async () => { prompts++; return allow; };
+    manager.spawnConsentFn = async (requester, timeout) => {
+      prompts++;
+      assert.strictEqual(requester, 'QA Admin');
+      assert.strictEqual(timeout, 17);
+      return allow;
+    };
     manager.spawnIndicatorFn = () => { indicators++; return {}; };
     manager.captureFrameFn = async () => Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
     manager.killProcessFn = () => {};
@@ -316,7 +321,7 @@ async function runTests() {
     manager.clearIntervalFn = () => {};
     manager.setTimeoutFn = () => 1;
     manager.clearTimeoutFn = () => {};
-    const request = { type: 'screen_request', screen_session_id: 60, requires_consent: true };
+    const request = { type: 'screen_request', screen_session_id: 60, requires_consent: true, requested_by_name: 'QA Admin', consent_timeout: 17 };
 
     await helper.handleDirective({ ...request, status: 'requested' });
     await helper.handleDirective({ ...request, status: 'requested' });
@@ -327,8 +332,15 @@ async function runTests() {
     ]);
     await helper.handleDirective({ ...request, status: 'active' });
     assert.strictEqual(indicators, 1);
-    assert.strictEqual(messages.at(-1).type, 'screen_frame');
+    const frame = messages.at(-1);
+    assert.strictEqual(frame.type, 'screen_frame');
+    assert.strictEqual(manager.isCapturing, true, 'A pipe write is not a server upload result');
+    helper.handleDirective({ ...frame, type: 'screen_frame_result', http_status: 200, frame_count: 1 });
+    await new Promise(setImmediate);
+    assert.strictEqual(manager.isCapturing, false);
     await helper.handleDirective({ type: 'screen_stop' });
+    await helper.handleDirective({ ...request, status: 'requested' });
+    assert.strictEqual(prompts, 1, 'An intervening stop does not permit a second prompt for the same request');
 
     allow = false;
     await helper.handleDirective({ ...request, screen_session_id: 61, status: 'requested' });

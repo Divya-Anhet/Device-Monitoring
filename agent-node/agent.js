@@ -551,6 +551,7 @@ async function main() {
     if (sessionType === 'logout') currentUsername = null;
   });
   const appScanner = new AppScanner(apiClient);
+  const foregroundBySession = new Map();
 
   // Send Initial Login Activity if not in queue
   queue.push({
@@ -575,6 +576,9 @@ async function main() {
         onActivity: (msg) => {
           queue.push(msg.activity);
         },
+        onForeground: (msg) => {
+          foregroundBySession.set(msg.session_id, { activity: msg.activity, receivedAt: Date.now() });
+        },
         onSessionEvent: (msg) => {
           if (msg.username) currentUsername = msg.username;
           if (msg.event_type === 'lock') currentLockedState = true;
@@ -592,14 +596,26 @@ async function main() {
           try {
             await apiClient.respondScreenSession(msg.screen_session_id, msg.decision === 'allow', msg.consent_mode);
           } catch (err) {
-            logger.warn('Failed to forward screen consent result', err.message);
+            logger.warn('Failed to forward screen consent result', { session_id: msg.screen_session_id, http_status: err.status || null, message: err.message });
           }
         },
         onScreenFrame: async (msg) => {
+          const reply = (result) => {
+            if (!msg.frame_id) return;
+            sessionCoordinator.sendToService({
+              type: 'screen_frame_result',
+              session_id: msg.session_id,
+              screen_session_id: msg.screen_session_id,
+              frame_id: msg.frame_id,
+              ...result,
+            });
+          };
           try {
-            await apiClient.uploadScreenFrame(msg.screen_session_id, Buffer.from(msg.frame_base64, 'base64'));
+            const result = await apiClient.uploadScreenFrame(msg.screen_session_id, Buffer.from(msg.frame_base64, 'base64'));
+            reply({ http_status: result?.httpStatus ?? 200, continue: result?.continue, frame_count: result?.frame_count });
           } catch (err) {
-            logger.warn('Failed to upload relayed screen frame', err.message);
+            logger.warn('Failed to upload relayed screen frame', { session_id: msg.screen_session_id, http_status: err.status || null });
+            reply({ http_status: err.status, continue: err.data?.continue });
           }
         },
         onScreenStop: async (msg) => {
@@ -809,6 +825,17 @@ async function main() {
         })(),
       };
 
+      const now = Date.now();
+      for (const [id, sample] of foregroundBySession) {
+        if (now - sample.receivedAt > 12000) foregroundBySession.delete(id);
+      }
+      if (!isMockMode) {
+        const foreground = sessionCoordinator
+          ? foregroundBySession.get(sessionCoordinator.activeSessionId)?.activity
+          : windowTracker.foregroundObservation(now);
+        telemetry.windows_foreground = telemetry.locked_state ? null : (foreground ?? null);
+      }
+
       // Production upgrade note: pair polling heartbeat with WebSockets push channel for sub-second sync.
       const res = await apiClient.heartbeat(telemetry);
       const hbDurationMs = Date.now() - hbStartedAt;
@@ -889,11 +916,11 @@ async function main() {
             session_id: sessionCoordinator.activeSessionId,
             screen_session_id: res.screen_session.id,
             status: res.screen_session.status,
-            admin_name: res.screen_session.admin_name,
+            requested_by_name: res.screen_session.requested_by_name,
             requires_consent: res.screen_session.requires_consent,
-            consent_timeout_seconds: res.screen_session.consent_timeout_seconds,
-            frame_interval_seconds: res.screen_session.frame_interval_seconds,
-            max_duration_seconds: res.screen_session.max_duration_seconds,
+            consent_timeout: res.screen_session.approval_seconds_remaining || res.screen_session.consent_timeout,
+            frame_interval: res.screen_session.frame_interval,
+            max_duration: res.screen_session.max_duration,
           });
         } else {
           sessionCoordinator.sendToService({

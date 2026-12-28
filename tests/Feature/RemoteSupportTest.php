@@ -52,6 +52,11 @@ class RemoteSupportTest extends TestCase
         $admin = User::factory()->create(['role' => 'super_admin']);
         $this->actingAs($admin);
         $start = route('admin.devices.remote-support.store', $device);
+        $this->get(route('admin.devices.show', $device))
+            ->assertOk()->assertSee(route('admin.devices.remote-support', $device));
+        $this->postJson(route('admin.devices.remote-session.store', $device))->assertUnprocessable();
+        $this->assertDatabaseCount('device_commands', 0);
+        $this->assertDatabaseCount('remote_sessions', 0);
         $this->withToken(self::TOKEN)->postJson('/api/v1/devices/heartbeat', [
             'capabilities' => ['remote_control' => true],
         ])->assertOk()->assertJsonPath('remote_support', null);
@@ -103,6 +108,33 @@ class RemoteSupportTest extends TestCase
         $this->assertDatabaseCount('remote_support_sessions', 1);
         $this->post(route('admin.devices.remote-support.close', [$device, $session]))->assertRedirect();
         $this->assertSame('closed', $session->fresh()->status);
+    }
+
+    public function test_android_denial_and_timeout_clear_the_invitation_without_handoff(): void
+    {
+        config(['monitoring.remote_support.enabled' => true]);
+        $device = $this->device('android');
+        DeviceSupportConsent::acceptFor($device);
+        $this->actingAs(User::factory()->create(['role' => 'super_admin']))->withToken(self::TOKEN);
+        $ready = ['capabilities' => ['remote_control' => true]];
+        $heartbeat = '/api/v1/devices/heartbeat';
+        $this->postJson($heartbeat, $ready)->assertOk();
+        $start = route('admin.devices.remote-support.store', $device);
+        $page = route('admin.devices.remote-support', $device);
+        $this->post($start)->assertRedirect($page);
+        $first = RemoteSupportSession::sole();
+        $respond = "/api/v1/devices/remote-support/{$first->id}/respond";
+        $this->postJson($respond, ['allow' => false])->assertOk()->assertJsonPath('status', 'denied');
+        $this->postJson($heartbeat, $ready)->assertOk()->assertJsonPath('remote_support', null);
+        $this->post(route('admin.devices.remote-support.launch', [$device, $first]))->assertNotFound();
+
+        $this->post($start)->assertRedirect($page);
+        $second = RemoteSupportSession::latest('id')->firstOrFail();
+        $this->travel(4)->minutes();
+        $this->postJson($heartbeat, $ready)->assertOk()->assertJsonPath('remote_support', null);
+        $this->postJson("/api/v1/devices/remote-support/{$second->id}/respond", ['allow' => true])->assertNotFound();
+        $this->get($page)->assertOk()->assertSee('Expired');
+        $this->assertNull($second->fresh()->handed_off_at);
     }
 
     public function test_windows_can_decline_and_an_expired_request_cannot_be_approved(): void

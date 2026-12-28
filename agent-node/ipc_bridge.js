@@ -8,6 +8,7 @@ const ALLOWED_HELPER_TYPES = new Set([
   'helper_heartbeat',
   'helper_exited',
   'activity',
+  'foreground',
   'session_event',
   'screen_consent_result',
   'screen_frame',
@@ -72,6 +73,17 @@ function validateHelperMessage(rawLine) {
       return { ok: true, message: msg };
     }
 
+    case 'foreground': {
+      const activity = msg.activity;
+      if (activity !== null && (!activity || typeof activity !== 'object' || Array.isArray(activity)
+        || typeof activity.app_name !== 'string' || !activity.app_name || activity.app_name.length > 255
+        || typeof activity.window_title !== 'string' || activity.window_title.length > 500
+        || typeof activity.started_at !== 'string' || !Number.isFinite(Date.parse(activity.started_at)))) {
+        return { ok: false, error: 'Invalid foreground observation' };
+      }
+      return { ok: true, message: msg };
+    }
+
     case 'session_event': {
       if (!ALLOWED_ACTIVITY_TYPES.has(msg.event_type)) {
         return { ok: false, error: `Invalid event_type: ${String(msg.event_type)}` };
@@ -98,6 +110,9 @@ function validateHelperMessage(rawLine) {
     case 'screen_frame': {
       if (!isPositiveInt(msg.screen_session_id)) {
         return { ok: false, error: 'Invalid screen_session_id' };
+      }
+      if (msg.frame_id !== undefined && !isPositiveInt(msg.frame_id)) {
+        return { ok: false, error: 'Invalid frame_id' };
       }
       if (typeof msg.frame_base64 !== 'string' || msg.frame_base64.length === 0 || msg.frame_base64.length > 2000000) {
         return { ok: false, error: 'Invalid frame_base64' };
@@ -252,7 +267,7 @@ class ServiceSessionCoordinator {
       lastHeartbeatAt: now,
       disconnectedSent: false,
     });
-    this.activeSessionId = msg.session_id;
+    if (msg.type !== 'foreground') this.activeSessionId = msg.session_id;
 
     // If a new session connects while locked, immediately push lock directive
     if (isNewSession && this.isLocked && typeof this.handlers.onSessionConnectedWhileLocked === 'function') {
@@ -262,6 +277,7 @@ class ServiceSessionCoordinator {
     const handlerMap = {
       helper_heartbeat: this.handlers.onHeartbeat,
       activity: this.handlers.onActivity,
+      foreground: this.handlers.onForeground,
       session_event: this.handlers.onSessionEvent,
       screen_consent_result: this.handlers.onScreenConsentResult,
       screen_frame: this.handlers.onScreenFrame,

@@ -38,7 +38,8 @@
                 </div>
             @endif
 
-            <form action="{{ route('admin.devices.store') }}" method="POST" class="p-6 space-y-6">
+            <form action="{{ route('admin.devices.store') }}" method="POST" class="p-6 space-y-6"
+                  x-data="{ targetPlatform: @js(old('platform', 'windows')), managementMode: @js(old('management_mode', 'standard')) }">
                 @csrf
 
                 <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
@@ -130,7 +131,7 @@
                             <label class="relative flex cursor-pointer rounded-xl border border-slate-200 bg-white p-4 shadow-xs focus:outline-none hover:border-indigo-500 has-checked:border-indigo-600 has-checked:ring-2 has-checked:ring-indigo-600 has-checked:bg-indigo-50/20">
                                 <input
                                     type="radio"
-                                    name="platform"
+                                    name="platform" x-model="targetPlatform"
                                     value="windows"
                                     class="sr-only"
                                     {{ old('platform', 'windows') === 'windows' ? 'checked' : '' }}
@@ -152,7 +153,7 @@
                             <label class="relative flex cursor-pointer rounded-xl border border-slate-200 bg-white p-4 shadow-xs focus:outline-none hover:border-indigo-500 has-checked:border-indigo-600 has-checked:ring-2 has-checked:ring-indigo-600 has-checked:bg-indigo-50/20">
                                 <input
                                     type="radio"
-                                    name="platform"
+                                    name="platform" x-model="targetPlatform"
                                     value="android"
                                     class="sr-only"
                                     {{ old('platform') === 'android' ? 'checked' : '' }}
@@ -176,6 +177,36 @@
                     </div>
                 </div>
 
+                <fieldset x-show="targetPlatform === 'android'" :disabled="targetPlatform !== 'android'" x-cloak
+                          class="space-y-3 rounded-xl border border-slate-200 p-4">
+                    <legend class="px-1 text-sm font-semibold text-slate-900">Android management mode</legend>
+                    <label class="flex items-center gap-2 text-sm">
+                        <input type="radio" name="management_mode" value="standard" x-model="managementMode">
+                        Standard Monitoring
+                    </label>
+                    <label class="flex items-center gap-2 text-sm">
+                        <input type="radio" name="management_mode" value="fully_managed" x-model="managementMode" @disabled($managementOrganizations->isEmpty())>
+                        Fully Managed Android (Custom DPC)
+                    </label>
+                    @if ($managementOrganizations->isEmpty())
+                        <p class="text-xs text-slate-600">
+                            {{ config('android_management.enabled') ? 'Fully Managed Android requires membership in a management organization.' : 'Fully Managed Android is disabled on this server.' }}
+                        </p>
+                    @else
+                        <div x-show="managementMode === 'fully_managed'">
+                            <label for="management_organization" class="block text-sm font-medium text-slate-700">Management organization</label>
+                            <select id="management_organization" name="organization_id" :required="targetPlatform === 'android' && managementMode === 'fully_managed'"
+                                    :disabled="targetPlatform !== 'android' || managementMode !== 'fully_managed'"
+                                    class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                                <option value="">Select an organization</option>
+                                @foreach ($managementOrganizations as $organization)
+                                    <option value="{{ $organization->id }}" @selected(old('organization_id') === $organization->id)>{{ $organization->name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    @endif
+                </fieldset>
+
                 <!-- Form Buttons -->
                 <div class="flex items-center justify-end gap-3 border-t border-slate-200 pt-6">
                     <a
@@ -188,7 +219,7 @@
                         type="submit"
                         class="rounded-lg bg-indigo-600 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 transition"
                     >
-                        Generate Enrollment Token
+                        <span x-text="targetPlatform === 'android' && managementMode === 'fully_managed' ? 'Provision Fully Managed Device' : 'Generate Enrollment Token'">Generate Enrollment Token</span>
                     </button>
                 </div>
             </form>

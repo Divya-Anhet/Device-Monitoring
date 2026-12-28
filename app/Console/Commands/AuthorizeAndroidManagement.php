@@ -5,11 +5,12 @@ namespace App\Console\Commands;
 use App\Models\AndroidManagementEnrollment;
 use App\Models\Device;
 use App\Models\User;
-use App\Services\AuditLogger;
+use App\Services\AndroidManagementAuthorization;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use DomainException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class AuthorizeAndroidManagement extends Command
 {
@@ -17,7 +18,7 @@ class AuthorizeAndroidManagement extends Command
 
     protected $description = 'Bind an existing Android device and a Super Admin to a management organization';
 
-    public function handle(): int
+    public function handle(AndroidManagementAuthorization $authorization): int
     {
         if (! config('android_management.enabled')) {
             $this->error('Android management is disabled.');
@@ -34,7 +35,7 @@ class AuthorizeAndroidManagement extends Command
         }
 
         try {
-            DB::transaction(function () use ($admin, $name) {
+            DB::transaction(function () use ($admin, $name, $authorization) {
                 $device = Device::where('device_uid', $this->argument('device-uid'))->lockForUpdate()->first();
                 if (! $device || $device->platform !== 'android') {
                     throw new DomainException('Select an existing Android device.');
@@ -50,14 +51,9 @@ class AuthorizeAndroidManagement extends Command
                 DB::table('android_management_memberships')->insertOrIgnore([
                     'organization_id' => $organizationId, 'user_id' => $admin->id,
                 ]);
-                if (! $management) {
-                    AndroidManagementEnrollment::create(['device_id' => $device->id, 'organization_id' => $organizationId]);
-                }
-                AuditLogger::log('android_management.authorized', $device, [
-                    'organization_id' => $organizationId, 'authorized_admin_id' => $admin->id,
-                ]);
+                $authorization->authorize($device, $admin, $organizationId, 'console');
             });
-        } catch (DomainException $error) {
+        } catch (DomainException|HttpExceptionInterface $error) {
             $this->error($error->getMessage());
 
             return self::FAILURE;

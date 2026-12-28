@@ -35,6 +35,13 @@ class StoreDeviceRequest extends DevicePlacementRequest
             'name' => ['required', 'string', 'max:255'],
             'asset_code' => ['required', 'string', 'max:50', Rule::unique('devices', 'asset_code')],
             'platform' => ['required', 'string', 'in:windows,android'],
+            'management_mode' => ['sometimes', 'required', 'string',
+                Rule::in($this->input('platform') === 'android' ? ['standard', 'fully_managed'] : ['standard'])],
+            'organization_id' => [
+                Rule::requiredIf($this->input('management_mode') === 'fully_managed'),
+                Rule::prohibitedIf($this->input('management_mode') !== 'fully_managed'),
+                'nullable', 'uuid',
+            ],
         ] + $placementRules;
     }
 

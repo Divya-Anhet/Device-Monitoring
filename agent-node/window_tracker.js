@@ -17,6 +17,7 @@ class WindowTracker {
     this.api = apiClient;
     this.activeWinModule = null;
     this.currentActivity = null;
+    this.lastObservationAt = 0;
     this.pollInterval = null;
     this.uploadInterval = null;
     this.isUploading = false;
@@ -39,6 +40,7 @@ class WindowTracker {
     try {
       const win = await this.activeWinModule.activeWindow();
       const now = new Date();
+      this.lastObservationAt = now.getTime();
 
       if (!win) {
         // Window could be null if desktop is locked or screensaver is on
@@ -86,8 +88,15 @@ class WindowTracker {
         });
       }
     } catch (err) {
+      this.lastObservationAt = 0;
       logger.debug('Error polling active window (non-fatal)', err.message);
     }
+  }
+
+  foregroundObservation(now = Date.now()) {
+    const activity = this.currentActivity;
+    if (!activity || now - this.lastObservationAt > 12000) return null;
+    return { app_name: activity.app_name, window_title: activity.window_title, started_at: activity.started_at };
   }
 
   closeCurrentActivity(endDate = new Date()) {

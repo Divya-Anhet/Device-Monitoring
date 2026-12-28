@@ -21,14 +21,14 @@ class RemoteSessionTest extends TestCase
         return User::factory()->create(['role' => 'super_admin']);
     }
 
-    private function makeAndroidDevice(bool $remoteControlReady = true, bool $online = true): array
+    private function makeWindowsDevice(bool $remoteControlReady = true, bool $online = true): array
     {
         $employee = Employee::factory()->create(['status' => 'active']);
         $plainToken = 'dvt_' . str_repeat('r', 48);
 
         $device = Device::factory()->create([
             'employee_id' => $employee->id,
-            'platform' => 'android',
+            'platform' => 'windows',
             'status' => 'enrolled',
             'api_token_hash' => hash('sha256', $plainToken),
             'last_seen_at' => $online ? now() : now()->subMinutes(10),
@@ -42,7 +42,7 @@ class RemoteSessionTest extends TestCase
         return [$device, $plainToken];
     }
 
-    public function test_cannot_start_remote_session_when_not_android_offline_locked_or_incapable(): void
+    public function test_cannot_start_remote_session_when_offline_or_incapable(): void
     {
         $admin = $this->makeAdmin();
 
@@ -56,21 +56,21 @@ class RemoteSessionTest extends TestCase
             ->postJson(route('admin.devices.remote-session.store', $windowsDevice))
             ->assertStatus(422);
 
-        [$notReady] = $this->makeAndroidDevice(remoteControlReady: false, online: true);
+        [$notReady] = $this->makeWindowsDevice(remoteControlReady: false, online: true);
         $this->actingAs($admin)
             ->postJson(route('admin.devices.remote-session.store', $notReady))
             ->assertStatus(422);
 
-        [$offline] = $this->makeAndroidDevice(remoteControlReady: true, online: false);
+        [$offline] = $this->makeWindowsDevice(remoteControlReady: true, online: false);
         $this->actingAs($admin)
             ->postJson(route('admin.devices.remote-session.store', $offline))
             ->assertStatus(422);
     }
 
-    public function test_full_android_remote_session_lifecycle_encrypts_password_and_logs_audit(): void
+    public function test_full_windows_remote_session_lifecycle_encrypts_password_and_logs_audit(): void
     {
         $admin = $this->makeAdmin();
-        [$device, $token] = $this->makeAndroidDevice(remoteControlReady: true, online: true);
+        [$device, $token] = $this->makeWindowsDevice(remoteControlReady: true, online: true);
 
         // 1. Admin starts remote session
         $startRes = $this->actingAs($admin)
@@ -153,7 +153,7 @@ class RemoteSessionTest extends TestCase
     public function test_employee_denial_and_timeout_states(): void
     {
         $admin = $this->makeAdmin();
-        [$device, $token] = $this->makeAndroidDevice(remoteControlReady: true, online: true);
+        [$device, $token] = $this->makeWindowsDevice(remoteControlReady: true, online: true);
 
         $res = $this->actingAs($admin)
             ->postJson(route('admin.devices.remote-session.store', $device))

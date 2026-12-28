@@ -2,7 +2,7 @@
 
 namespace App\Services;
 
-/** Builds the Android Enterprise QR payload. Call right after device creation, while the plaintext ENROLL token is still available. */
+/** Builds Android Enterprise provisioning QR payloads. */
 class AndroidProvisioningService
 {
     public function payload(string $plainEnrollToken): array
@@ -23,18 +23,46 @@ class AndroidProvisioningService
 
     public function canIssueManagedQr(): bool
     {
-        foreach ([config('app.url'), config('monitoring.android.apk_url')] as $url) {
-            $parts = is_string($url) ? parse_url($url) : false;
-            if (! $parts || ! filter_var($url, FILTER_VALIDATE_URL)
-                || ($parts['scheme'] ?? null) !== 'https' || empty($parts['host'])
-                || isset($parts['user']) || isset($parts['pass']) || isset($parts['fragment'])) {
-                return false;
-            }
+        return $this->readinessIssues() === [];
+    }
+
+    public function readinessIssues(bool $secureRequest = true): array
+    {
+        $issues = [];
+        $appUrl = config('app.url');
+        $apkUrl = config('monitoring.android.apk_url');
+        $checksum = config('monitoring.android.signature_checksum');
+
+        if (! $secureRequest) {
+            $issues[] = 'Open this dashboard over HTTPS. If you already did, ask IT to verify the trusted reverse proxy settings.';
+        }
+        if (! $this->validHttpsUrl($appUrl) || parse_url($appUrl, PHP_URL_QUERY) !== null) {
+            $issues[] = 'Set APP_URL to the public HTTPS server base URL without a query string.';
+        }
+        if (blank($apkUrl)) {
+            $issues[] = 'Set ANDROID_AGENT_APK_URL to the HTTPS download URL of the signed Device Agent APK.';
+        } elseif (! $this->validHttpsUrl($apkUrl)) {
+            $issues[] = 'ANDROID_AGENT_APK_URL must be a valid HTTPS URL without embedded credentials or a fragment.';
+        }
+        if (blank($checksum)) {
+            $issues[] = 'Set ANDROID_AGENT_SIGNATURE_CHECKSUM to the signed APK certificate checksum.';
+        } elseif (! is_string($checksum) || preg_match('/^[A-Za-z0-9_-]{43}$/D', $checksum) !== 1) {
+            $issues[] = 'ANDROID_AGENT_SIGNATURE_CHECKSUM must be an unpadded Base64URL SHA-256 certificate checksum.';
+        }
+        if (config('monitoring.android.package', 'com.company.deviceagent') !== 'com.company.deviceagent') {
+            $issues[] = 'Configure the published Custom DPC package as com.company.deviceagent.';
         }
 
-        return parse_url(config('app.url'), PHP_URL_QUERY) === null
-            && config('monitoring.android.package', 'com.company.deviceagent') === 'com.company.deviceagent'
-            && preg_match('/^[A-Za-z0-9_-]{43}$/D', (string) config('monitoring.android.signature_checksum')) === 1;
+        return $issues;
+    }
+
+    private function validHttpsUrl(mixed $url): bool
+    {
+        $parts = is_string($url) ? parse_url($url) : false;
+
+        return $parts && filter_var($url, FILTER_VALIDATE_URL)
+            && ($parts['scheme'] ?? null) === 'https' && ! empty($parts['host'])
+            && ! isset($parts['user']) && ! isset($parts['pass']) && ! isset($parts['fragment']);
     }
 
     public function managedJson(string $token): string

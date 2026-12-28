@@ -69,6 +69,10 @@ class DeviceScreenSessionController extends Controller
         ]);
 
         if ($session->status !== 'requested') {
+            if ($device->platform === 'windows' && ((bool) $validated['allow'] ? $session->status === 'active' : $session->status === 'denied')) {
+                return response()->json(['id' => $session->id, 'status' => $session->status]);
+            }
+
             return response()->json([
                 'message' => 'Screen session is no longer awaiting a response.',
                 'status' => $session->status,
@@ -76,6 +80,10 @@ class DeviceScreenSessionController extends Controller
         }
 
         $allow = (bool) $validated['allow'];
+        if ($allow && $device->platform === 'windows' && $session->approvalSecondsRemaining('windows') === 0) {
+            return response()->json(['message' => 'The screen sharing request has expired.'], 422);
+        }
+
         if ($allow && $device->platform === 'android') {
             abort_unless($this->hasCurrentConsent($device, $session), 422, 'The employee assignment or support consent changed.');
             if (($validated['consent_mode'] ?? null) !== 'interactive') {

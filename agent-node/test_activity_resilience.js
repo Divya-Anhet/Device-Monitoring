@@ -223,6 +223,33 @@ async function runTests() {
       require('./queue').push = origPush;
     }
 
+    {
+      const { SessionHelperAgent } = require('./session_helper_agent');
+      const { validateHelperMessage } = require('./ipc_bridge');
+      const helper = new SessionHelperAgent({ sessionId: 2, username: 'QA' });
+      const messages = [];
+      helper.send = (message) => {
+        assert.strictEqual(validateHelperMessage(JSON.stringify(message)).ok, true);
+        messages.push(message);
+        return true;
+      };
+      let app = 'Notepad';
+      helper.activeWinModule = { activeWindow: async () => ({ title: app, owner: { name: app, path: app + '.exe' } }) };
+      await helper.pollActiveWindow();
+      assert.strictEqual(messages.at(-1).activity.app_name, 'Notepad');
+      helper.currentActivity._startedMs -= 4000;
+      app = 'Calculator';
+      await helper.pollActiveWindow();
+      assert.strictEqual(messages.at(-2).type, 'activity');
+      assert.strictEqual(messages.at(-2).activity.app_name, 'Notepad');
+      assert.strictEqual(messages.at(-1).type, 'foreground');
+      assert.strictEqual(messages.at(-1).activity.app_name, 'Calculator');
+      helper.isLocked = true;
+      await helper.pollActiveWindow();
+      assert.strictEqual(messages.at(-1).activity, null);
+      console.log('PASS: Windows foreground observations, closed usage intervals and lock clearing');
+    }
+
     console.log('\n--- ALL ACTIVITY RESILIENCE TESTS PASSED ---');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });

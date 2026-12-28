@@ -437,6 +437,19 @@ class DeviceEnrollmentController extends Controller
             $request->validate(['capabilities.remote_control' => ['sometimes', 'boolean']]);
             $telemetryData['capabilities'] = ['remote_control' => $request->boolean('capabilities.remote_control')];
         }
+        if ($device->platform === 'windows' && $request->exists('windows_foreground')) {
+            $foreground = $request->validate([
+                'windows_foreground' => ['nullable', 'array:app_name,window_title,started_at'],
+                'windows_foreground.app_name' => ['required_with:windows_foreground', 'string', 'max:255'],
+                'windows_foreground.window_title' => ['nullable', 'string', 'max:500'],
+                'windows_foreground.started_at' => ['required_with:windows_foreground', 'date_format:Y-m-d\TH:i:sP'],
+            ])['windows_foreground'];
+
+            $telemetryData['capabilities'] ??= $device->capabilities ?? [];
+            $telemetryData['capabilities']['windows_foreground'] = $foreground && ! $request->boolean('locked_state')
+                ? [...$foreground, 'received_at' => now()->toIso8601String()]
+                : null;
+        }
         $telemetryData['last_seen_at'] = now();
         $telemetryData['ip_address'] = $request->ip();
 
@@ -594,7 +607,7 @@ class DeviceEnrollmentController extends Controller
             abort_unless($current->isEnrolled() && $current->api_token_hash === $device->api_token_hash, 401);
 
             $management = AndroidManagementEnrollment::find($current->id);
-            if (! $management?->identity_hash) {
+            if (! $management?->identity_hash || ! in_array($management->state, ['awaiting_check_in', 'enrolled', 'owner_lost'], true)) {
                 return null;
             }
             $state = $data['device_owner'] && $data['device_admin_active'] ? 'enrolled' : 'owner_lost';
@@ -749,8 +762,8 @@ class DeviceEnrollmentController extends Controller
                 $endedAt = ! empty($item['ended_at']) ? Carbon::parse($item['ended_at'])->timezone($appTimezone) : null;
                 $duration = $item['duration_seconds'] ?? null;
 
-                if ($endedAt && is_null($duration)) {
-                    $duration = max(0, $endedAt->diffInSeconds($startedAt));
+                if ($endedAt && (is_null($duration) || ($device->platform === 'windows' && $item['type'] === 'app_focus'))) {
+                    $duration = max(0, (int) $startedAt->diffInSeconds($endedAt));
                 }
 
                 // If this is a logout event, close any open login activity for this device

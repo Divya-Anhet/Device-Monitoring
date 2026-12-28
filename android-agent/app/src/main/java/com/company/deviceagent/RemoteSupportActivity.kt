@@ -44,6 +44,7 @@ class RemoteSupportActivity : Activity() {
                             if (isFinishing || isDestroyed) return@runOnUiThread
                             if (response?.ok != true) {
                                 if (response?.code in listOf(401, 403, 404, 409, 422)) {
+                                    clearInvitation(this@RemoteSupportActivity, id)
                                     Toast.makeText(this@RemoteSupportActivity, "This support request is no longer available.", Toast.LENGTH_LONG).show()
                                     finish()
                                 } else {
@@ -52,14 +53,14 @@ class RemoteSupportActivity : Activity() {
                                 }
                                 return@runOnUiThread
                             }
-                            if (pending?.id == id) {
-                                pending = null
-                                notificationManager(this@RemoteSupportActivity).cancel(NOTIFICATION_ID)
-                            }
+                            clearInvitation(this@RemoteSupportActivity, id)
                             if (index == 0 && response.json?.optString("status") == "approved" && !Store.effectiveLocked) {
-                                runCatching {
-                                    packageManager.getLaunchIntentForPackage(RUSTDESK_PACKAGE)?.let { startActivity(it) }
-                                }
+                                val launched = runCatching {
+                                    val rustDesk = packageManager.getLaunchIntentForPackage(RUSTDESK_PACKAGE)
+                                    if (rustDesk != null) startActivity(rustDesk)
+                                    rustDesk != null
+                                }.getOrDefault(false)
+                                if (!launched) Toast.makeText(this@RemoteSupportActivity, "Open RustDesk to accept the incoming connection.", Toast.LENGTH_LONG).show()
                             }
                             finish()
                         }
@@ -77,6 +78,15 @@ class RemoteSupportActivity : Activity() {
         private const val EXTRA_ID = "remote_support_id"
         private data class Invitation(val id: Long, val requester: String, val deadline: Long)
         private var pending: Invitation? = null
+        private var lastClosedId: Long? = null
+
+        private fun clearInvitation(context: Context, id: Long) {
+            lastClosedId = id
+            if (pending?.id == id) {
+                pending = null
+                notificationManager(context).cancel(NOTIFICATION_ID)
+            }
+        }
 
         fun canReceive(context: Context): Boolean {
             if (!Store.enrolled || !Api.isHttps(Store.serverUrl) ||
@@ -95,18 +105,20 @@ class RemoteSupportActivity : Activity() {
                 manager.cancel(NOTIFICATION_ID)
                 return
             }
-            if (pending?.id == id) return
+            if (pending?.id == id || lastClosedId == id) return
             pending = Invitation(id, request?.optString("requested_by_name", "Administrator") ?: "Administrator",
                 SystemClock.elapsedRealtime() + seconds * 1000L)
             val open = PendingIntent.getActivity(
-                context, 0, Intent(context, RemoteSupportActivity::class.java).putExtra(EXTRA_ID, id),
+                context, 0, Intent(context, RemoteSupportActivity::class.java)
+                    .setData(android.net.Uri.parse("deviceagent://remote-support/$id")).putExtra(EXTRA_ID, id),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             manager.notify(NOTIFICATION_ID, Notification.Builder(context, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_menu_help)
                 .setContentTitle("Remote support requested")
-                .setContentText("Open to review the RustDesk request.")
+                .setContentText("Tap to approve or deny this RustDesk request.")
                 .setContentIntent(open)
+                .addAction(Notification.Action.Builder(null, "Review request", open).build())
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setTimeoutAfter(seconds * 1000L)
                 .build())
@@ -114,7 +126,7 @@ class RemoteSupportActivity : Activity() {
 
         private fun notificationManager(context: Context): NotificationManager =
             context.getSystemService(NotificationManager::class.java).apply {
-                createNotificationChannel(NotificationChannel(CHANNEL, "Remote support", NotificationManager.IMPORTANCE_DEFAULT))
+                createNotificationChannel(NotificationChannel(CHANNEL, "Remote support", NotificationManager.IMPORTANCE_HIGH))
             }
     }
 }

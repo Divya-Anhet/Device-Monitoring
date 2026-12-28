@@ -183,6 +183,10 @@ class ScreenViewingTest extends TestCase
             ->postJson(route('api.v1.devices.screen-sessions.respond', $session), ['allow' => true, 'consent_mode' => 'standing'])
             ->assertOk()
             ->assertJson(['id' => $session->id, 'status' => 'active']);
+        $this->withToken($this->plainToken)
+            ->postJson(route('api.v1.devices.screen-sessions.respond', $session), ['allow' => true])
+            ->assertOk()->assertJsonPath('status', 'active');
+        $this->assertSame(1, AuditLog::where('action', 'screen.allow')->where('target_id', $session->id)->count());
 
         $this->withToken($this->plainToken)->postJson(route('api.v1.devices.heartbeat'))
             ->assertJsonPath('screen_session.approval_scope', $approvalScope);

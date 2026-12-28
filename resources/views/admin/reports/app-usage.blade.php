@@ -71,7 +71,7 @@
                             <tr class="hover:bg-slate-50/50">
                                 <td class="px-6 py-4">
                                     <div class="font-medium text-slate-900">{{ $rec->device?->name }}</div>
-                                    <div class="text-xs text-slate-500">{{ $rec->device?->device_uid }} &bull; {{ $rec->device?->employee?->name ?? 'Unassigned' }}</div>
+                                    <div class="text-xs text-slate-500">{{ $rec->device?->device_uid }} &bull; {{ $rec->usageEmployee?->name ?? 'Unassigned' }}</div>
                                 </td>
                                 <td class="px-6 py-4 font-semibold text-slate-900">{{ $rec->app_name }}</td>
                                 <td class="px-6 py-4 font-mono text-xs text-slate-500">{{ \App\Models\DeviceActivity::formatProcessName($rec->process_name, $rec->device?->platform) }}</td>

@@ -103,6 +103,21 @@ class Device extends Model
         return $this->platform !== 'android' || ($this->capabilities['restart'] ?? false) === true;
     }
 
+    public function issueStandardEnrollmentCode(): string
+    {
+        $code = 'ENROLL-'.strtoupper(Str::random(4)).'-'.strtoupper(Str::random(4)).'-'.strtoupper(Str::random(4));
+        $this->update([
+            'status' => 'pending',
+            'api_token_hash' => null,
+            'browser_token_hash' => null,
+            'device_secret' => null,
+            'enrollment_token_hash' => hash('sha256', $code),
+            'enrollment_token_expires_at' => now()->addHours(48),
+        ]);
+
+        return $code;
+    }
+
     public function hashBrowserToken(string $token): string
     {
         return hash_hmac('sha256', $token, $this->api_token_hash . ':' . $this->employee_id);

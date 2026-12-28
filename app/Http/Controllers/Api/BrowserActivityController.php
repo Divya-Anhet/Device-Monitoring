@@ -17,13 +17,21 @@ class BrowserActivityController extends Controller
         $token = $request->bearerToken();
         abort_unless(is_string($token) && preg_match('/^browser_[a-zA-Z0-9]{48}$/D', $token), 401);
 
-        DB::transaction(function () use ($request, $uid, $token) {
+        $scope = DB::transaction(function () use ($request, $uid, $token) {
             $device = Device::where('device_uid', $uid)->lockForUpdate()->first();
             abort_unless(
                 $device?->isEnrolled() && $device->employee_id && $device->api_token_hash && $device->browser_token_hash
                 && hash_equals($device->browser_token_hash, $device->hashBrowserToken($token)),
                 401
             );
+
+            $scope = null;
+            if ($device->platform === 'android') {
+                $assignment = $device->assignments()->whereNull('ended_at')->latest('id')->value('id');
+                $scope = hash_hmac('sha256', "android-browser:{$device->device_uid}:{$device->employee_id}:{$assignment}", (string) config('app.key'));
+                $expectedScope = $request->header('X-Browser-Queue-Scope');
+                abort_if($expectedScope !== null && ! hash_equals($scope, $expectedScope), 409, 'Browser reporting assignment changed.');
+            }
 
             $data = $request->validate([
                 'events' => ['present', 'array', 'list', 'max:50'],
@@ -42,7 +50,7 @@ class BrowserActivityController extends Controller
             ]);
 
             if ($data['events'] === []) {
-                return;
+                return $scope;
             }
 
             $rows = [];
@@ -79,8 +87,15 @@ class BrowserActivityController extends Controller
             }
 
             DB::table('device_browser_events')->upsert($rows, ['device_id', 'event_id'], ['event_id']);
+
+            return $scope;
         });
 
-        return response()->noContent();
+        $response = response()->noContent();
+        if ($scope !== null) {
+            $response->headers->set('X-Browser-Queue-Scope', $scope);
+        }
+
+        return $response;
     }
 }

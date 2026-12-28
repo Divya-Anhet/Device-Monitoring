@@ -8,6 +8,8 @@ use Illuminate\Support\Facades\DB;
 
 class AndroidManagementEnrollment extends Model
 {
+    public const STANDARD_MONITORING = 'standard_monitoring';
+
     protected $primaryKey = 'device_id';
 
     public $incrementing = false;
@@ -41,9 +43,14 @@ class AndroidManagementEnrollment extends Model
             ->exists();
     }
 
+    public function isStandardMonitoring(): bool
+    {
+        return $this->state === self::STANDARD_MONITORING;
+    }
+
     public function acceptsTicket(string $hash): bool
     {
-        return $this->state !== 'revoked' && $this->ticket_hash !== null && hash_equals($this->ticket_hash, $hash)
+        return ! $this->isStandardMonitoring() && $this->state !== 'revoked' && $this->ticket_hash !== null && hash_equals($this->ticket_hash, $hash)
             && $this->ticket_expires_at?->isFuture()
             && $this->permits(User::find($this->ticket_issued_by));
     }

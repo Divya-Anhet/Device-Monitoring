@@ -63,9 +63,23 @@ class AndroidManagementEnrollmentController extends Controller
             ->with('status', 'Recovery authorized. Issue a fresh ticket to recover this device.');
     }
 
+    public function returnToStandard(Request $request, Device $device): RedirectResponse
+    {
+        $this->authorized($request, $device);
+        abort_unless($request->isSecure(), 403);
+        $request->validate(['confirm_no_device_owner' => ['accepted']]);
+        $code = $this->authorization->returnToStandardMonitoring($device, $request->user());
+
+        return redirect()->route('admin.devices.show', $device)->with([
+            'status' => 'Standard Monitoring recovery prepared. Enter the new code in Device Agent.',
+            'plain_enrollment_token' => $code,
+        ]);
+    }
+
     public function issue(Request $request, Device $device): Response
     {
         $management = $this->authorized($request, $device);
+        abort_if($management->isStandardMonitoring(), 409, 'This device is authorized for Standard Monitoring only.');
         abort_if($device->isRevoked() || $management->state === 'revoked', 409, 'Use the explicit management recovery action first.');
         if ($this->provisioning->readinessIssues($request->isSecure()) !== []) {
             return $this->page($request, $device, $management, status: 503);
@@ -75,6 +89,7 @@ class AndroidManagementEnrollmentController extends Controller
         $management = DB::transaction(function () use ($request, $device, $token) {
             $current = Device::lockForUpdate()->findOrFail($device->id);
             $management = $this->authorized($request, $current);
+            abort_if($management->isStandardMonitoring(), 409, 'This device is authorized for Standard Monitoring only.');
             abort_if($current->isRevoked() || $management->state === 'revoked', 409, 'Use the explicit management recovery action first.');
             $management->update([
                 'ticket_hash' => hash('sha256', $token),
@@ -106,9 +121,11 @@ class AndroidManagementEnrollmentController extends Controller
             : null;
         $readinessIssues = $this->provisioning->readinessIssues($request->isSecure());
         $qr = $token ? $this->provisioning->managedJson($token) : null;
+        $standardMonitoringBlock = $management && ! $management->isStandardMonitoring()
+            ? $this->authorization->standardMonitoringBlockReason($device, $management) : null;
 
         return response()->view('admin.devices.android-management', compact(
-            'device', 'management', 'organizations', 'organizationName', 'token', 'qr', 'readinessIssues',
+            'device', 'management', 'organizations', 'organizationName', 'token', 'qr', 'readinessIssues', 'standardMonitoringBlock',
         ), $status)->header('Cache-Control', 'no-store, private')->header('Referrer-Policy', 'no-referrer');
     }
 }

@@ -63,6 +63,8 @@ object Store {
     var idleStart: Long get() = l("idle_start"); set(v) = l("idle_start", v)
     var browserToken: String get() = s("work_browser_token"); set(v) = s("work_browser_token", v)
     var downloadCursorMs: Long get() = l("download_cursor_ms"); set(v) = l("download_cursor_ms", v)
+    var browserHeldReportsJson: String get() = s("work_browser_held_reports"); set(v) = s("work_browser_held_reports", v)
+    var browserQueueBinding: String get() = s("work_browser_queue_binding"); set(v) = s("work_browser_queue_binding", v)
     var browserQueueJson: String get() = s("work_browser_queue"); set(v) = s("work_browser_queue", v)
     var workDownloadsJson: String get() = s("work_downloads"); set(v) = s("work_downloads", v)
     var pendingRestart: String
@@ -150,11 +152,11 @@ object Store {
         s("executed", list.takeLast(500).joinToString(","))
     }
 
-    fun clearEnrollment() {
+    fun clearEnrollment(preserveBrowserReports: Boolean = false) {
+        if (preserveBrowserReports) BrowserEventQueue.suspendReporting() else BrowserEventQueue.clear()
         managementState = ""
         deviceToken = ""
         deviceUid = ""
-        BrowserEventQueue.clear()
         pendingRestart = ""
         supportConsentVersion = 0
         deviceSecret = ""

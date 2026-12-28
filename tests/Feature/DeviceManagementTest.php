@@ -357,7 +357,7 @@ class DeviceManagementTest extends TestCase
 
     public function test_device_details_displays_installed_applications_list(): void
     {
-        $device = Device::factory()->enrolled()->create();
+        $device = Device::factory()->enrolled()->create(['employee_id' => $this->employeeA->id]);
 
         DeviceInstalledApplication::factory()->create([
             'device_id' => $device->id,

@@ -61,6 +61,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/devices/{device}/acknowledge-uninstall', [DeviceController::class, 'acknowledgeUninstall'])->name('devices.acknowledge-uninstall');
         Route::get('/devices/{device}/android-management', [AndroidManagementEnrollmentController::class, 'show'])->name('devices.android-management');
         Route::post('/devices/{device}/android-management/authorize', [AndroidManagementEnrollmentController::class, 'authorizeDevice'])->name('devices.android-management.authorize');
+        Route::post('/devices/{device}/android-management/return-to-standard', [AndroidManagementEnrollmentController::class, 'returnToStandard'])
+            ->middleware('throttle:10,1,android-standard-recovery')->name('devices.android-management.return-to-standard');
         Route::post('/devices/{device}/android-management/reauthorize', [AndroidManagementEnrollmentController::class, 'reauthorize'])->name('devices.android-management.reauthorize');
         Route::post('/devices/{device}/android-management/revoke', [AndroidManagementEnrollmentController::class, 'revoke'])->name('devices.android-management.revoke');
         Route::post('/devices/{device}/android-management/ticket', [AndroidManagementEnrollmentController::class, 'issue'])

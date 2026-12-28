@@ -407,7 +407,7 @@
                             </span>
                         </div>
 
-                        @if ($device->platform === 'android' && config('monitoring.android.show_provisioning_qr', false))
+                        @if ($device->platform === 'android' && config('monitoring.android.show_provisioning_qr', false) && ! ($androidManagement?->isStandardMonitoring() ?? false))
                             <div class="mt-5 flex flex-col sm:flex-row sm:items-center gap-4 rounded-xl bg-slate-950/60 p-4 border border-indigo-500/30">
                                 <div class="inline-flex items-center justify-center rounded-lg bg-white p-3 shrink-0">
                                     {!! \SimpleSoftwareIO\QrCode\Facades\QrCode::size(220)->generate(app(\App\Services\AndroidProvisioningService::class)->json(session('plain_enrollment_token'))) !!}

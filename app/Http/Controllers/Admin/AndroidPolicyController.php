@@ -172,6 +172,7 @@ class AndroidPolicyController extends Controller
             $this->checkPolicy($organization, $policy);
             if ($policy !== null) {
                 $members = AndroidManagementEnrollment::where('organization_id', $organization)
+                    ->where('state', '<>', AndroidManagementEnrollment::STANDARD_MONITORING)
                     ->whereIn('device_id', DB::table('android_policy_devices')->where('group_id', $group)->select('device_id'));
                 foreach ($members->cursor() as $member) {
                     $this->checkCapability($member);
@@ -192,6 +193,7 @@ class AndroidPolicyController extends Controller
     {
         return $this->change($request, $organization, function () use ($request, $organization, $device) {
             $enrollment = AndroidManagementEnrollment::where('organization_id', $organization)->findOrFail($device);
+            abort_if($enrollment->isStandardMonitoring(), 409, 'Authorize Fully Managed Android before changing this device policy.');
             $data = $request->validate([
                 'policy_id' => ['present', 'nullable', 'integer', 'min:1'],
                 'group_id' => ['present', 'nullable', 'integer', 'min:1'],
@@ -229,6 +231,7 @@ class AndroidPolicyController extends Controller
 
         return $this->change($request, $organization, function () use ($request, $organization, $device, $recovery) {
             $enrollment = AndroidManagementEnrollment::where('organization_id', $organization)->findOrFail($device);
+            abort_if($enrollment->isStandardMonitoring(), 409, 'This device uses Standard Monitoring.');
             $version = $this->sync->version($enrollment);
             abort_unless($version && (json_decode($version->settings, true)['kiosk']['mode'] ?? 'off') !== 'off', 409);
             $recovery->recordExit($enrollment, $version->id, 'remote_administrator');

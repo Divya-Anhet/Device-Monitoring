@@ -12,20 +12,43 @@ object BrowserEventQueue {
     private const val MAX_ITEMS = 200
     private const val BATCH_SIZE = 50
     private val lock = Any()
-    private data class Batch(val server: String, val uid: String, val key: String, val events: JSONArray)
+    private data class Batch(val server: String, val uid: String, val key: String, val events: JSONArray, val scope: String?)
 
-    fun enable(key: String, deviceToken: String): Boolean = synchronized(lock) {
-        if (deviceToken.isBlank() || Store.deviceToken != deviceToken) return false
-        clear()
+    fun enable(key: String, deviceToken: String, server: String, uid: String, scope: String?): Boolean = synchronized(lock) {
+        if (deviceToken.isBlank() || Store.deviceToken != deviceToken || server != Store.serverUrl || uid != Store.deviceUid) return false
+        val binding = BrowserQueueRecovery.binding(server, uid, scope)
+        if (!BrowserQueueRecovery.canEnable(hasReports(), Store.browserQueueBinding, binding)) {
+            if (Store.browserHeldReportsJson.isNotBlank()) return false
+            Store.browserHeldReportsJson = JSONObject()
+                .put("binding", Store.browserQueueBinding)
+                .put("events", queue())
+                .put("downloads", objectFrom(Store.workDownloadsJson))
+                .toString()
+            Store.browserQueueJson = ""
+            Store.workDownloadsJson = ""
+        }
+        Store.browserQueueBinding = binding.orEmpty()
         Store.browserToken = key
         true
+    }
+
+    fun hasHeldReports(): Boolean = synchronized(lock) { Store.browserToken.isBlank() && hasReports() }
+
+    fun hasQuarantinedReports(): Boolean = synchronized(lock) { Store.browserHeldReportsJson.isNotBlank() }
+
+    fun suspendReporting() = synchronized(lock) {
+        Store.browserToken = ""
     }
 
     fun clear() = synchronized(lock) {
         Store.browserToken = ""
         Store.browserQueueJson = ""
         Store.workDownloadsJson = ""
+        Store.browserQueueBinding = ""
+        Store.browserHeldReportsJson = ""
     }
+
+    private fun hasReports() = queue().length() > 0 || objectFrom(Store.workDownloadsJson).length() > 0
 
     fun sanitizeUrl(url: String?): String? {
         if (url.isNullOrBlank()) return null
@@ -89,20 +112,27 @@ object BrowserEventQueue {
     fun flush(context: Context) {
         val snapshot = synchronized(lock) {
             if (!Store.enrolled || Store.browserToken.isBlank()) return
+            val stored = Store.browserQueueBinding
+            val scope = BrowserQueueRecovery.scopeFor(Store.serverUrl, Store.deviceUid, stored)
+            if (stored.isNotBlank() && scope == null) {
+                suspendReporting()
+                return
+            }
             collectDownloads(context.getSystemService(DownloadManager::class.java))
             val queue = queue()
             if (queue.length() == 0) return
             val batch = JSONArray()
             for (i in 0 until minOf(BATCH_SIZE, queue.length())) batch.put(queue.getJSONObject(i))
-            Batch(Store.serverUrl, Store.deviceUid, Store.browserToken, batch)
+            Batch(Store.serverUrl, Store.deviceUid, Store.browserToken, batch, scope)
         }
-        val (server, uid, key, batch) = snapshot
-        val result = Api.browserActivity(server, uid, key, batch)
+        val (server, uid, key, batch, scope) = snapshot
+        val result = Api.browserActivity(server, uid, key, batch, scope)
         synchronized(lock) {
-            if (uid != Store.deviceUid || key != Store.browserToken) return
-            if (result.code == 401) {
-                clear()
+            if (server != Store.serverUrl || uid != Store.deviceUid || key != Store.browserToken) return
+            if (result.code == 401 || result.code == 409) {
+                suspendReporting()
             } else if (result.ok) {
+                BrowserQueueRecovery.binding(server, uid, result.browserScope)?.let { Store.browserQueueBinding = it }
                 val delivered = (0 until batch.length()).map { batch.getJSONObject(it).getString("event_id") }.toSet()
                 val queue = queue()
                 val remaining = JSONArray()
@@ -186,4 +216,21 @@ object BrowserEventQueue {
 
     private fun queue() = runCatching { JSONArray(Store.browserQueueJson) }.getOrElse { JSONArray() }
     private fun objectFrom(value: String) = runCatching { JSONObject(value) }.getOrElse { JSONObject() }
+}
+
+internal object BrowserQueueRecovery {
+    private val scopeFormat = Regex("[a-f0-9]{64}")
+
+    fun binding(server: String, uid: String, scope: String?): String? {
+        if (server.isBlank() || uid.isBlank() || scope == null || !scopeFormat.matches(scope)) return null
+        return "${server.trimEnd('/')}\n$uid\n$scope"
+    }
+
+    fun scopeFor(server: String, uid: String, stored: String): String? {
+        val scope = stored.substringAfterLast('\n')
+        return scope.takeIf { binding(server, uid, scope) == stored }
+    }
+
+    fun canEnable(hasReports: Boolean, stored: String, verified: String?): Boolean =
+        !hasReports || (verified != null && stored == verified)
 }

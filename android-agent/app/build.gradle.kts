@@ -30,6 +30,8 @@ android {
         applicationId = "com.company.deviceagent"
         minSdk = 26
         targetSdk = 34
+        testInstrumentationRunner = providers.gradleProperty("QA_INSTRUMENTATION_RUNNER")
+            .getOrElse("com.company.deviceagent.WebsiteBrowserInstrumentation")
         versionCode = 8
         versionName = "1.0.7"
     }
@@ -121,6 +123,9 @@ androidComponents {
 }
 
 dependencies {
+    // Match the dependency versions available to the debug app when AGP builds the test APK separately.
+    androidTestImplementation("androidx.collection:collection:1.1.0")
+    androidTestImplementation("androidx.arch.core:core-runtime:2.2.0")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.security:security-crypto:1.1.0")
     implementation("androidx.work:work-runtime-ktx:2.9.1")

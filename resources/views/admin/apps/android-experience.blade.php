@@ -2,9 +2,29 @@
     @php($base = url('/admin/android-policy/'.$organization))
     @php($permissionRules = $policySettings['runtime_permissions'] ?? [])
     @php($kiosk = $policySettings['kiosk'] ?? ['mode' => 'off', 'packages' => [], 'features' => []])
-    <section class="rounded-xl border border-slate-200 bg-white p-5">
+    <section id="kiosk-application-picker" class="rounded-xl border border-slate-200 bg-white p-5">
         <h2 class="mb-3 text-lg font-semibold">Runtime permissions and kiosk</h2>
+        <form method="GET" class="mb-4 flex flex-wrap items-end gap-2">
+            @if ($editPolicy)
+                <input type="hidden" name="policy" value="{{ $editPolicy->id }}">
+            @endif
+            <label class="text-sm">Inventory target
+                <select name="kiosk_target" class="block rounded border p-2">
+                    <option value="">Choose a device or group</option>
+                    @foreach ($devices as $target)
+                        <option value="device:{{ $target->device_id }}" @selected($kioskDevice === $target->device_id)>{{ $target->device?->name }} · {{ $target->device?->device_uid }}</option>
+                    @endforeach
+                    @foreach ($policyGroups as $target)
+                        <option value="group:{{ $target->id }}" @selected($kioskGroup === (int) $target->id)>Group · {{ $target->name }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <button class="rounded border px-3 py-2 text-sm">Load application inventory</button>
+        </form>
         <form method="POST" action="{{ $base }}/experience" class="space-y-4">
+            <input type="hidden" name="kiosk_choices_present" value="1">
+            <input type="hidden" name="kiosk_inventory_device" value="{{ $kioskDevice }}">
+            <input type="hidden" name="kiosk_inventory_group" value="{{ $kioskGroup }}">
             @csrf
             <div class="grid gap-3 sm:grid-cols-2">
                 @if ($editPolicy)
@@ -46,13 +66,7 @@
                         @endforeach
                     </select>
                 </label>
-                <label class="text-sm">Kiosk applications
-                    <select name="kiosk_packages[]" multiple class="block w-full rounded border p-2">
-                        @foreach ($approvedPackages as $app)
-                            <option value="{{ $app->package_id }}" @selected(in_array($app->package_id, $kiosk['packages'], true))>{{ $app->package_id }}</option>
-                        @endforeach
-                    </select>
-                </label>
+                @include('admin.apps.android-kiosk-choices')
                 <div class="flex flex-wrap gap-3 text-sm sm:col-span-2">
                     @foreach (\App\Services\AndroidExperienceSettings::FEATURES as $feature)
                         <label><input type="checkbox" name="kiosk_features[]" value="{{ $feature }}" @checked(in_array($feature, $kiosk['features'], true))> {{ ucfirst(str_replace('_', ' ', $feature)) }}</label>

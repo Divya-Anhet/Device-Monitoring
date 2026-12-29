@@ -14,11 +14,14 @@ object AppInventory {
     fun collect(c: Context): JSONArray {
         val pm = c.packageManager
         val arr = JSONArray()
+        val includeKiosk = android.os.Build.VERSION.SDK_INT >= 31 &&
+            DeviceOwnerSetup.isOwner(c) && DeviceOwnerSetup.isAdminActive(c)
         for (pi in pm.getInstalledPackages(0)) {
             val ai = pi.applicationInfo ?: continue
             val isSystem = ai.flags and ApplicationInfo.FLAG_SYSTEM != 0 &&
                 ai.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP == 0
-            if (isSystem && pm.getLaunchIntentForPackage(pi.packageName) == null) continue
+            val launchable = pm.getLaunchIntentForPackage(pi.packageName) != null
+            if (isSystem && !launchable) continue
             val name = field(pm.getApplicationLabel(ai).toString(), 255) ?: pi.packageName
             val installedAt = pi.firstInstallTime.takeIf { it > 0 }?.let {
                 Instant.ofEpochMilli(it).atOffset(ZoneOffset.UTC).toLocalDate()
@@ -33,6 +36,12 @@ object AppInventory {
                     .put("publisher", field(pi.packageName, 255) ?: JSONObject.NULL)
                     .put("installed_at", installedAt?.toString() ?: JSONObject.NULL)
                     .put("size", apkSize?.let(::sizeLabel) ?: JSONObject.NULL)
+                    .apply {
+                        if (includeKiosk) {
+                            val identity = runCatching { KioskInventory.describe(c, pi, launchable) }.getOrNull()
+                            if (identity != null) put("kiosk_identity", identity)
+                        }
+                    }
             )
         }
         return arr

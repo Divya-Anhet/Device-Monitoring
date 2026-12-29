@@ -11,7 +11,7 @@ internal object ManagedRuntimePermissions {
     private const val JOURNAL = "managed_runtime_permissions"
     private val sensors = setOf("CAMERA", "RECORD_AUDIO", "ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION")
 
-    fun apply(context: Context, desired: JSONArray): List<String> {
+    fun apply(context: Context, desired: JSONArray, revokedPackages: Set<String> = emptySet()): List<String> {
         val prefs = context.getSharedPreferences(JOURNAL, Context.MODE_PRIVATE)
         val previous = JSONObject(prefs.getString("grants", "{}") ?: "{}")
         val next = JSONObject()
@@ -50,7 +50,10 @@ internal object ManagedRuntimePermissions {
             val pkg = item.getString("package")
             if (EnterprisePackages.installed(context, pkg) == null) continue
             val permission = item.getString("permission")
-            val error = applyOne(context, pkg, permission, item.optString("signer"), item.getInt("min_sdk"), "default")
+            val revoke = if (pkg in revokedPackages && item.optString("state") == "grant") {
+                applyOne(context, pkg, permission, item.optString("signer"), item.getInt("min_sdk"), "deny")
+            } else null
+            val error = revoke ?: applyOne(context, pkg, permission, item.optString("signer"), item.getInt("min_sdk"), "default")
             if (error != null) {
                 next.put(key, item)
                 failures.add("$permission:rollback_$error")

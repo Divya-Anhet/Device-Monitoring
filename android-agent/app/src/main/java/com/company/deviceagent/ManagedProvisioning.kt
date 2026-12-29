@@ -67,6 +67,7 @@ object ManagedProvisioning {
             .put("device_owner", owner)
             .put("device_admin_active", admin)
             .put("usb_data_signaling", canQueryPolicy && runCatching { manager.canUsbDataSignalingBeDisabled() }.getOrDefault(false))
+            .put("managed_app_policy_v2", true)
             .put("sensor_permission_grants", canQueryPolicy && runCatching { manager.canAdminGrantSensorsPermissions() }.getOrDefault(false))
     }
 }

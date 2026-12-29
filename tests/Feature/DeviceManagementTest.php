@@ -29,14 +29,14 @@ class DeviceManagementTest extends TestCase
         $this->employeeA = Employee::factory()->create([
             'name' => 'Alex Rivera',
             'email' => 'alex.rivera@example.com',
-            'employee_id' => 'EMP-1101',
+            'employee_id' => 'EMP-DEV-MGMT-A',
             'status' => 'active',
         ]);
 
         $this->employeeB = Employee::factory()->create([
             'name' => 'Jordan Casey',
             'email' => 'jordan.casey@example.com',
-            'employee_id' => 'EMP-1102',
+            'employee_id' => 'EMP-DEV-MGMT-B',
             'status' => 'active',
         ]);
     }

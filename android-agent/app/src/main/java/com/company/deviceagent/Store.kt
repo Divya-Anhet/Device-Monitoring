@@ -61,6 +61,20 @@ object Store {
     var openStart: Long get() = l("open_start"); set(v) = l("open_start", v)
     var usageCursor: Long get() = l("usage_cursor"); set(v) = l("usage_cursor", v)
     var idleStart: Long get() = l("idle_start"); set(v) = l("idle_start", v)
+    val websitePolicy: String get() = s("website_policy")
+    fun saveWebsitePolicy(value: String): Boolean = sp.edit().putString("website_policy", value).commit()
+
+    val appRestrictionSnapshot: String get() = s("app_restriction_snapshot")
+    fun saveAppRestrictionSnapshot(value: String): Boolean =
+        sp.edit().putString("app_restriction_snapshot", value).commit()
+
+    val kioskContinuation: String get() = s("kiosk_continuation")
+    fun saveKioskContinuation(value: String): Boolean = sp.edit().putString("kiosk_continuation", value).commit()
+
+    val enterpriseAppJournal: String get() = s("enterprise_app_journal")
+    fun saveEnterpriseAppJournal(value: String): Boolean =
+        sp.edit().putString("enterprise_app_journal", value).commit()
+
     var browserToken: String get() = s("work_browser_token"); set(v) = s("work_browser_token", v)
     var downloadCursorMs: Long get() = l("download_cursor_ms"); set(v) = l("download_cursor_ms", v)
     var browserHeldReportsJson: String get() = s("work_browser_held_reports"); set(v) = s("work_browser_held_reports", v)

@@ -96,6 +96,9 @@ class AndroidPolicyController extends Controller
 
             if ($restore === null) {
                 $previous = $latest ? json_decode($latest->settings, true, flags: JSON_THROW_ON_ERROR) : AndroidPolicySync::DEFAULTS;
+                $previousKiosk = $previous['kiosk'] ?? [];
+                $previousAppInventory = $previous['app_inventory'] ?? [];
+                unset($previous['kiosk']['selection'], $previous['app_inventory']);
                 if ($experience) {
                     $rules = array_values(array_filter($request->input('permission_rows', []), fn ($row) => filled($row['package'] ?? null)));
                     $request->merge(['settings' => array_replace($previous, [
@@ -110,7 +113,7 @@ class AndroidPolicyController extends Controller
                         $submitted['settings'] + ['app_packages' => []],
                     )]);
                 }
-                $data = AndroidPolicySettings::validate($request, $organization);
+                $data = AndroidPolicySettings::validate($request, $organization, $previousKiosk, $previousAppInventory);
                 $name = $data['name'];
                 $settings = $data['settings'];
             } else {
@@ -221,7 +224,25 @@ class AndroidPolicyController extends Controller
         $form = $request->validate(['policy_id' => ['nullable', 'integer', 'min:1'], 'mode' => ['required', 'string'], 'permission_rows' => ['sometimes', 'array', 'max:40'],
             'permission_rows.*' => ['array:package,permission,state']]);
         $policyId = isset($form['policy_id']) ? (int) $form['policy_id'] : null;
-        $request->merge(['catalog_form' => true]);
+        $formChoices = $request->validate([
+            'kiosk_packages' => ['sometimes', 'array', 'list', 'max:8'],
+            'kiosk_packages.*' => ['string', 'max:191'],
+            'kiosk_installed' => ['sometimes', 'array', 'list', 'max:8'],
+            'kiosk_installed.*' => ['string', 'max:191'],
+            'kiosk_mixed' => ['sometimes', 'array', 'max:2500'],
+            'kiosk_mixed.*' => ['nullable', 'in:installed,catalog'],
+        ]);
+        $packages = $formChoices['kiosk_packages'] ?? [];
+        $installed = $formChoices['kiosk_installed'] ?? [];
+        foreach ($formChoices['kiosk_mixed'] ?? [] as $package => $source) {
+            if ($source === 'catalog') {
+                $packages[] = $package;
+            } elseif ($source === 'installed') {
+                $installed[] = $package;
+            }
+        }
+        $request->merge(['catalog_form' => true, 'kiosk_packages' => [...$packages, ...$installed],
+            'kiosk_installed' => $installed]);
 
         return $this->publish($request, $organization, $policyId, experience: true);
     }

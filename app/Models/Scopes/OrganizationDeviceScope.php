@@ -38,6 +38,12 @@ class OrganizationDeviceScope implements Scope
                 ->selectRaw('1')
                 ->from('android_management_memberships as membership')
                 ->whereColumn('membership.organization_id', 'enrollment.organization_id')
-                ->where('membership.user_id', $adminId));
+                ->where('membership.user_id', $adminId))
+            ->union(DB::table('website_managed_devices as binding')
+                ->select('binding.device_id')
+                ->whereNotExists(fn ($membership) => $membership->selectRaw('1')
+                    ->from('android_management_memberships as membership')
+                    ->whereColumn('membership.organization_id', 'binding.organization_id')
+                    ->where('membership.user_id', $adminId)));
     }
 }

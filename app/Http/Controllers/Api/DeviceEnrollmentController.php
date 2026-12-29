@@ -592,7 +592,7 @@ class DeviceEnrollmentController extends Controller
 
         abort_unless($request->isSecure(), 403);
         $data = $request->validate([
-            'android_management' => ['required', 'array:protocol,sdk_int,agent_version,device_owner,device_admin_active,usb_data_signaling,sensor_permission_grants'],
+            'android_management' => ['required', 'array:protocol,sdk_int,agent_version,device_owner,device_admin_active,usb_data_signaling,sensor_permission_grants,managed_app_policy_v2'],
             'android_management.protocol' => ['required', 'integer', 'in:1'],
             'android_management.sdk_int' => ['required', 'integer', 'between:31,1000'],
             'android_management.agent_version' => ['required', 'string', 'max:40'],
@@ -600,6 +600,7 @@ class DeviceEnrollmentController extends Controller
             'android_management.device_admin_active' => ['required', 'boolean'],
             'android_management.usb_data_signaling' => ['required', 'boolean'],
             'android_management.sensor_permission_grants' => ['required', 'boolean'],
+            'android_management.managed_app_policy_v2' => ['sometimes', 'boolean'],
         ])['android_management'];
 
         return DB::transaction(function () use ($device, $data) {
@@ -913,6 +914,9 @@ class DeviceEnrollmentController extends Controller
                 'name' => $app['name'],
                 'package_id' => $app['package_id'] ?? null,
                 'version_code' => $app['version_code'] ?? null,
+                'kiosk_identity' => $device->platform === 'android' && ! empty($app['kiosk_identity'])
+                    ? json_encode($app['kiosk_identity'], JSON_THROW_ON_ERROR)
+                    : null,
                 'version' => $app['version'] ?? null,
                 'publisher' => $app['publisher'] ?? null,
                 'installed_at' => ! empty($app['installed_at']) ? Carbon::parse($app['installed_at'])->format('Y-m-d') : null,

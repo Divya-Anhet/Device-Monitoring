@@ -24,7 +24,7 @@
                     <label class="block text-xs font-medium text-slate-700">Action</label>
                     <select name="action" class="mt-1 block w-full rounded-lg border-slate-300 py-1.5 text-sm">
                         <option value="">All Actions</option>
-                        @foreach(['android_policy.kiosk_recovery_issued', 'android_policy.kiosk_exited', 'android_policy.kiosk_deactivation_requested', 'android_policy.published', 'android_policy.rolled_back'] as $act)
+                        @foreach(['android_policy.kiosk_recovery_issued', 'android_policy.kiosk_exited', 'android_policy.kiosk_deactivation_requested', 'android_policy.published', 'android_policy.rolled_back', 'android_policy.result'] as $act)
                             <option value="{{ $act }}" {{ request('action') === $act ? 'selected' : '' }}>{{ $act }}</option>
                         @endforeach
                     </select>

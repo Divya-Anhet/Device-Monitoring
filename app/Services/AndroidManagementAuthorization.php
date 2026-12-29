@@ -29,6 +29,8 @@ class AndroidManagementAuthorization
             $this->assertMembership($admin, $organization);
             abort_unless($current->platform === 'android', 404);
             abort_if($current->isRevoked(), 409, 'Recover the revoked device before authorizing it.');
+            $websiteOrganization = DB::table('website_managed_devices')->where('device_id', $current->id)->value('organization_id');
+            abort_if($websiteOrganization !== null && $websiteOrganization !== $organization, 404);
             $management = AndroidManagementEnrollment::find($current->id);
             if ($management) {
                 abort_unless($management->organization_id === $organization, 404);

@@ -206,6 +206,8 @@ class AgentService : Service() {
             }
             try {
                 Keepalive.scheduleAlarm(this, 60_000L)
+                runCatching { EnterpriseSecurity.reconcileOffline(this) }
+                    .onFailure { Log.w(TAG, "Managed app restriction reconciliation will retry") }
 
                 // Upload offline unlock events BEFORE heartbeat so server conflict rules (should_relock)
                 // decide final lock posture before stale admin_locked can overwrite local state.
@@ -236,6 +238,8 @@ class AgentService : Service() {
                         interval = maxOf(30, json.optInt("heartbeat_interval", 30))
                         updateOfflineGraceFromHeartbeat(json)
                     }
+                    runCatching { WebsitePolicy.sync() }
+                        .onFailure { Log.w(TAG, "Website policy synchronization will retry") }
                     ManagedKiosk.check(this)
                     Store.supportConsentVersion = json.optInt("support_consent_version")
                     if (json.has("consent_valid")) {
@@ -274,7 +278,8 @@ class AgentService : Service() {
                     }
                     LockController.refreshUi()
                     if (SystemClock.elapsedRealtime() >= nextInventorySyncAt && syncInstalledApps()) {
-                        nextInventorySyncAt = SystemClock.elapsedRealtime() + 6 * 3600_000L
+                        val inventoryInterval = if (Store.hasManagedEnrollment) 15 * 60_000L else 6 * 3600_000L
+                        nextInventorySyncAt = SystemClock.elapsedRealtime() + inventoryInterval
                     }
                 } else {
                     Log.e(TAG, "heartbeat non-OK status=${r.code} msg=${r.message}")

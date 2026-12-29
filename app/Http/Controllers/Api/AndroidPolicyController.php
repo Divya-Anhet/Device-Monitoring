@@ -19,10 +19,23 @@ class AndroidPolicyController extends Controller
         $protocol = $request->integer('protocol');
         $extended = config('android_management.enterprise_apps_enabled') && in_array($protocol, [2, 3], true);
         $experience = $extended && config('android_management.experience_enabled') && $protocol === 3;
-        $command = $policies->sync($device, $extended, $experience);
-        $authorization = $experience ? $policies->withDevice($device, $recovery->authorization(...)) : null;
+        $installedKiosk = $experience && $request->boolean('installed_kiosk');
+        $command = $policies->sync($device, $extended, $experience, $installedKiosk);
+        $continuity = $installedKiosk && $request->boolean('kiosk_continuity');
+        $kiosk = $experience ? $policies->withDevice($device, function ($enrollment) use ($policies, $recovery, $installedKiosk, $continuity) {
+            $state = ['kiosk_authorization' => $recovery->authorization($enrollment, $installedKiosk, $continuity)];
+            if (! $installedKiosk) {
+                $version = $policies->version($enrollment);
+                $settings = $version ? json_decode($version->settings, true, flags: JSON_THROW_ON_ERROR) : [];
+                if (! empty($settings['kiosk']['selection']) || ! empty($settings['app_inventory']) || ($settings['app_mode'] ?? null) === 'strict_allowlist') {
+                    $state['kiosk_compatibility'] = 'agent_update_required';
+                }
+            }
 
-        return response()->json(['command' => $command] + ($experience ? ['kiosk_authorization' => $authorization] : []))
+            return $state;
+        }) : [];
+
+        return response()->json(['command' => $command] + $kiosk)
             ->header('Cache-Control', 'no-store, private');
     }
 

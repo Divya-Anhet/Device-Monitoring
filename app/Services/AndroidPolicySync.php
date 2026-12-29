@@ -60,9 +60,9 @@ class AndroidPolicySync
         ]);
     }
 
-    public function sync(Device $device, bool $extended = false, bool $experience = false): ?array
+    public function sync(Device $device, bool $extended = false, bool $experience = false, bool $installedKiosk = false): ?array
     {
-        return $this->withDevice($device, function (AndroidManagementEnrollment $enrollment) use ($extended, $experience) {
+        return $this->withDevice($device, function (AndroidManagementEnrollment $enrollment) use ($extended, $experience, $installedKiosk) {
             $version = $this->version($enrollment);
             $command = $this->latest($enrollment->device_id);
             if (! $version && ! $command) {
@@ -77,12 +77,35 @@ class AndroidPolicySync
                 || array_intersect_key($previous, AndroidExperienceSettings::DEFAULTS))) {
                 return null;
             }
-            $settings = AndroidPolicySettings::snapshot($version, $extended, $enrollment->organization_id);
+            if (! $installedKiosk && (($stored['app_mode'] ?? null) === 'strict_allowlist' || ! empty($stored['app_inventory']))) {
+                return null;
+            }
+            $settings = AndroidPolicySettings::snapshot($version, $extended, $enrollment->organization_id, $enrollment);
             if ($experience) {
-                $settings += AndroidExperienceSettings::enrich($stored, $enrollment->organization_id);
+                $selected = $stored['kiosk']['selection'] ?? null;
+                if ($selected && ! $installedKiosk) {
+                    return null;
+                }
+                $resolved = $selected ? AndroidKioskApplications::resolve($selected, $enrollment) : null;
+                $settings += AndroidExperienceSettings::enrich($stored, $enrollment->organization_id, $resolved);
+                $requested = $stored['runtime_permissions'] ?? [];
+                $delivered = $settings['runtime_permissions'];
+                $settings['trust_failures'] = array_values(array_unique(array_diff(
+                    array_column($requested, 'package'), array_column($delivered, 'package')
+                )));
+            }
+            $packages = array_diff($stored['app_packages'] ?? [], array_keys($stored['app_inventory'] ?? []));
+            if ($packages && ($stored['app_mode'] ?? 'none') !== 'none') {
+                $trusted = AndroidKioskApplications::catalog($enrollment->organization_id, $packages)
+                    ->filter(fn ($app) => AndroidSignerTrust::trusted($enrollment->organization_id, $app->signer_sha256));
+                $settings['trust_failures'] = array_values(array_unique([
+                    ...($settings['trust_failures'] ?? []), ...array_diff($packages, $trusted->keys()->all()),
+                ]));
             }
             if (! $this->matches($command, $version) || $settings != $previous
-                || ($command->status === 'success' && $command->completed_at->lte(now()->subMinutes(($settings['kiosk']['mode'] ?? 'off') === 'off' ? 15 : 1)))) {
+                || (isset($settings['app_inventory_policy']) && $command->status === 'failed'
+                    && $command->completed_at?->lte(now()->subMinute()))
+                || ($command->status === 'success' && $command->completed_at->lte(now()->subMinutes(($settings['kiosk']['mode'] ?? 'off') === 'off' && ! isset($settings['app_inventory_policy']) ? 15 : 1)))) {
                 if ($command && in_array($command->status, ['pending', 'sent'], true)) {
                     $command->update([
                         'status' => 'failed', 'result_message' => '{"reason":"superseded"}', 'completed_at' => now(),
@@ -103,7 +126,7 @@ class AndroidPolicySync
 
     public function report(Device $device, int $id, array $observed, bool $failed, array $errors = []): void
     {
-        $this->withDevice($device, function (AndroidManagementEnrollment $enrollment) use ($id, $observed, $failed, $errors) {
+        $this->withDevice($device, function (AndroidManagementEnrollment $enrollment) use ($device, $id, $observed, $failed, $errors) {
             $command = DeviceCommand::where('device_id', $enrollment->device_id)
                 ->where('type', self::COMMAND)->findOrFail($id);
             abort_unless($this->latest($enrollment->device_id)?->id === $command->id
@@ -114,23 +137,37 @@ class AndroidPolicySync
             }
             abort_unless($command->status === 'sent', 409);
             $settings = $command->payload['settings'];
-            $same = ! $failed;
+            $same = ! $failed && empty($settings['trust_failures']);
             foreach ($settings as $key => $value) {
                 $same = $same && match ($key) {
-                    'app_rules' => ($observed['application_rules_applied'] ?? false) === true,
+                    'trust_failures' => empty($value),
+                    'app_rules', 'app_inventory_policy' => ($observed['application_rules_applied'] ?? false) === true,
                     'runtime_permissions' => ($observed['runtime_permissions_applied'] ?? false) === true,
                     'kiosk' => ($observed['kiosk_mode'] ?? null) === $value['mode'],
                     default => ($observed[$key] ?? null) === $value,
                 };
+            }
+            foreach ($settings['trust_failures'] ?? [] as $package) {
+                $errors[] = $package.':signer_not_trusted';
             }
             $command->update([
                 'status' => $same ? 'success' : 'failed',
                 'result_message' => json_encode(['observed' => $observed, 'operation_failed' => $failed] + ($errors ? ['errors' => $errors] : []), JSON_THROW_ON_ERROR),
                 'completed_at' => now(),
             ]);
+            $kioskAudit = isset($settings['kiosk']) ? [
+                'device_id' => $device->id, 'device_uid' => $device->device_uid,
+                'policy_version' => $command->payload['version'] ?? null, 'desired_kiosk_mode' => $settings['kiosk']['mode'],
+                'observed_kiosk_mode' => $observed['kiosk_mode'] ?? null,
+                'kiosk_applications' => array_map(fn ($app) => [
+                    'package' => $app['package'], 'source' => $app['source'] ?? 'catalog',
+                    'availability' => $app['availability'] ?? 'inventory_not_required',
+                ], $settings['kiosk']['packages'] ?? []),
+                'errors' => $errors,
+            ] : [];
             AuditLogger::log('android_policy.result', $command, [
                 'organization_id' => $enrollment->organization_id, 'applied' => $same,
-            ]);
+            ] + $kioskAudit);
         });
     }
 
@@ -197,19 +234,23 @@ class AndroidPolicySync
             $leaseExpiresAt->isFuture() => 'issued',
             default => 'expired',
         };
+        $desired = $version ? json_decode($version->settings, true, flags: JSON_THROW_ON_ERROR) : [];
+        $requiresUpdate = (($desired['app_mode'] ?? null) === 'strict_allowlist' || ! empty($desired['app_inventory'])
+            || ! empty($desired['kiosk']['selection'])) && empty($enrollment->capabilities['managed_app_policy_v2']);
         $status = match (true) {
             ! $version && ! $command => 'unassigned',
             ! $this->supports($enrollment) || ! $enrollment->device?->isEnrolled() => 'unsupported',
             ! $online => 'offline',
+            $requiresUpdate => 'agent_update_required',
             $exit?->exit_confirmed_at !== null => 'kiosk_exited',
             $exit !== null => 'kiosk_deactivation_pending',
             ! $current || $command->status === 'pending' => 'pending',
+            $command->status === 'success' && $command->completed_at?->lte(now()->subMinutes(20)) => 'stale_enforcement',
             $command->status === 'success' => 'compliant',
             $command->status === 'failed' => 'noncompliant',
             default => 'dispatched',
         };
 
-        $desired = $version ? json_decode($version->settings, true, flags: JSON_THROW_ON_ERROR) : [];
         $desiredMode = $desired['kiosk']['mode'] ?? 'off';
         $lastResult = $command?->result_message ? json_decode($command->result_message, true) : null;
         $observedMode = $current ? ($lastResult['observed']['kiosk_mode'] ?? null) : null;
@@ -235,6 +276,7 @@ class AndroidPolicySync
 
         return [
             'device_id' => $enrollment->device_id, 'device_uid' => $enrollment->device?->device_uid,
+            'device_name' => $enrollment->device?->name, 'organization_id' => $enrollment->organization_id,
             'group_id' => $assignment?->group_id, 'direct_policy_id' => $assignment?->policy_id,
             'desired_version' => $version?->version, 'desired_policy_id' => $version?->policy_id,
             'online' => $online, 'status' => $status, 'last_seen' => $enrollment->reported_at,
@@ -245,6 +287,13 @@ class AndroidPolicySync
                     : ($current && $command->status === 'failed' ? 'failed' : 'pending')),
             'kiosk_enforcement' => [
                 'status' => $enforcement, 'mode' => $mode, 'desired_mode' => $desiredMode,
+                'applications' => $desiredMode === 'off' ? [] : (
+                    isset($desired['kiosk']['selection'])
+                        ? array_map(fn ($item) => array_intersect_key($item, array_flip(['package', 'source', 'availability'])),
+                            AndroidKioskApplications::resolve($desired['kiosk']['selection'], $enrollment))
+                        : array_map(fn ($package) => ['package' => $package, 'source' => 'catalog', 'availability' => 'inventory_not_required'],
+                            $desired['kiosk']['packages'] ?? [])
+                ),
                 'last_verified_at' => $fresh && $observedMode !== null ? $command->completed_at?->toIso8601String() : null,
             ],
             'kiosk_lease' => [

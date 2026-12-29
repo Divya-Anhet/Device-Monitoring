@@ -22,7 +22,7 @@ class AndroidExperienceSettings
         'kiosk' => ['mode' => 'off', 'packages' => [], 'features' => []],
     ];
 
-    public static function validate(array $settings, string $organization): void
+    public static function validate(array $settings, string $organization, array $installed = []): void
     {
         $permissions = $settings['runtime_permissions'] ?? [];
         $kiosk = $settings['kiosk'] ?? self::DEFAULTS['kiosk'];
@@ -46,22 +46,22 @@ class AndroidExperienceSettings
         }) {
             throw ValidationException::withMessages(['settings.kiosk' => 'Select one app for single kiosk, two or more for multi kiosk, or clear the selection when off. Overview is multi-app only.']);
         }
-        $catalogPackages = array_unique([...array_column($permissions, 'package'), ...$packages]);
+        $catalogPackages = array_unique([...array_column($permissions, 'package'), ...array_diff($packages, $installed)]);
         if (count($catalogPackages) !== ManagedApp::where('organization_id', $organization)->whereNotNull('signer_sha256')
             ->whereIn('package_id', $catalogPackages)->distinct()->count('package_id')) {
-            throw ValidationException::withMessages(['settings.kiosk' => 'Permission and kiosk targets must be approved applications in this organization.']);
+            throw ValidationException::withMessages(['settings.kiosk' => 'Permission and kiosk targets must have approved catalog or eligible installed-app evidence in this organization.']);
         }
         $allowed = $settings['app_packages'] ?? [];
         $mode = $settings['app_mode'] ?? 'none';
         foreach ($packages as $package) {
             if (($mode === 'blocklist' && in_array($package, $allowed, true))
-                || ($mode === 'allowlist' && ! in_array($package, $allowed, true))) {
+                || (in_array($mode, ['allowlist', 'strict_allowlist'], true) && ! in_array($package, $allowed, true))) {
                 throw ValidationException::withMessages(['settings.kiosk' => 'A kiosk application is blocked by the application policy.']);
             }
         }
     }
 
-    public static function enrich(array $settings, string $organization): array
+    public static function enrich(array $settings, string $organization, ?array $resolvedKiosk = null): array
     {
         $requested = ($settings + self::DEFAULTS);
         $permissions = $requested['runtime_permissions'];
@@ -69,12 +69,15 @@ class AndroidExperienceSettings
         $packages = array_unique([...array_column($permissions, 'package'), ...$kiosk['packages']]);
         $catalog = ManagedApp::where('organization_id', $organization)->whereIn('package_id', $packages)
             ->orderByDesc('version_code')->get()->unique('package_id')->keyBy('package_id');
+        $catalog = $catalog->filter(fn ($app) => AndroidSignerTrust::trusted($organization, $app->signer_sha256));
+        $permissions = array_values(array_filter($permissions, fn ($rule) => $catalog->has($rule['package'])));
         foreach ($permissions as &$rule) {
             $rule['signer'] = $catalog->get($rule['package'])?->signer_sha256;
             $rule['min_sdk'] = self::PERMISSIONS[$rule['permission']];
         }
         unset($rule);
-        $kiosk['packages'] = array_map(fn ($name) => ['package' => $name, 'signer' => $catalog->get($name)?->signer_sha256], $kiosk['packages']);
+        unset($kiosk['selection']);
+        $kiosk['packages'] = $resolvedKiosk ?? array_map(fn ($name) => ['package' => $name, 'signer' => $catalog->get($name)?->signer_sha256], $kiosk['packages']);
 
         return ['runtime_permissions' => $permissions, 'kiosk' => $kiosk];
     }

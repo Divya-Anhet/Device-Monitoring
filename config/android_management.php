@@ -7,5 +7,6 @@ return [
     'enterprise_apps_enabled' => (bool) env('ANDROID_ENTERPRISE_APPS_ENABLED', false),
     'trusted_signers' => json_decode((string) env('ANDROID_APK_SIGNERS_JSON', '{}'), true) ?: [],
     'apksigner' => env('ANDROID_APKSIGNER', 'apksigner'),
+    'apksigner_java' => env('ANDROID_APKSIGNER_JAVA', 'java'),
     'aapt' => env('ANDROID_AAPT', 'aapt'),
 ];

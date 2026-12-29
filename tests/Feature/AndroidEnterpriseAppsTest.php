@@ -56,7 +56,7 @@ class AndroidEnterpriseAppsTest extends TestCase
             protected function inspect(array $command): string
             {
                 return in_array('badging', $command, true)
-                    ? "package: name='org.example.pilot' versionCode='1' versionName='1.0'\n"
+                    ? "SDK diagnostic preamble\npackage: name='org.example.pilot' versionCode='1' versionName='1.0'\n"
                     : 'Signer #1 certificate SHA-256 digest: '.str_repeat('a', 64);
             }
         });
@@ -68,6 +68,26 @@ class AndroidEnterpriseAppsTest extends TestCase
         Storage::disk('local')->assertExists(ManagedApp::where('organization_id', $organization)->firstOrFail()->apk_path);
         $this->get($url)->assertOk()->assertSee('Pilot');
         $this->get('/admin/apps')->assertOk()->assertDontSee('org.example.pilot');
+    }
+
+    public function test_missing_manifest_tool_is_a_server_error_and_does_not_create_a_catalog_record(): void
+    {
+        Storage::fake('local');
+        [$organization, $admin] = $this->organization();
+        config(['android_management.aapt' => base_path('unavailable-sdk/aapt')]);
+        $url = 'https://example.test/admin/android-apps/'.$organization;
+        $data = [
+            'name' => 'Pilot', 'package_id' => 'org.example.pilot', 'version_code' => 1,
+            'sha256' => hash('sha256', 'mock APK bytes'),
+        ];
+
+        $this->actingAs($admin)->postJson($url, ['apk' => UploadedFile::fake()->createWithContent('pilot.apk', 'mock APK bytes')] + $data)
+            ->assertServiceUnavailable()->assertJsonPath('message', 'Android SDK inspection is unavailable. Ask the server administrator to check ANDROID_AAPT.');
+        $this->from($url)->post($url, ['apk' => UploadedFile::fake()->createWithContent('pilot.apk', 'mock APK bytes')] + $data)
+            ->assertRedirect($url)->assertSessionHasErrors('apk');
+
+        $this->assertDatabaseCount('managed_apps', 0);
+        $this->assertSame([], Storage::disk('local')->allFiles());
     }
 
     public function test_command_is_tenant_owned_reports_readback_and_does_not_redeliver_an_uninstall(): void

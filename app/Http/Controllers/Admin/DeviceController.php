@@ -474,7 +474,7 @@ class DeviceController extends Controller
             if ($management) {
                 abort_unless($management->permits(auth()->user()), 404);
                 $management->update([
-                    'state' => 'revoked', 'ticket_hash' => null, 'ticket_expires_at' => null, 'ticket_issued_by' => null,
+                    'state' => $management->isStandardMonitoring() ? $management->state : 'revoked', 'ticket_hash' => null, 'ticket_expires_at' => null, 'ticket_issued_by' => null,
                 ]);
             }
             $current->update([
@@ -502,30 +502,30 @@ class DeviceController extends Controller
      */
     public function resetEnrollment(Device $device): RedirectResponse
     {
-        $management = AndroidManagementEnrollment::find($device->id);
-        if ($management) {
-            abort_unless($management->permits(auth()->user()), 404);
+        [$plainEnrollmentToken, $previousStatus] = DB::transaction(function () use ($device) {
+            $current = Device::lockForUpdate()->findOrFail($device->id);
+            $management = AndroidManagementEnrollment::find($current->id);
+            if ($management) {
+                abort_unless($management->permits(auth()->user()), 404);
+                if (! $management->isStandardMonitoring()) {
+                    return [null, $current->status];
+                }
+            }
+            $previousStatus = $current->status;
+            $code = $current->issueStandardEnrollmentCode();
+            AuditLogger::log('device_enrollment_reset', $current, [
+                'device_uid' => $current->device_uid,
+                'name' => $current->name,
+                'previous_status' => $previousStatus,
+            ]);
 
+            return [$code, $previousStatus];
+        }, 3);
+
+        if ($plainEnrollmentToken === null) {
             return redirect()->route('admin.devices.android-management', $device)
                 ->with('status', 'Issue a management ticket to recover this device.');
         }
-        $previousStatus = $device->status;
-        $plainEnrollmentToken = 'ENROLL-' . strtoupper(Str::random(4)) . '-' . strtoupper(Str::random(4)) . '-' . strtoupper(Str::random(4));
-
-        $device->update([
-            'status' => 'pending',
-            'api_token_hash' => null,
-            'browser_token_hash' => null,
-            'device_secret' => null,
-            'enrollment_token_hash' => hash('sha256', $plainEnrollmentToken),
-            'enrollment_token_expires_at' => now()->addHours(48),
-        ]);
-
-        AuditLogger::log('device_enrollment_reset', $device, [
-            'device_uid' => $device->device_uid,
-            'name' => $device->name,
-            'previous_status' => $previousStatus,
-        ]);
 
         $statusMessage = $previousStatus === 'revoked'
             ? "Re-enrollment prepared for revoked device [{$device->device_uid}]. Share the new 48h enrollment token."

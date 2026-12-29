@@ -30,7 +30,7 @@
         @else
             <dl class="grid gap-3 rounded-lg bg-slate-50 p-4 text-sm sm:grid-cols-2">
                 <div><dt class="font-semibold">Organization</dt><dd>{{ $organizationName }}</dd></div>
-                <div><dt class="font-semibold">Management enrollment</dt><dd>{{ ucfirst(str_replace('_', ' ', $management->state)) }}</dd></div>
+                <div><dt class="font-semibold">Management enrollment</dt><dd>{{ $management->isStandardMonitoring() ? 'Standard Monitoring' : ucfirst(str_replace('_', ' ', $management->state)) }}</dd></div>
                 <div><dt class="font-semibold">Last management check-in</dt><dd>{{ $management->reported_at?->toIso8601String() ?? 'None' }}</dd></div>
                 <div><dt class="font-semibold">Last reported Device Owner status</dt><dd>{{ isset($management->capabilities['device_owner']) ? ($management->capabilities['device_owner'] ? 'Yes' : 'No') : 'Not reported' }}</dd></div>
                 @if (isset($management->capabilities['sdk_int']))
@@ -41,7 +41,17 @@
                 @endif
             </dl>
 
-            @if ($management->state === 'revoked')
+            @if ($management->isStandardMonitoring())
+                <p class="text-sm text-slate-600">This device is still assigned to its organization. Use Reset Enrollment on the device details page for a new standard code.</p>
+                @unless ($device->isRevoked())
+                    <form method="POST" action="{{ route('admin.devices.android-management.authorize', $device) }}" class="space-y-3 border-t border-slate-200 pt-4">
+                        @csrf
+                        <input type="hidden" name="organization_id" value="{{ $management->organization_id }}">
+                        <p class="text-sm text-slate-600">Existing policy assignments can apply again after Fully Managed provisioning and Device Owner check-in.</p>
+                        <button class="rounded-lg border border-indigo-200 px-4 py-2 text-sm font-semibold text-indigo-700">Authorize Fully Managed Android again</button>
+                    </form>
+                @endunless
+            @elseif ($management->state === 'revoked')
                 <form method="POST" action="{{ route('admin.devices.android-management.reauthorize', $device) }}" class="space-y-3">
                     @csrf
                     <p class="text-sm text-slate-600">Recovery retains the device record and its enrolled identity. The device must redeem a fresh ticket before it can check in as managed again.</p>
@@ -85,6 +95,24 @@
                     <button class="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-semibold text-rose-800">Revoke management authorization</button>
                 </form>
             @endif
+            @unless ($management->isStandardMonitoring())
+                <div class="space-y-3 border-t border-slate-200 pt-4">
+                    <h2 class="text-sm font-semibold">Return to Standard Monitoring</h2>
+                    @if ($standardMonitoringBlock)
+                        <p class="text-sm text-slate-600">{{ $standardMonitoringBlock }}</p>
+                    @else
+                        <form method="POST" action="{{ route('admin.devices.android-management.return-to-standard', $device) }}" class="space-y-3">
+                            @csrf
+                            <p class="text-sm text-slate-600">Issue a standard enrollment code for this same device. Outstanding management tickets will be canceled.</p>
+                            <label class="flex items-start gap-2 text-sm">
+                                <input class="mt-1" type="checkbox" name="confirm_no_device_owner" value="1" required>
+                                I checked that this tablet is not Device Owner and that nobody is provisioning it.
+                            </label>
+                            <button class="rounded-lg border border-indigo-200 px-4 py-2 text-sm font-semibold text-indigo-700">Return to Standard Monitoring</button>
+                        </form>
+                    @endif
+                </div>
+            @endunless
         @endunless
     </section>
 </x-layouts.admin>

@@ -19,6 +19,23 @@ class BrowserAndDownloadsUnitTest {
     }
 
     @Test
+    fun onlyVerifiedSameAssignmentCanResumeHeldReports() {
+        val server = "https://work.example.test"
+        val uid = "DEV-100"
+        val scope = "a".repeat(64)
+        val bound = requireNotNull(BrowserQueueRecovery.binding(server, uid, scope))
+
+        assertEquals(scope, BrowserQueueRecovery.scopeFor(server, uid, bound))
+        assertNull(BrowserQueueRecovery.scopeFor("https://other.example.test", uid, bound))
+        assertNull(BrowserQueueRecovery.scopeFor(server, "DEV-200", bound))
+        assertEquals(true, BrowserQueueRecovery.canEnable(true, bound, BrowserQueueRecovery.binding("$server/", uid, scope)))
+        assertEquals(false, BrowserQueueRecovery.canEnable(true, bound, BrowserQueueRecovery.binding(server, uid, "b".repeat(64))))
+        assertEquals(false, BrowserQueueRecovery.canEnable(true, "", bound))
+        assertEquals(false, BrowserQueueRecovery.canEnable(true, bound, null))
+        assertEquals(true, BrowserQueueRecovery.canEnable(false, "", null))
+    }
+
+    @Test
     fun sanitizeUrlStripsQueryFragmentsAndCredentials() {
         assertEquals(
             "https://portal.example.com/docs/page",

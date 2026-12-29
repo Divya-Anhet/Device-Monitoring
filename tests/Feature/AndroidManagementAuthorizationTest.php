@@ -206,6 +206,100 @@ class AndroidManagementAuthorizationTest extends TestCase
         $this->assertDatabaseCount('android_management_enrollments', 0);
     }
 
+    public function test_return_to_standard_preserves_device_and_organization_and_cancels_management_access(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin']);
+        $org = $this->organization($admin, 'QA North');
+        $outsider = User::factory()->create(['role' => 'super_admin']);
+        $this->organization($outsider, 'QA South');
+        $oldToken = 'dvt_existing_fixture';
+        $device = Device::factory()->enrolled()->create([
+            'platform' => 'android', 'hardware_uuid' => 'android-existing-tablet',
+            'api_token_hash' => hash('sha256', $oldToken), 'asset_code' => 'QA-RECOVERY-TABLET',
+        ]);
+        $this->actingAs($admin)->post($this->path($device, 'authorize'), ['organization_id' => $org])->assertRedirect();
+        $policy = DB::table('android_policies')->insertGetId(['organization_id' => $org, 'name' => 'Dormant QA policy']);
+        DB::table('android_policy_devices')->insert(['device_id' => $device->id, 'policy_id' => $policy]);
+        DB::table('android_kiosk_recoveries')->insert(['device_id' => $device->id, 'recovery_hash' => str_repeat('b', 64)]);
+        \App\Models\DeviceActivity::factory()->create(['device_id' => $device->id]);
+        $ticket = $this->post($this->path($device, 'issue'))->assertOk()->viewData('token');
+        $action = $this->path($device, 'return-to-standard');
+
+        $this->actingAs($outsider)->postJson($action, ['confirm_no_device_owner' => true])->assertNotFound();
+        $this->actingAs(User::factory()->create(['role' => 'employee']))
+            ->postJson($action, ['confirm_no_device_owner' => true])->assertForbidden();
+        $this->actingAs($admin)->postJson($action)->assertUnprocessable();
+        $this->postJson(str_replace('https:', 'http:', $action), ['confirm_no_device_owner' => true])->assertForbidden();
+        $this->post($action, ['confirm_no_device_owner' => '1'])->assertRedirect(route('admin.devices.show', $device));
+        $code = session('plain_enrollment_token');
+        $this->assertStringStartsWith('ENROLL-', $code);
+        $this->assertDatabaseHas('android_management_enrollments', [
+            'device_id' => $device->id, 'state' => AndroidManagementEnrollment::STANDARD_MONITORING,
+            'organization_id' => $org, 'ticket_hash' => null,
+        ]);
+        $this->assertDatabaseHas('android_policy_devices', ['device_id' => $device->id, 'policy_id' => $policy]);
+        $this->assertDatabaseHas('android_kiosk_recoveries', ['device_id' => $device->id]);
+        $this->assertDatabaseHas('device_activities', ['device_id' => $device->id]);
+        $this->assertDatabaseHas('audit_logs', [
+            'target_id' => $device->id, 'action' => 'android_management.returned_to_standard', 'user_id' => $admin->id,
+        ]);
+        $this->assertStringNotContainsString($code, DB::table('audit_logs')->pluck('meta')->implode(' '));
+        $this->postJson(self::HOST.'/api/v1/devices/android-management/prepare', ['enrollment_token' => $ticket])->assertUnauthorized();
+        $this->post($this->path($device, 'issue'))->assertConflict();
+        $this->postJson($action, ['confirm_no_device_owner' => true])->assertConflict();
+        $this->withToken($oldToken)->postJson(self::HOST.'/api/v1/devices/heartbeat')->assertUnauthorized();
+
+        $payload = [
+            'enrollment_token' => $code, 'platform' => 'android', 'hardware_uuid' => 'android-existing-tablet',
+            'os_name' => 'Android', 'os_version' => '14', 'accepted_consent' => true,
+        ];
+        $this->postJson(self::HOST.'/api/v1/devices/enroll', array_replace($payload, ['hardware_uuid' => 'android-different']))
+            ->assertUnprocessable();
+        $this->postJson(self::HOST.'/api/v1/devices/enroll', $payload)->assertOk()
+            ->assertJsonPath('device_uid', $device->device_uid)->assertJsonMissingPath('android_management');
+        $this->postJson(self::HOST.'/api/v1/devices/enroll', $payload)->assertUnauthorized();
+
+        $this->assertDatabaseHas('devices', [
+            'id' => $device->id, 'device_uid' => $device->device_uid, 'asset_code' => 'QA-RECOVERY-TABLET',
+            'hardware_uuid' => 'android-existing-tablet', 'employee_id' => $device->employee_id,
+        ]);
+        $this->assertDatabaseCount('devices', 1);
+        $this->actingAs($outsider)->get(route('admin.devices.show', $device))->assertNotFound();
+        $this->post(route('admin.devices.reset-enrollment', $device))->assertNotFound();
+        $this->actingAs($admin)->post(route('admin.devices.reset-enrollment', $device))->assertRedirect()->assertSessionHas('plain_enrollment_token');
+        $this->post($this->path($device, 'authorize'), ['organization_id' => $org])->assertRedirect();
+        $this->assertSame('authorized', AndroidManagementEnrollment::findOrFail($device->id)->state);
+        $this->post($this->path($device, 'issue'))->assertOk();
+    }
+
+    public function test_return_to_standard_rejects_any_owner_or_kiosk_enforcement_evidence(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin']);
+        $org = $this->organization($admin, 'QA North');
+        $device = Device::factory()->enrolled()->create(['platform' => 'android']);
+        $this->actingAs($admin)->post($this->path($device, 'authorize'), ['organization_id' => $org])->assertRedirect();
+        $action = $this->path($device, 'return-to-standard');
+        $management = AndroidManagementEnrollment::findOrFail($device->id);
+
+        foreach (['enrolled', 'awaiting_check_in', 'owner_lost'] as $state) {
+            $management->update(['state' => $state]);
+            $this->postJson($action, ['confirm_no_device_owner' => true])->assertConflict();
+        }
+        $management->update(['state' => 'revoked', 'identity_hash' => str_repeat('a', 64)]);
+        $this->postJson($action, ['confirm_no_device_owner' => true])->assertConflict();
+        $management->update(['identity_hash' => null, 'state' => 'authorized']);
+        $device->update(['capabilities' => ['device_owner' => true]]);
+        $this->postJson($action, ['confirm_no_device_owner' => true])->assertConflict();
+        $device->update(['capabilities' => null]);
+
+        DB::table('android_kiosk_recoveries')->insert([
+            'device_id' => $device->id, 'recovery_hash' => str_repeat('b', 64), 'lease_issued_at' => now()->subDay(),
+        ]);
+        $this->postJson($action, ['confirm_no_device_owner' => true])->assertConflict();
+        $this->assertSame('authorized', $management->fresh()->state);
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'android_management.returned_to_standard']);
+    }
+
     public function test_readiness_page_identifies_issues_without_disclosing_configuration_values(): void
     {
         $admin = User::factory()->create(['role' => 'super_admin']);

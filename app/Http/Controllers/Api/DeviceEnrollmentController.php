@@ -95,7 +95,7 @@ class DeviceEnrollmentController extends Controller
                         return ['status' => 'managed_identity_conflict'];
                     }
                 } elseif (! $lockedDevice->isPending() || ! hash_equals((string) $lockedDevice->enrollment_token_hash, $tokenHash)
-                    || $lockedDevice->enrollment_token_expires_at?->isPast() || $management !== null) {
+                    || $lockedDevice->enrollment_token_expires_at?->isPast() || ($management && ! $management->isStandardMonitoring())) {
                     return ['status' => 'unauthorized'];
                 }
 

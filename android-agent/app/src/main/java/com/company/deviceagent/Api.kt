@@ -29,7 +29,7 @@ object Api {
         .connectTimeout(3, TimeUnit.SECONDS).readTimeout(3, TimeUnit.SECONDS).build()
     private val JSON = "application/json; charset=utf-8".toMediaType()
 
-    class Res(val code: Int, val json: JSONObject?) {
+    class Res(val code: Int, val json: JSONObject?, val browserScope: String? = null) {
         val ok get() = code in 200..299
         val message get() = json?.optString("message").takeUnless { it.isNullOrEmpty() } ?: "HTTP $code"
     }
@@ -49,22 +49,25 @@ object Api {
     private fun post(url: String, pathLabel: String, body: JSONObject, auth: Boolean): Res =
         send(url, pathLabel, body.toString().toRequestBody(JSON), if (auth) Store.deviceToken else null, http)
 
-    private fun send(url: String, pathLabel: String, body: RequestBody?, token: String?, client: OkHttpClient): Res {
+    private fun send(
+        url: String, pathLabel: String, body: RequestBody?, token: String?, client: OkHttpClient,
+        browserScope: String? = null
+    ): Res {
         val b = Request.Builder().url(url).header("Accept", "application/json")
         if (body != null) b.post(body)
         if (token != null) b.header("Authorization", "Bearer $token")
+        if (browserScope != null) b.header("X-Browser-Queue-Scope", browserScope)
         return try {
             client.newCall(b.build()).execute().use { r ->
                 val txt = r.body?.string().orEmpty()
                 val j = try { JSONObject(txt) } catch (e: Exception) { null }
                 if (pathLabel != "/frame" || !r.isSuccessful) Log.i(TAG, "HTTP POST $pathLabel -> ${r.code}")
-                if (token != null && token == Store.deviceToken && r.code == 401) {
+                if (r.code == 401 && token?.startsWith("dvt_") == true && Enroller.clearUnauthorizedEnrollment(token)) {
                     Log.e(TAG, "HTTP 401 on $pathLabel -> clearing enrollment and releasing lock UI")
-                    Store.clearEnrollment()
                     OverlayLockManager.hideIfShowing()
                     LockActivity.instance?.let { act -> act.runOnUiThread { act.release() } }
                 }
-                Res(r.code, j)
+                Res(r.code, j, r.header("X-Browser-Queue-Scope"))
             }
         } catch (e: Exception) {
             Log.e(TAG, "HTTP POST $pathLabel error: ${e.message}")
@@ -181,13 +184,14 @@ object Api {
         base() + "/uninstall", "/uninstall", "{}".toRequestBody(JSON), Store.deviceToken, screenHttp
     )
 
-    fun browserActivity(server: String, uid: String, browserToken: String, events: JSONArray): Res =
+    fun browserActivity(server: String, uid: String, browserToken: String, events: JSONArray, scope: String? = null): Res =
         send(
             base(server) + "/$uid/browser-activity",
             "/browser-activity (${events.length()})",
             JSONObject().put("events", events).toString().toRequestBody(JSON),
             browserToken,
-            http
+            http,
+            scope
         )
 
     fun commandResult(id: Long, status: String, msg: String) =

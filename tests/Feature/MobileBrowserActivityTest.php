@@ -86,6 +86,49 @@ class MobileBrowserActivityTest extends TestCase
             ->assertUnauthorized();
     }
 
+    public function test_browser_queue_scope_survives_credential_rotation_but_blocks_reassignment(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin']);
+        $firstEmployee = Employee::factory()->create(['status' => 'active']);
+        $nextEmployee = Employee::factory()->create(['status' => 'active']);
+        $device = Device::factory()->enrolled()->create([
+            'platform' => 'android', 'employee_id' => $firstEmployee->id, 'api_token_hash' => hash('sha256', 'initial-device-token'),
+        ]);
+        $browser = "/api/v1/devices/{$device->device_uid}/browser-activity";
+        $issue = route('admin.devices.browser.issue-token', $device);
+        $this->actingAs($admin)->post($issue)->assertRedirect();
+        $previousKey = session('browser_token');
+        $bound = $this->withToken($previousKey)->postJson($browser, ['events' => []])->assertNoContent();
+        $scope = $bound->headers->get('X-Browser-Queue-Scope');
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/', (string) $scope);
+
+        $this->post(route('admin.devices.reset-enrollment', $device))->assertRedirect();
+        $code = session('plain_enrollment_token');
+        $this->postJson($browser, ['events' => []])->assertUnauthorized();
+        $this->postJson('/api/v1/devices/enroll', [
+            'enrollment_token' => $code, 'platform' => 'android', 'hardware_uuid' => $device->hardware_uuid ?? 'browser-qa-hardware',
+            'os_name' => 'Android', 'os_version' => '14', 'accepted_consent' => true,
+        ])->assertOk();
+        $this->post($issue)->assertRedirect();
+        $newKey = session('browser_token');
+        $this->withToken($newKey)->postJson($browser, ['events' => []])
+            ->assertNoContent()->assertHeader('X-Browser-Queue-Scope', $scope);
+
+        $event = [
+            'event_id' => (string) Str::uuid(),
+            'type' => 'visit',
+            'occurred_at' => now()->utc()->format('Y-m-d\TH:i:s.v\Z'),
+            'url' => 'https://portal.example.test/queued',
+        ];
+        $this->withHeader('X-Browser-Queue-Scope', $scope)->postJson($browser, ['events' => [$event]])->assertNoContent();
+        $this->assertDatabaseHas('device_browser_events', ['event_id' => $event['event_id'], 'employee_id' => $firstEmployee->id]);
+
+        $this->post(route('admin.devices.reassign', $device), ['employee_id' => $nextEmployee->id])->assertRedirect();
+        $this->post($issue)->assertRedirect();
+        $this->withToken(session('browser_token'))->postJson($browser, ['events' => [$event]])->assertConflict();
+        $this->assertDatabaseMissing('device_browser_events', ['event_id' => $event['event_id'], 'employee_id' => $nextEmployee->id]);
+    }
+
     public function test_work_browser_and_shared_downloads_sources_and_permission_status(): void
     {
         $admin = User::factory()->create(['role' => 'super_admin']);

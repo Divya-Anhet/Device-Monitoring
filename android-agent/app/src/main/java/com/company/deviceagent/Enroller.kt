@@ -8,6 +8,13 @@ import org.json.JSONObject
 object Enroller {
     fun normalizeServerUrl(url: String): String = url.trim().trimEnd('/')
 
+    @Synchronized
+    fun clearUnauthorizedEnrollment(token: String): Boolean {
+        if (token.isBlank() || token != Store.deviceToken) return false
+        Store.clearEnrollment(preserveBrowserReports = true)
+        return true
+    }
+
     /** Blocking (call off the main thread). Uses BuildConfig.SERVER_URL by default; returns null on success. */
     @Synchronized
     fun enroll(ctx: Context, token: String, server: String = BuildConfig.SERVER_URL): String? {
@@ -39,6 +46,7 @@ object Enroller {
             }
             val deviceToken = res.json.getString("device_token")
             val deviceUid = res.json.getString("device_uid")
+            BrowserEventQueue.suspendReporting()
             Store.supportConsentVersion = res.json.optInt("support_consent_version")
             Store.consentVersion = Consent.VERSION
             Store.consentValid = true

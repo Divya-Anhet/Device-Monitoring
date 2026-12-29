@@ -139,11 +139,18 @@ class WorkBrowserActivity : Activity() {
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 reportingButton?.isEnabled = true
-                if (result?.code == 204 && canOpen() && BrowserEventQueue.enable(key, token)) {
+                if (result?.code == 204 && canOpen() && BrowserEventQueue.enable(key, token, server, uid, result.browserScope)) {
                     refreshReporting()
+                    if (BrowserEventQueue.hasQuarantinedReports()) {
+                        toast("Previous unverified reports were kept on this device and will not be uploaded.")
+                    }
                 } else {
-                    toast(if (result?.code == 401) "Browser key rejected. Ask IT for a new key for this device."
-                    else "Could not enable reporting. Check your connection and try again.")
+                    toast(when {
+                        result?.code == 401 -> "Browser key rejected. Ask IT for a new key for this device."
+                        result?.code == 204 && BrowserEventQueue.hasHeldReports() ->
+                            "Queued reports from an unverified enrollment were kept. Reporting remains off."
+                        else -> "Could not enable reporting. Check your connection and try again."
+                    })
                 }
             }
         }.start()

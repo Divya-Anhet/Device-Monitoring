@@ -1,6 +1,7 @@
 package com.company.deviceagent
 
 import android.content.Context
+import android.os.Build
 import android.os.UserManager
 import android.util.Log
 import org.json.JSONObject
@@ -50,7 +51,7 @@ internal object EnterpriseSecurity {
         }
         measure("disable_usb_data") {
             val disable = desired.getBoolean("disable_usb_data")
-            if (manager.canUsbDataSignalingBeDisabled()) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && manager.canUsbDataSignalingBeDisabled()) {
                 manager.setUsbDataSignalingEnabled(!disable)
                 !manager.isUsbDataSignalingEnabled
             } else {
@@ -67,13 +68,18 @@ internal object EnterpriseSecurity {
         }
         measure("password_complexity") {
             val level = desired.getInt("password_complexity")
-            if (manager.requiredPasswordComplexity != level) manager.requiredPasswordComplexity = level
-            val configured = manager.requiredPasswordComplexity
-            if (level != 0) {
-                val actual = runCatching { manager.passwordComplexity }.getOrNull()
-                if (actual == null || actual < level) failed = true
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                if (manager.requiredPasswordComplexity != level) manager.requiredPasswordComplexity = level
+                val configured = manager.requiredPasswordComplexity
+                if (level != 0) {
+                    val actual = runCatching { manager.passwordComplexity }.getOrNull()
+                    if (actual == null || actual < level) failed = true
+                }
+                configured
+            } else {
+                check(level == 0)
+                0
             }
-            configured
         }
         if (desired.has("max_screen_lock_seconds")) {
             measure("max_screen_lock_seconds") {

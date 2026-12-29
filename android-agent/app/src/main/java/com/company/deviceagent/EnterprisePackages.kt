@@ -9,6 +9,7 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import org.json.JSONObject
 import java.io.File
@@ -37,8 +38,20 @@ class ManagedPackageResultReceiver : BroadcastReceiver() {
 }
 
 internal object EnterprisePackages {
-    private const val PACKAGE_FLAGS = PackageManager.GET_SIGNING_CERTIFICATES
+    private val PACKAGE_FLAGS = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        PackageManager.GET_SIGNING_CERTIFICATES
+    } else {
+        @Suppress("DEPRECATION")
+        PackageManager.GET_SIGNATURES
+    }
     private val fingerprint = Regex("^[0-9a-f]{64}$")
+
+    @Suppress("DEPRECATION")
+    private fun versionCodeOf(info: PackageInfo): Long =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else info.versionCode.toLong()
+
+    private fun isSuspendedCompat(c: Context, pkg: String): Boolean? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) c.packageManager.isPackageSuspended(pkg) else null
 
     fun runOne(context: Context): Boolean {
         val token = Store.deviceToken
@@ -87,9 +100,10 @@ internal object EnterprisePackages {
         val expectedVersion = command.getLong("version_code")
         val packageState = installed(context, pkg)
         val matching = packageState?.let { signerMatches(it, signer) } ?: false
-        val suspended = packageState?.let { context.packageManager.isPackageSuspended(pkg) }
+        val suspended = packageState?.let { isSuspendedCompat(context, pkg) }
+        val installedVer = packageState?.let { versionCodeOf(it) }
         val verified = verifiedEnterprisePackageState(
-            action, packageState != null, matching, packageState?.longVersionCode, expectedVersion, suspended
+            action, packageState != null, matching, installedVer, expectedVersion, suspended
         )
         val reason = when {
             reconcile && verified -> "verified"
@@ -109,19 +123,21 @@ internal object EnterprisePackages {
         val installer = c.packageManager.packageInstaller
         return when (action) {
             "install" -> {
-                if (state?.longVersionCode == version) return "verified"
-                if (state != null && state.longVersionCode > version) return "state_mismatch"
+                if (state != null && versionCodeOf(state) == version) return "verified"
+                if (state != null && versionCodeOf(state) > version) return "state_mismatch"
                 val file = File.createTempFile("enterprise-", ".apk", c.cacheDir)
                 try {
                     if (!Api.downloadEnterpriseApp(id, file, digest)) return "integrity"
                     @Suppress("DEPRECATION")
                     val archive = c.packageManager.getPackageArchiveInfo(file.path, PACKAGE_FLAGS)
-                    if (archive == null || archive.packageName != pkg || archive.longVersionCode != version
+                    if (archive == null || archive.packageName != pkg || versionCodeOf(archive) != version
                         || !signerMatches(archive, signer) || protected(c, pkg, archive)
                     ) return "integrity"
                     val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
                     params.setAppPackageName(pkg)
-                    params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                    }
                     val sessionId = installer.createSession(params)
                     var committed = false
                     try {
@@ -153,6 +169,7 @@ internal object EnterprisePackages {
             c.packageManager.getLaunchIntentForPackage(pkg) != null
 
     fun setSuspension(c: Context, pkg: String, signer: String, suspend: Boolean): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
         if (protected(c, pkg, null)) return false
         val state = installed(c, pkg) ?: return true
         if (protected(c, pkg, state) || !signerMatches(state, signer)) return false

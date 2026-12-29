@@ -12,6 +12,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -254,7 +255,12 @@ internal object ManagedKiosk {
         val current = active ?: return "off"
         val dpm = DeviceOwnerSetup.dpm(c)
         val admin = DeviceOwnerSetup.admin(c)
-        val verified = locked(c) && dpm.getLockTaskFeatures(admin) == current.features
+        val featuresOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            dpm.getLockTaskFeatures(admin) == current.features
+        } else {
+            true
+        }
+        val verified = locked(c) && featuresOk
             && dpm.getLockTaskPackages(admin).toSet() == (current.candidates.map { it.packageName } + c.packageName).toSet()
         return if (verified) current.mode else "off"
     }
@@ -265,13 +271,15 @@ internal object ManagedKiosk {
         val component = DeviceOwnerSetup.admin(c)
         val saved = JSONObject().put("version", session.version)
             .put("packages", JSONArray(dpm.getLockTaskPackages(component).toList()))
-            .put("features", dpm.getLockTaskFeatures(component))
+            .put("features", if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) dpm.getLockTaskFeatures(component) else 0)
         check(prefs(c).edit().putString("journal", saved.toString()).commit())
         active = session
         watch(c, session.deadline)
         c.packageManager.setComponentEnabledSetting(home(c), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
         dpm.setLockTaskPackages(component, (session.candidates.map { it.packageName } + c.packageName).toTypedArray())
-        dpm.setLockTaskFeatures(component, session.features)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            dpm.setLockTaskFeatures(component, session.features)
+        }
         val filter = IntentFilter(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_HOME)
             addCategory(Intent.CATEGORY_DEFAULT)
@@ -297,7 +305,9 @@ internal object ManagedKiosk {
             dpm.setLockTaskPackages(admin, emptyArray())
             dpm.clearPackagePersistentPreferredActivities(admin, c.packageName)
             c.packageManager.setComponentEnabledSetting(home(c), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
-            dpm.setLockTaskFeatures(admin, saved.getInt("features"))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                dpm.setLockTaskFeatures(admin, saved.getInt("features"))
+            }
             dpm.setLockTaskPackages(admin, Array(prior.length()) { prior.getString(it) })
         }.isSuccess
         if (success) {
@@ -440,7 +450,11 @@ class ManagedKioskActivity : android.app.Activity() {
             return
         }
         val intent = packageManager.getLaunchIntentForPackage(item.packageName) ?: return
-        val options = ActivityOptions.makeBasic().apply { setLockTaskEnabled(true) }
+        val options = ActivityOptions.makeBasic().apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                setLockTaskEnabled(true)
+            }
+        }
         runCatching { startActivity(intent, options.toBundle()) }.onFailure {
             ManagedKiosk.exit(this, "app_unavailable")
             finish()

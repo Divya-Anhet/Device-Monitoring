@@ -693,6 +693,10 @@ class ReportController extends Controller
                     'desired_version' => $compliance['desired_version'],
                     'status' => $compliance['status'],
                     'kiosk_mode' => $compliance['kiosk_enforcement']['mode'] ?? 'Unknown',
+                    'kiosk_desired_mode' => $compliance['kiosk_enforcement']['desired_mode'],
+                    'kiosk_enforcement' => $compliance['kiosk_enforcement']['status'],
+                    'kiosk_apps' => $compliance['kiosk_enforcement']['applications'],
+                    'management_sync_at' => $compliance['last_seen'],
                     'runtime_permissions_applied' => $observed['runtime_permissions_applied'] ?? null,
                     'application_rules_applied' => $observed['application_rules_applied'] ?? null,
                     'errors' => is_array($errors) ? implode('; ', $errors) : '',
@@ -704,7 +708,7 @@ class ReportController extends Controller
         if ($request->input('export') === 'csv') {
             return CsvExportService::stream(
                 'android_compliance_report_' . now()->format('Ymd_His') . '.csv',
-                ['Organization', 'Device', 'Device UID', 'Policy ID', 'Version', 'Status', 'Kiosk Mode', 'Permissions Applied', 'App Rules Applied', 'Errors', 'Last Reported At'],
+                ['Organization', 'Device', 'Device UID', 'Policy ID', 'Version', 'Status', 'Kiosk Mode', 'Permissions Applied', 'App Rules Applied', 'Errors', 'Last Reported At', 'Desired Kiosk Mode', 'Kiosk Enforcement', 'Kiosk Applications', 'Last Management Sync'],
                 function ($writer) use ($rows) {
                     foreach ($rows as $row) {
                         $writer([
@@ -719,6 +723,10 @@ class ReportController extends Controller
                             $row->application_rules_applied === null ? '' : ($row->application_rules_applied ? 'Yes' : 'No'),
                             $row->errors,
                             $row->last_result_at?->toIso8601String() ?? '',
+                            $row->kiosk_desired_mode,
+                            $row->kiosk_enforcement,
+                            implode('; ', array_map(fn ($app) => implode(' / ', $app), $row->kiosk_apps)),
+                            $row->management_sync_at?->toIso8601String() ?? '',
                         ]);
                     }
                 }

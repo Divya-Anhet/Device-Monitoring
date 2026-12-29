@@ -46,9 +46,8 @@ class ApprovedAndroidApk
             : [$tool];
         $signed = $this->inspect([...$signerCommand, 'verify', '--min-sdk-version', '31', '--print-certs', $apk->getPathname()]);
         preg_match_all('/^Signer #\d+ certificate SHA-256 digest: ([a-f0-9]{64})\s*$/im', $signed, $matches);
-        $allow = config('android_management.trusted_signers.'.$organization, []);
         $signer = strtolower($matches[1][0] ?? '');
-        if (count($matches[1]) !== 1 || ! is_array($allow) || ! in_array($signer, array_map('strtolower', $allow), true)) {
+        if (count($matches[1]) !== 1 || ! AndroidSignerTrust::trusted($organization, $signer)) {
             throw ValidationException::withMessages(['apk' => 'APK signer is not approved for this organization.']);
         }
         if (ManagedApp::where('organization_id', $organization)->where('package_id', $parts[1])

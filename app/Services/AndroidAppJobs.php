@@ -20,6 +20,7 @@ class AndroidAppJobs
         abort_unless($app->organization_id === $enrollment->organization_id
             && $app->apk_path && ! ApprovedAndroidApk::protectedPackage($app->package_id), 404);
         abort_unless($this->policies->supports($enrollment) && $enrollment->device?->isEnrolled(), 422);
+        abort_unless($this->signerTrusted($app), 422, 'APK signer approval is no longer valid.');
         $this->checkPolicy($enrollment, $app, $action);
         $this->expire($enrollment->device_id);
         $active = $this->commands($enrollment->device_id)->whereIn('status', ['pending', 'sent'])
@@ -93,10 +94,15 @@ class AndroidAppJobs
         $this->policies->withDevice($device, function (AndroidManagementEnrollment $enrollment) use ($id, $data) {
             $this->expire($enrollment->device_id);
             $command = $this->commands($enrollment->device_id)->findOrFail($id);
-            if ($command->completed_at) {
+            $timedOut = $command->sent_at && $command->status === 'failed'
+                && $command->result_message === 'expired_or_result_timeout';
+            if ($command->completed_at && ! $timedOut) {
                 return;
             }
-            abort_unless($command->status === 'sent', 409);
+            $newer = $this->commands($enrollment->device_id)->where('id', '>', $command->id)
+                ->where('payload->package_id', $command->payload['package_id'])->exists();
+            abort_if($newer || ($command->status !== 'sent' && ! $timedOut), 409, 'Command superseded.');
+            abort_if($timedOut && $command->sent_at->lt(now()->subDays(7)), 409, 'Command reconciliation expired.');
             $app = $this->app($enrollment, $command);
             $verified = $data['reason'] === 'verified' && match ($command->payload['action']) {
                 'install' => $data['installed'] && $data['signer_matches'] && (int) $data['version_code'] === (int) $app->version_code,
@@ -134,9 +140,7 @@ class AndroidAppJobs
 
     private function signerTrusted(ManagedApp $app): bool
     {
-        $pins = config('android_management.trusted_signers.'.$app->organization_id, []);
-
-        return is_array($pins) && in_array($app->signer_sha256, array_map('strtolower', $pins), true);
+        return AndroidSignerTrust::trusted($app->organization_id, $app->signer_sha256);
     }
 
     private function checkPolicy(AndroidManagementEnrollment $enrollment, ManagedApp $app, string $action): void
@@ -150,7 +154,7 @@ class AndroidAppJobs
         $settings = $version ? json_decode($version->settings, true, flags: JSON_THROW_ON_ERROR) : [];
         $selected = in_array($app->package_id, $settings['app_packages'] ?? [], true);
         $mode = $settings['app_mode'] ?? 'none';
-        $denied = ($mode === 'allowlist' && ! $selected) || ($mode === 'blocklist' && $selected);
+        $denied = (in_array($mode, ['allowlist', 'strict_allowlist'], true) && ! $selected) || ($mode === 'blocklist' && $selected);
 
         if (in_array($action, ['block', 'uninstall'], true) && ($settings['kiosk']['mode'] ?? 'off') !== 'off'
             && in_array($app->package_id, $settings['kiosk']['packages'], true)) {

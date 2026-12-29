@@ -38,6 +38,7 @@ class DeviceInstalledApplication extends Model
     {
         return [
             'installed_at' => 'date',
+            'kiosk_identity' => 'array',
         ];
     }
 

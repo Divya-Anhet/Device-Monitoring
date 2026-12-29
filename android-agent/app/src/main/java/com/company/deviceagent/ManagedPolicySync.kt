@@ -83,8 +83,14 @@ internal object ManagedPolicySync {
             .put("block_unknown_sources", observed.blockUnknownSources ?: JSONObject.NULL)
         val extendedFailed = EnterpriseSecurity.apply(context, settings, values)
         val errors = mutableListOf<String>()
+        values.optJSONArray("app_policy_errors")?.let { failures ->
+            for (i in 0 until failures.length()) errors.add(failures.getString(i).take(140))
+            values.remove("app_policy_errors")
+        }
         settings.optJSONArray("runtime_permissions")?.let { permissions ->
-            val failures = ManagedRuntimePermissions.apply(context, permissions)
+            val revoked = settings.optJSONArray("trust_failures")
+            val packages = if (revoked == null) emptySet() else (0 until revoked.length()).map(revoked::getString).toSet()
+            val failures = ManagedRuntimePermissions.apply(context, permissions, packages)
             values.put("runtime_permissions_applied", failures.isEmpty())
             errors.addAll(failures)
         }
@@ -95,7 +101,7 @@ internal object ManagedPolicySync {
         }
         val result = JSONObject().put("operation_failed", observed.operationFailed || extendedFailed || errors.isNotEmpty())
             .put("observed", values)
-        if (errors.isNotEmpty()) result.put("experience_errors", org.json.JSONArray(errors))
+        if (errors.isNotEmpty()) result.put("experience_errors", org.json.JSONArray(errors.take(50)))
         if (token == Store.deviceToken) Api.reportAndroidPolicy(command.getLong("id"), result)
     }
 }

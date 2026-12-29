@@ -86,10 +86,9 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity-alias>
-        <receiver android:name=".KioskWatchdogReceiver" android:exported="false" android:directBootAware="true">
+        <receiver android:name=".KioskWatchdogReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
 

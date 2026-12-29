@@ -20,6 +20,62 @@ import org.json.JSONArray
 
 class WorkBrowserActivity : Activity() {
     private lateinit var webView: WebView
+    private var navigation = 0
+    private val nonContentTags = Regex("""<(head|style|script|noscript)\b[^>]*>.*?</\1\s*>""",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val policyChanged: () -> Unit = { runOnUiThread { if (!isDestroyed && !isFinishing) recreate() } }
+
+    private fun restrictedView(layout: LinearLayout, address: android.widget.EditText, policy: WebsitePolicy.Snapshot) {
+        val content = Ui.text(this, "Enter an approved HTTPS website.", 16f).apply {
+            movementMethod = android.text.method.LinkMovementMethod.getInstance()
+        }
+        fun open(raw: String) {
+            val selection = ++navigation
+            content.text = "Loading website…"
+            Thread {
+                val result = runCatching { WebsitePolicy.fetch(raw, policy) }
+                runOnUiThread {
+                    if (isDestroyed || isFinishing || selection != navigation || !canOpen() ||
+                        WebsitePolicy.current()?.revision != policy.revision) return@runOnUiThread
+                    result.fold(onSuccess = { (url, html) ->
+                        address.setText(url.toString())
+                        // Text rendering has no network or script engine. Omit source-only elements from the text.
+                        val rendered = android.text.SpannableString(android.text.Html.fromHtml(nonContentTags.replace(html, ""), 0))
+                        rendered.getSpans(0, rendered.length, android.text.style.URLSpan::class.java).forEach { link ->
+                            val start = rendered.getSpanStart(link)
+                            val end = rendered.getSpanEnd(link)
+                            rendered.removeSpan(link)
+                            rendered.setSpan(object : android.text.style.ClickableSpan() {
+                                override fun onClick(widget: android.view.View) {
+                                    val target = url.resolve(link.url)
+                                    if (target == null) toast("This link is unavailable in restricted browsing.")
+                                    else open(target.toString())
+                                }
+                            }, start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        }
+                        content.text = rendered
+                        BrowserEventQueue.enqueueVisit(url.newBuilder().encodedPath("/").query(null).fragment(null).build().toString(), null)
+                    }, onFailure = {
+                        content.text = if (it is SecurityException) {
+                            "Access restricted. This website is not permitted by your organization’s policy."
+                        } else {
+                            "This page could not be displayed. Restricted browsing supports HTTPS text pages and links."
+                        }
+                    })
+                }
+            }.start()
+        }
+        layout.addView(Ui.text(this, "Restricted Work Browser", 22f))
+        layout.addView(Ui.text(this, "Interactive pages, forms, scripts and downloads are unavailable in this mode.", 13f))
+        layout.addView(address)
+        layout.addView(Ui.button(this, "Open website") {
+            val input = address.text.toString().trim()
+            open(if ("://" in input) input else "https://$input")
+        })
+        layout.addView(android.widget.ScrollView(this).apply { addView(content) },
+            LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        setContentView(layout)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -31,6 +87,8 @@ class WorkBrowserActivity : Activity() {
         val address = Ui.input(this, "Work website address").apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         }
+        WebsitePolicy.onChanged = policyChanged
+        val policy = WebsitePolicy.current()
         val reporting = Ui.text(this, "", 13f)
         val reportButton = Ui.button(this, "") {
             if (Store.browserToken.isBlank()) {
@@ -39,6 +97,15 @@ class WorkBrowserActivity : Activity() {
                 BrowserEventQueue.clear()
                 refreshReporting()
             }
+        }
+        if (policy != null && policy.mode != "unrestricted") {
+            statusView = reporting
+            reportingButton = reportButton
+            layout.addView(reporting)
+            layout.addView(reportButton)
+            restrictedView(layout, address, policy)
+            refreshReporting()
+            return
         }
         layout.addView(Ui.text(this, "Work Browser", 22f))
         layout.addView(reporting)
@@ -104,7 +171,11 @@ class WorkBrowserActivity : Activity() {
     private fun refreshReporting() {
         val enabled = Store.browserToken.isNotBlank()
         statusView?.text = if (enabled) {
-            "Monitored Work Browser: Reporting is ACTIVE (URLs, page titles, and Work Browser downloads are logged to IT)."
+            if (WebsitePolicy.current()?.mode in listOf("allowlist", "blocklist")) {
+                "Reporting is active. IT receives allowed and blocked website hostnames for restricted browsing."
+            } else {
+                "Monitored Work Browser: Reporting is ACTIVE (URLs, page titles, and Work Browser downloads are logged to IT)."
+            }
         } else {
             "Work Browser: Reporting is OFF (browsing in this window is not being reported)."
         }
@@ -118,7 +189,7 @@ class WorkBrowserActivity : Activity() {
         val fields = Ui.root(this).apply { addView(tokenInput) }
         AlertDialog.Builder(this)
             .setTitle("Enable Work Browser reporting?")
-            .setMessage("IT will receive visited website addresses (without query strings), page titles, and Work Browser download metadata (URL, filename, MIME type, size, status). Use Stop reporting to turn it off.")
+            .setMessage("IT receives visited addresses without query strings, page titles and download metadata in normal Work Browser mode. In restricted mode IT receives hostnames and allowed or blocked decisions. Use Stop reporting to turn it off.")
             .setView(fields)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Enable") { _, _ -> enableReporting(tokenInput.text.toString().trim()) }
@@ -191,6 +262,8 @@ class WorkBrowserActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (WebsitePolicy.onChanged === policyChanged) WebsitePolicy.onChanged = null
+        navigation++
         if (::webView.isInitialized) {
             (webView.parent as? LinearLayout)?.removeView(webView)
             webView.destroy()

@@ -270,6 +270,9 @@
                             </span>
                         </a>
 
+                        <a href="{{ route('admin.website-management.index') }}" class="flex items-center rounded-lg px-3.5 py-2.5 text-sm font-medium {{ request()->routeIs('admin.website-management.*') ? 'bg-indigo-600/10 text-indigo-400' : 'text-slate-400 hover:bg-slate-800/40 hover:text-slate-200' }}">
+                            Website Management
+                        </a>
                         <a href="{{ route('admin.emm.index') }}" class="flex items-center justify-between rounded-lg {{ request()->routeIs('admin.emm*') ? 'bg-indigo-600/10 px-3.5 py-2.5 text-sm font-semibold text-indigo-400 border border-indigo-500/20 shadow-xs' : 'px-3.5 py-2.5 text-sm font-medium text-slate-400 hover:bg-slate-800/40 hover:text-slate-200 transition' }}">
                             <span class="flex items-center gap-3">
                                 <svg class="h-5 w-5 {{ request()->routeIs('admin.emm*') ? 'text-indigo-400' : 'text-slate-400' }}" fill="none" viewBox="0 0 24 24" stroke="currentColor">

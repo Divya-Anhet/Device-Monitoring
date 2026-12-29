@@ -125,6 +125,11 @@ class AndroidEnterpriseAppsTest extends TestCase
         AndroidManagementEnrollment::findOrFail($device->id)->update(['reported_at' => now()]);
         $this->postJson(self::AGENT.'/sync')->assertJsonPath('command', null);
         $this->assertDatabaseHas('device_commands', ['id' => $new, 'status' => 'failed']);
+        $removed = ['reason' => 'verified', 'installed' => false, 'version_code' => null,
+            'signer_matches' => false, 'suspended' => null];
+        $this->postJson(self::AGENT."/$new/result", $removed)->assertNoContent();
+        $this->postJson(self::AGENT."/$new/result", $removed)->assertNoContent();
+        $this->assertDatabaseHas('device_commands', ['id' => $new, 'status' => 'success']);
     }
 }
 

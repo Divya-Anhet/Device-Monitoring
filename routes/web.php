@@ -40,6 +40,14 @@ Route::prefix('admin')->name('admin.')->group(function () {
     Route::middleware(['auth', 'admin'])->group(function () {
         Route::get('/', fn () => redirect()->route('admin.dashboard'));
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+        Route::prefix('website-management')->name('website-management.')->controller(\App\Http\Controllers\Admin\WebsitePolicyController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/{organization}/publish', 'publish')->name('publish');
+            Route::post('/{organization}/devices', 'bind')->name('bind');
+            Route::post('/{organization}/assignments', 'assign')->name('assign');
+            Route::get('/{organization}/compliance.csv', 'export')->name('export');
+            Route::get('/{organization}/access.csv', 'exportAccess')->name('export-access');
+        });
         Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
         Route::post('/two-factor/enable', [AuthController::class, 'enableTwoFactor'])->name('two-factor.enable');
         Route::post('/two-factor/disable', [AuthController::class, 'disableTwoFactor'])->name('two-factor.disable');
@@ -111,6 +119,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::prefix('android-apps/{organization}')->where(['organization' => '[0-9a-fA-F-]{36}'])->group(function () {
             Route::get('/', [AndroidAppController::class, 'index'])->name('android-apps.index');
             Route::post('/', [AndroidAppController::class, 'upload'])->name('android-apps.upload');
+            Route::post('/signers', [AndroidAppController::class, 'decideSigner'])->name('android-apps.signers.decide');
             Route::post('{app}/commands', [AndroidAppController::class, 'dispatch'])->whereNumber('app')->name('android-apps.dispatch');
         });
         Route::get('android-policy/organizations', [AndroidPolicyController::class, 'organizations']);

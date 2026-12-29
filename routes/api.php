@@ -40,6 +40,7 @@ Route::prefix('v1/devices')->group(function () {
     // Authenticated Device Agent Telemetry & Activity Routes (120 req / min throttle)
     Route::middleware([AuthenticateDeviceToken::class, 'throttle:120,1'])->group(function () {
         Route::post('/android-apps/sync', [AndroidAppController::class, 'sync']);
+        Route::post('/website-policy/sync', [\App\Http\Controllers\Api\WebsitePolicyController::class, 'sync']);
         Route::get('/android-apps/{command}/download', [AndroidAppController::class, 'download'])->whereNumber('command');
         Route::post('/android-apps/{command}/result', [AndroidAppController::class, 'result'])->whereNumber('command');
         Route::post('/android-policy/kiosk-exit', [AndroidPolicyController::class, 'kioskExit']);

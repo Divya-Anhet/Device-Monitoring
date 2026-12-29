@@ -51,12 +51,14 @@ object Api {
 
     private fun send(
         url: String, pathLabel: String, body: RequestBody?, token: String?, client: OkHttpClient,
-        browserScope: String? = null
+        browserScope: String? = null,
+        websiteReportingKey: String? = null
     ): Res {
         val b = Request.Builder().url(url).header("Accept", "application/json")
         if (body != null) b.post(body)
         if (token != null) b.header("Authorization", "Bearer $token")
         if (browserScope != null) b.header("X-Browser-Queue-Scope", browserScope)
+        if (!websiteReportingKey.isNullOrBlank()) b.header("X-Website-Reporting-Key", websiteReportingKey)
         return try {
             client.newCall(b.build()).execute().use { r ->
                 val txt = r.body?.string().orEmpty()
@@ -75,6 +77,10 @@ object Api {
         }
     }
 
+    fun syncWebsitePolicy(body: JSONObject, reportingKey: String): Res =
+        send(base() + "/website-policy/sync", "/website-policy/sync",
+            body.toString().toRequestBody(JSON), Store.deviceToken, managementHttp, websiteReportingKey = reportingKey)
+
     fun enroll(server: String, body: JSONObject) =
         post(base(server) + "/enroll", "/enroll", body, false)
 
@@ -88,7 +94,7 @@ object Api {
         return send(base(server) + endpoint, endpoint, body.toString().toRequestBody(JSON), null, managementHttp)
     }
 
-    fun syncAndroidPolicy() = managedPolicyPost("/android-policy/sync", JSONObject().put("protocol", 3))
+    fun syncAndroidPolicy() = managedPolicyPost("/android-policy/sync", JSONObject().put("protocol", 3).put("installed_kiosk", true).put("kiosk_continuity", true))
 
     fun reportKioskExit(version: Long, reason: String) =
         managedPolicyPost("/android-policy/kiosk-exit", JSONObject().put("version_id", version).put("reason", reason))

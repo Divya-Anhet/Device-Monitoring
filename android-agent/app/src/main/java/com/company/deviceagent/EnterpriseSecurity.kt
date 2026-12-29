@@ -17,6 +17,20 @@ internal object EnterpriseSecurity {
     fun screenCaptureBlocked(c: Context): Boolean =
         runCatching { DeviceOwnerSetup.dpm(c).getScreenCaptureDisabled(null) }.getOrDefault(false)
 
+    private fun policyIdentity() = Store.serverUrl + "|" + Store.deviceUid
+
+    @Synchronized
+    fun reconcileOffline(c: Context) {
+        if (!Store.enrolled || !Store.hasManagedEnrollment || !DeviceOwnerSetup.isOwner(c) ||
+            !DeviceOwnerSetup.isAdminActive(c)) return
+        val snapshot = Store.appRestrictionSnapshot
+        if (snapshot.isBlank()) return
+        val policy = JSONObject(snapshot)
+        if (policy.optString("identity") != policyIdentity()) return
+        applyPackages(c, policy.getJSONArray("rules"), policy.getJSONObject("inventory"), mutableListOf())
+    }
+
+    @Synchronized
     fun apply(c: Context, desired: JSONObject, observed: JSONObject): Boolean {
         if (!desired.has("disable_screen_capture")) return false
         val manager = DeviceOwnerSetup.dpm(c)
@@ -74,22 +88,76 @@ internal object EnterpriseSecurity {
                 manager.getMaximumTimeToLock(null) / 1000
             }
         }
-        measure("application_rules_applied") { applyPackages(c, desired.getJSONArray("app_rules")) }
+        val appFailures = mutableListOf<String>()
+        measure("application_rules_applied") {
+            val rules = desired.getJSONArray("app_rules")
+            val inventory = desired.optJSONObject("app_inventory_policy")
+            val snapshot = if (inventory == null) "" else JSONObject().put("identity", policyIdentity())
+                .put("rules", rules).put("inventory", inventory).toString()
+            check(Store.saveAppRestrictionSnapshot(snapshot))
+            applyPackages(c, rules, inventory, appFailures)
+        }
+        observed.put("app_policy_errors", org.json.JSONArray(appFailures.take(45)))
         return failed
     }
 
-    private fun applyPackages(c: Context, rules: org.json.JSONArray): Boolean {
+    @Suppress("DEPRECATION")
+    private fun applyPackages(c: Context, rules: org.json.JSONArray, inventory: JSONObject?, failures: MutableList<String>): Boolean {
         val prefs = c.getSharedPreferences("dpc_policy_apps", Context.MODE_PRIVATE)
         val previous = JSONObject(prefs.getString("suspended", "{}") ?: "{}")
         val next = JSONObject()
         var applied = true
-        for (i in 0 until rules.length()) {
-            val rule = rules.getJSONObject(i)
+        val effective = (0 until rules.length()).map(rules::getJSONObject).associateBy {
+            it.getString("package_id")
+        }.toMutableMap()
+        if (inventory != null) {
+            val selected = inventory.getJSONArray("installed")
+            val allow = mutableMapOf<String, String>()
+            val approved = inventory.getJSONArray("approved")
+            for (i in 0 until approved.length()) {
+                val rule = approved.getJSONObject(i)
+                allow[rule.getString("package")] = rule.getString("signer")
+            }
+            for (i in 0 until selected.length()) {
+                val rule = selected.getJSONObject(i)
+                val pkg = rule.getString("package")
+                val reason = rule.getString("availability")
+                if (reason != "ready") {
+                    failures.add("$pkg:$reason")
+                    continue
+                }
+                val signer = rule.getString("signer")
+                if (inventory.getBoolean("suspend_installed")) {
+                    effective[pkg] = JSONObject().put("package_id", pkg).put("signer_sha256", signer).put("suspend", true)
+                } else allow[pkg] = signer
+            }
+            if (inventory.getBoolean("strict")) {
+                effective.clear()
+                for (info in c.packageManager.getInstalledPackages(android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)) {
+                    val pkg = info.packageName
+                    if (!EnterprisePackages.restrictableApp(c, pkg, info)) continue
+                    val signer = EnterprisePackages.signerFingerprint(info)
+                    if (signer == null) {
+                        failures.add("$pkg:unsupported_signer")
+                    } else if (allow[pkg] != signer) {
+                        effective[pkg] = JSONObject().put("package_id", pkg).put("signer_sha256", signer).put("suspend", true)
+                    }
+                }
+            }
+        }
+        for (rule in effective.values) {
             val pkg = rule.getString("package_id")
             val signer = rule.getString("signer_sha256")
             if (rule.getBoolean("suspend")) {
-                val ok = EnterprisePackages.setSuspension(c, pkg, signer, true)
-                if (ok) next.put(pkg, signer)
+                val installed = EnterprisePackages.installed(c, pkg)
+                val suspendedBefore = installed != null && c.packageManager.isPackageSuspended(pkg)
+                val ok = installed != null && EnterprisePackages.setSuspension(c, pkg, signer, true)
+                if (ok && (!suspendedBefore || previous.has(pkg))) next.put(pkg, signer)
+                if (!ok) failures.add("$pkg:" + when {
+                    installed == null -> "application_missing"
+                    !EnterprisePackages.signerMatches(installed, signer) -> "application_identity_changed"
+                    else -> "restriction_unsupported"
+                })
                 applied = applied && ok
             } else {
                 applied = EnterprisePackages.setSuspension(c, pkg, signer, false) && applied
@@ -104,7 +172,7 @@ internal object EnterpriseSecurity {
                 }
             }
         }
-        return prefs.edit().putString("suspended", next.toString()).commit() && applied
+        return prefs.edit().putString("suspended", next.toString()).commit() && applied && failures.isEmpty()
     }
 }
 

@@ -76,13 +76,14 @@ class PolicyManager {
     this.lastAppliedKey = null;
   }
 
-  async applyPolicy(policy) {
+  async applyPolicy(policy, managedWebsiteValues = false) {
     if (!policy || !policy.id || !policy.version) {
       return null;
     }
 
     const cacheKey = `${policy.id}:${policy.version}`;
-    if (this.lastAppliedKey === cacheKey) {
+    const ownershipKey = cacheKey + ':' + managedWebsiteValues;
+    if (this.lastAppliedKey === ownershipKey) {
       return null;
     }
 
@@ -93,6 +94,10 @@ class PolicyManager {
     };
 
     for (const op of ops) {
+      if (managedWebsiteValues && op.setting === 'url_blocklist') {
+        settingResults.url_blocklist = 'failed';
+        continue;
+      }
       try {
         this.execRegFn(op);
       } catch (err) {
@@ -108,7 +113,7 @@ class PolicyManager {
         ? 'failed'
         : 'partial';
 
-    this.lastAppliedKey = cacheKey;
+    this.lastAppliedKey = ownershipKey;
 
     if (this.api && typeof this.api.reportPolicyStatus === 'function') {
       await this.api.reportPolicyStatus(policy.id, policy.version, overallStatus, settingResults).catch((err) => {

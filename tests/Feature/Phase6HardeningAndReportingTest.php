@@ -118,6 +118,12 @@ class Phase6HardeningAndReportingTest extends TestCase
     {
         [$org, $admin, $device, $enrollment] = $this->setupAndroidOrg();
 
+        config(['android_management.trusted_signers.'.$org => [str_repeat('a', 64)]]);
+        \App\Models\ManagedApp::create([
+            'organization_id' => $org, 'platform' => 'android', 'name' => 'Kiosk QA',
+            'package_id' => 'org.example.kiosk', 'version' => '1', 'version_code' => 1,
+            'download_url' => '/private', 'signer_sha256' => str_repeat('a', 64), 'sha256' => str_repeat('b', 64),
+        ]);
         $policyId = DB::table('android_policies')->insertGetId([
             'organization_id' => $org,
             'name' => 'Kiosk Lease Test',
@@ -130,7 +136,7 @@ class Phase6HardeningAndReportingTest extends TestCase
             'settings' => json_encode([
                 'disable_camera' => false,
                 'block_unknown_sources' => false,
-                'kiosk' => ['mode' => 'single', 'packages' => [['package' => 'org.example.kiosk', 'signer' => str_repeat('a', 64)]], 'features' => []],
+                'kiosk' => ['mode' => 'single', 'packages' => ['org.example.kiosk'], 'features' => []],
             ]),
             'created_at' => now(),
             'created_by' => $admin->id,

@@ -55,19 +55,49 @@ internal object EnterprisePackages {
 
     fun runOne(context: Context): Boolean {
         val token = Store.deviceToken
+        val identity = Store.serverUrl + "|" + Store.deviceUid + "|" +
+            MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString("") { "%02x".format(it) }
+        val saved = Store.enterpriseAppJournal.takeIf { it.isNotBlank() }?.let(::JSONObject)
+        if (saved?.optString("identity") == identity) {
+            val command = saved.getJSONObject("command")
+            val outcome = saved.optJSONObject("result") ?: observe(context, command, "state_mismatch", reconcile = true)
+            return deliver(token, identity, command, outcome)
+        }
         val response = Api.pollEnterpriseApp()
         val command = response.json?.optJSONObject("command") ?: return false
         if (!response.ok || token != Store.deviceToken || !DeviceOwnerSetup.isOwner(context)) return false
         val id = command.getLong("id")
+        if (!Store.saveEnterpriseAppJournal(JSONObject().put("identity", identity)
+                .put("command", command).toString())) return false
         val pkg = command.getString("package_id")
         val signer = command.getString("signer_sha256")
         val expectedVersion = command.getLong("version_code")
         val action = command.getString("action")
-        var reason = try {
+        val reason = try {
             perform(context, id, pkg, signer, expectedVersion, command.getString("sha256"), action)
         } catch (_: Exception) {
             "installer"
         }
+        return deliver(token, identity, command, observe(context, command, reason))
+    }
+
+    private fun deliver(token: String, identity: String, command: JSONObject, outcome: JSONObject): Boolean {
+        if (token != Store.deviceToken) return false
+        if (!Store.saveEnterpriseAppJournal(JSONObject().put("identity", identity)
+                .put("command", command).put("result", outcome).toString())) return false
+        val response = Api.reportEnterpriseApp(command.getLong("id"), outcome)
+        // 409 is the authenticated terminal response for a superseded command.
+        if (response.code == 204 || response.code == 409) {
+            return Store.saveEnterpriseAppJournal("")
+        }
+        return false
+    }
+
+    private fun observe(context: Context, command: JSONObject, outcome: String, reconcile: Boolean = false): JSONObject {
+        val pkg = command.getString("package_id")
+        val signer = command.getString("signer_sha256")
+        val action = command.getString("action")
+        val expectedVersion = command.getLong("version_code")
         val packageState = installed(context, pkg)
         val matching = packageState?.let { signerMatches(it, signer) } ?: false
         val suspended = packageState?.let { isSuspendedCompat(context, pkg) }
@@ -75,12 +105,14 @@ internal object EnterprisePackages {
         val verified = verifiedEnterprisePackageState(
             action, packageState != null, matching, installedVer, expectedVersion, suspended
         )
-        if (reason == "verified" && !verified) reason = "state_mismatch"
-        if (token != Store.deviceToken) return false
-        return Api.reportEnterpriseApp(id, JSONObject()
-            .put("reason", reason).put("installed", packageState != null)
-            .put("signer_matches", matching).put("version_code", installedVer ?: JSONObject.NULL)
-            .put("suspended", suspended ?: JSONObject.NULL)).ok
+        val reason = when {
+            reconcile && verified -> "verified"
+            outcome == "verified" && !verified -> "state_mismatch"
+            else -> outcome
+        }
+        return JSONObject().put("reason", reason).put("installed", packageState != null)
+            .put("signer_matches", matching).put("version_code", packageState?.longVersionCode ?: JSONObject.NULL)
+            .put("suspended", suspended ?: JSONObject.NULL)
     }
 
     private fun perform(c: Context, id: Long, pkg: String, signer: String, version: Long, digest: String, action: String): String {
@@ -132,6 +164,10 @@ internal object EnterprisePackages {
         }
     }
 
+    internal fun restrictableApp(c: Context, pkg: String, state: PackageInfo): Boolean =
+        KioskInventory.validPackageName(pkg) && !protected(c, pkg, state) &&
+            c.packageManager.getLaunchIntentForPackage(pkg) != null
+
     fun setSuspension(c: Context, pkg: String, signer: String, suspend: Boolean): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
         if (protected(c, pkg, null)) return false
@@ -174,15 +210,12 @@ internal object EnterprisePackages {
         return state.takeIf { !protected(context, pkg, it) && signerMatches(it, signer) }
     }
 
-    @Suppress("DEPRECATION")
-    private fun signerMatches(info: PackageInfo, approved: String): Boolean {
-        val current = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            info.signingInfo?.apkContentsSigners?.singleOrNull()
-        } else {
-            info.signatures?.singleOrNull()
-        } ?: return false
+    internal fun signerMatches(info: PackageInfo, approved: String): Boolean = signerFingerprint(info) == approved
+
+    internal fun signerFingerprint(info: PackageInfo): String? {
+        val current = info.signingInfo?.apkContentsSigners?.singleOrNull() ?: return null
         val hash = MessageDigest.getInstance("SHA-256").digest(current.toByteArray()).joinToString("") { "%02x".format(it) }
-        return hash == approved
+        return hash
     }
 
     private fun protected(c: Context, pkg: String, info: PackageInfo?): Boolean {
@@ -190,9 +223,14 @@ internal object EnterprisePackages {
             pkg.startsWith("com.google.android.") || pkg == "com.carriez.flutter_hbb") return true
         val flags = info?.applicationInfo?.flags ?: 0
         if ((flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0) return true
+        return protectedRole(c, pkg)
+    }
+
+    internal fun protectedRole(c: Context, pkg: String): Boolean {
         val dpm = DeviceOwnerSetup.dpm(c)
         if (dpm.activeAdmins.orEmpty().any { it.packageName == pkg } ||
             dpm.getAlwaysOnVpnPackage(DeviceOwnerSetup.admin(c)) == pkg) return true
+        if (c.getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage == pkg) return true
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         if (c.packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName == pkg) return true
         val keyboard = Settings.Secure.getString(c.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)

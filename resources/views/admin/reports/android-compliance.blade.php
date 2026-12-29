@@ -24,7 +24,7 @@
                     <label class="block text-xs font-medium text-slate-700">Status</label>
                     <select name="status" class="mt-1 block w-full rounded-lg border-slate-300 py-1.5 text-sm">
                         <option value="">All</option>
-                        @foreach(['compliant', 'noncompliant', 'pending', 'dispatched', 'unsupported', 'offline', 'kiosk_exited', 'kiosk_deactivation_pending', 'unassigned'] as $st)
+                        @foreach(['compliant', 'noncompliant', 'pending', 'dispatched', 'unsupported', 'offline', 'stale_enforcement', 'agent_update_required', 'kiosk_exited', 'kiosk_deactivation_pending', 'unassigned'] as $st)
                             <option value="{{ $st }}" {{ request('status') === $st ? 'selected' : '' }}>{{ $st }}</option>
                         @endforeach
                     </select>
@@ -61,7 +61,16 @@
                                 </td>
                                 <td class="px-6 py-4 text-xs">#{{ $row->desired_policy_id ?? '-' }} v{{ $row->desired_version ?? '-' }}</td>
                                 <td class="px-6 py-4 text-xs font-semibold">{{ $row->status }}</td>
-                                <td class="px-6 py-4 text-xs">{{ $row->kiosk_mode }}</td>
+                                <td class="px-6 py-4 text-xs">
+                                    <div>Desired {{ $row->kiosk_desired_mode }} · Observed {{ $row->kiosk_mode }}</div>
+                                    <div>{{ str_replace('_', ' ', $row->kiosk_enforcement) }}</div>
+                                    @foreach ($row->kiosk_apps as $app)
+                                        <div>{{ $app['package'] }} · {{ $app['source'] === 'installed' ? 'Installed inventory' : 'Approved APK catalog' }} · {{ str_replace('_', ' ', $app['availability']) }}</div>
+                                    @endforeach
+                                    @if ($row->management_sync_at)
+                                        <div class="text-slate-500">Management sync {{ $row->management_sync_at->format('M d, Y H:i:s') }}</div>
+                                    @endif
+                                </td>
                                 <td class="px-6 py-4 text-xs">{{ $row->runtime_permissions_applied === null ? '—' : ($row->runtime_permissions_applied ? 'Applied' : 'Failed') }}</td>
                                 <td class="px-6 py-4 text-xs text-rose-600">{{ $row->errors ?: '—' }}</td>
                                 <td class="px-6 py-4 text-xs">{{ $row->last_result_at?->format('M d, Y H:i:s') ?? '—' }}</td>

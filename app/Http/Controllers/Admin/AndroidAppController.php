@@ -7,6 +7,7 @@ use App\Models\AndroidManagementEnrollment;
 use App\Models\DeviceCommand;
 use App\Models\ManagedApp;
 use App\Services\AndroidAppJobs;
+use App\Services\AndroidKioskApplications;
 use App\Services\AndroidPolicySync;
 use App\Services\ApprovedAndroidApk;
 use App\Services\AuditLogger;
@@ -33,6 +34,8 @@ class AndroidAppController extends Controller
         $compliance = collect();
         $editPolicy = $editVersion = $versions = $policyDevices = $approvedPackages = $policyGroups = $policyCommands = null;
         $policySettings = [];
+        $kioskTargets = $kioskInventory = $kioskCatalog = collect();
+        $kioskDevice = $kioskGroup = null;
         if (! $request->expectsJson()) {
             $policies = DB::table('android_policies')->where('organization_id', $organization)->orderBy('name')->get();
             $policyGroups = DB::table('android_policy_groups')->where('organization_id', $organization)->orderBy('name')->get();
@@ -43,6 +46,17 @@ class AndroidAppController extends Controller
                 $editVersion = (clone $history)->first();
                 $versions = $history->simplePaginate(10, pageName: 'versions')->withQueryString();
                 $policySettings = json_decode($editVersion->settings, true, flags: JSON_THROW_ON_ERROR);
+            }
+            if (config('android_management.experience_enabled')) {
+                $scope = $request->validate(['kiosk_target' => ['nullable', 'regex:/^(device|group):[1-9][0-9]{0,17}$/D']])['kiosk_target'] ?? '';
+                if ($scope !== '') {
+                    [$kind, $id] = explode(':', $scope);
+                    $kioskDevice = $kind === 'device' ? (int) $id : null;
+                    $kioskGroup = $kind === 'group' ? (int) $id : null;
+                    $kioskTargets = AndroidKioskApplications::targets($organization, $kioskDevice, $kioskGroup);
+                }
+                $kioskInventory = AndroidKioskApplications::inventory($kioskTargets);
+                $kioskCatalog = AndroidKioskApplications::catalog($organization);
             }
             $policyDevices = AndroidManagementEnrollment::where('organization_id', $organization)->with('device')
                 ->orderBy('device_id')->simplePaginate(15, pageName: 'policy_devices')->withQueryString();
@@ -59,7 +73,8 @@ class AndroidAppController extends Controller
         return $request->expectsJson()
             ? response()->json(compact('apps', 'groups', 'commands'))
             : view('admin.apps.android-enterprise', compact('apps', 'devices', 'groups', 'commands', 'organization', 'compliance', 'policies',
-                'editPolicy', 'editVersion', 'versions', 'policySettings', 'policyDevices', 'approvedPackages', 'policyGroups', 'policyCommands'));
+                'editPolicy', 'editVersion', 'versions', 'policySettings', 'policyDevices', 'approvedPackages', 'policyGroups', 'policyCommands',
+                'kioskTargets', 'kioskInventory', 'kioskCatalog', 'kioskDevice', 'kioskGroup'));
     }
 
     public function upload(Request $request, string $organization, ApprovedAndroidApk $packages): JsonResponse|RedirectResponse
@@ -114,6 +129,35 @@ class AndroidAppController extends Controller
         }, 3);
 
         return $request->expectsJson() ? response()->json(['commands' => $commands], 202) : back()->with('status', 'App action queued.');
+    }
+
+    public function decideSigner(Request $request, string $organization, AndroidPolicySync $policy): JsonResponse|RedirectResponse
+    {
+        $this->authorizeOrg($request, $organization);
+        $data = $request->validate([
+            'fingerprint' => ['required', 'string', 'regex:/\A[0-9a-fA-F]{64}\z/D'],
+            'approved' => ['required', 'boolean'],
+            'confirm' => ['accepted'],
+            'reason' => ['required', 'string', 'max:200'],
+        ]);
+        $fingerprint = strtolower($data['fingerprint']);
+        $approved = (bool) $data['approved'];
+        DB::transaction(function () use ($request, $organization, $policy, $data, $fingerprint, $approved) {
+            $policy->lockOrganization($organization, writeFirst: true);
+            $this->authorizeOrg($request, $organization);
+            $previous = \App\Services\AndroidSignerTrust::trusted($organization, $fingerprint);
+            DB::table('android_signer_decisions')->upsert([[
+                'organization_id' => $organization, 'fingerprint' => $fingerprint, 'approved' => $approved,
+                'decided_by' => $request->user()->id, 'created_at' => now(), 'updated_at' => now(),
+            ]], ['organization_id', 'fingerprint'], ['approved', 'decided_by', 'updated_at']);
+            AuditLogger::log($approved ? 'android_app.signer_approved' : 'android_app.signer_revoked', null, [
+                'organization_id' => $organization, 'fingerprint' => $fingerprint, 'previously_trusted' => $previous,
+                'reason' => $data['reason'],
+            ]);
+        }, 3);
+
+        return $request->expectsJson() ? response()->json(compact('fingerprint', 'approved'))
+            : back()->with('status', $approved ? 'APK signer approved.' : 'APK signer revoked.');
     }
 
     private function authorizeOrg(Request $request, string $organization): void

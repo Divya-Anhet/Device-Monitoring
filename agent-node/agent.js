@@ -26,6 +26,7 @@ const { acquireSingleInstanceLock } = require('./single_instance');
 const { resolveServerUrl } = require('./server_config');
 const { ServiceSessionCoordinator } = require('./ipc_bridge');
 const { PolicyManager } = require('./policy_manager');
+const { WebsitePolicy } = require('./website_policy');
 const pkg = require('./package.json');
 
 const isMockMode = process.argv.includes('--mock');
@@ -537,6 +538,33 @@ async function main() {
     },
   } : {});
   const policyManager = new PolicyManager({ apiClient });
+  const websitePolicy = new WebsitePolicy(DATA_DIR);
+  let websiteStatus = {};
+  let websiteSyncDue = 0;
+  let websiteSyncPending = false;
+
+  async function syncWebsitePolicy(legacyPolicy) {
+    if (websiteSyncPending || Date.now() < websiteSyncDue || process.platform !== 'win32') return;
+    if (!apiClient.serverUrl.startsWith('https://')) return;
+    const identity = [apiClient.serverUrl, apiClient.deviceUid, apiClient.apiToken];
+    websiteSyncPending = true;
+    websiteSyncDue = Date.now() + 60000;
+    try {
+      const reply = await apiClient.request('/website-policy/sync', {
+        method: 'POST',
+        redirect: 'error',
+        body: JSON.stringify(websiteStatus),
+      });
+      if (reply?.website_policy && identity[0] === apiClient.serverUrl &&
+          identity[1] === apiClient.deviceUid && identity[2] === apiClient.apiToken) {
+        websiteStatus = websitePolicy.apply(reply.website_policy, Boolean(legacyPolicy)) || websiteStatus;
+      }
+    } catch (error) {
+      if (error?.status !== 404) logger.warn('Website policy synchronization will retry');
+    } finally {
+      websiteSyncPending = false;
+    }
+  }
   const screenManager = new ScreenManager({
     baseDir: __dirname,
     apiClient,
@@ -899,10 +927,12 @@ async function main() {
       }
 
       if (res.policy && !isMockMode) {
-        policyManager.applyPolicy(res.policy).catch((err) => {
+        policyManager.applyPolicy(res.policy, websitePolicy.hasOwnedValues()).catch((err) => {
           logger.warn(`Policy apply error: ${err?.message || err}`);
         });
       }
+
+      if (!isMockMode) syncWebsitePolicy(res.policy);
 
       // Run screen viewing consent/streaming asynchronously without blocking heartbeat loop
       if (!isServiceMode) {

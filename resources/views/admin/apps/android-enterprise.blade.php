@@ -61,6 +61,7 @@
             @endforelse
             {{ $apps->links() }}
         </section>
+        @include('admin.apps.android-signers')
         @if (config('android_management.policies_enabled'))
             @include('admin.apps.android-policy-editor')
             @include('admin.apps.android-experience')

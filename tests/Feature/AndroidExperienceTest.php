@@ -42,6 +42,7 @@ class AndroidExperienceTest extends TestCase
             'device_id' => $device->id, 'organization_id' => $org, 'state' => 'enrolled', 'reported_at' => now(),
             'capabilities' => ['sdk_int' => 34, 'device_owner' => true, 'device_admin_active' => true],
         ]);
+        config(['android_management.trusted_signers.'.$org => [str_repeat('b', 64)]]);
         foreach (['org.example.kiosk', 'org.example.second'] as $pkg) {
             ManagedApp::create([
                 'organization_id' => $org, 'platform' => 'android', 'name' => $pkg, 'package_id' => $pkg,
@@ -67,6 +68,37 @@ class AndroidExperienceTest extends TestCase
         $send(['kiosk' => $kiosk, 'app_mode' => 'blocklist', 'app_packages' => ['org.example.kiosk']])->assertUnprocessable();
         $send(['kiosk' => array_replace($kiosk, ['features' => ['overview']])])->assertUnprocessable();
         $send(['kiosk' => $kiosk, 'runtime_permissions' => [$grant]])->assertCreated();
+    }
+
+    public function test_scoped_signer_revocation_blocks_legacy_kiosk_and_grants_after_policy_restore(): void
+    {
+        [$admin, $base, $device, $token] = $this->setupOrg();
+        [$foreign] = $this->setupOrg();
+        $organization = basename($base);
+        $signerUrl = self::HTTPS.'/admin/android-apps/'.$organization.'/signers';
+        $settings = self::OBSERVED + [
+            'kiosk' => ['mode' => 'single', 'packages' => ['org.example.kiosk'], 'features' => []],
+            'runtime_permissions' => [['package' => 'org.example.kiosk', 'permission' => 'CAMERA', 'state' => 'grant']],
+        ];
+        $this->actingAs($admin);
+        $id = $this->postJson($base.'/policies', ['name' => 'QA', 'settings' => $settings])->assertCreated()->json('id');
+        $this->putJson($base."/devices/{$device->id}/assignment", ['policy_id' => $id, 'group_id' => null])->assertOk();
+        $recoveryPath = $base."/devices/{$device->id}/kiosk-recovery";
+        $this->postJson($recoveryPath)->assertOk();
+        $sync = self::HTTPS.'/api/v1/devices/android-policy/sync';
+        $protocol = ['protocol' => 3, 'installed_kiosk' => true, 'kiosk_continuity' => true];
+        $this->withToken($token)->postJson($sync, $protocol)
+            ->assertJsonPath('kiosk_authorization.lease_seconds', 1800)
+            ->assertJsonPath('command.settings.runtime_permissions.0.signer', str_repeat('b', 64));
+        $decision = ['fingerprint' => str_repeat('b', 64), 'approved' => false, 'reason' => 'QA rotation'];
+        $this->actingAs($foreign)->postJson($signerUrl, $decision + ['confirm' => 'yes'])->assertNotFound();
+        $this->actingAs($admin)->postJson($signerUrl, $decision)->assertUnprocessable();
+        $this->postJson($signerUrl, $decision + ['confirm' => 'yes'])->assertOk();
+        $this->assertDatabaseHas('audit_logs', ['action' => 'android_app.signer_revoked', 'user_id' => $admin->id]);
+        $this->postJson($base."/policies/$id/rollback", ['version' => 1, 'expected_version' => 1])->assertOk();
+        $this->postJson($sync, $protocol)->assertJsonPath('kiosk_authorization', null)
+            ->assertJsonPath('command.settings.runtime_permissions', [])
+            ->assertJsonPath('command.settings.trust_failures.0', 'org.example.kiosk');
     }
 
     public function test_kiosk_recovery_is_device_scoped_revocable_and_expires(): void

@@ -69,7 +69,14 @@ class AndroidPolicyTest extends TestCase
             ->assertSee('Policy version history')
             ->assertSee('Policy command history');
         $edit = $url.'/policies/'.$policy;
-        $this->putJson($edit, ['name' => 'Fresh version', 'expected_version' => 1, 'settings' => self::ENABLED])->assertOk();
+        $this->from($dashboard)->put($edit, [
+            'catalog_form' => 1, 'expected_version' => 1, 'name' => 'Fresh version',
+            'settings' => self::ENABLED + ['disable_screen_capture' => true],
+        ])->assertRedirect($dashboard);
+        $this->assertDatabaseHas('android_policies', ['id' => $policy, 'name' => 'Fresh version']);
+        $this->assertDatabaseHas('android_policy_versions', ['policy_id' => $policy, 'version' => 2]);
+        $settings = DB::table('android_policy_versions')->where('policy_id', $policy)->where('version', 2)->value('settings');
+        $this->assertTrue(json_decode($settings, true, flags: JSON_THROW_ON_ERROR)['disable_screen_capture']);
         $this->from($dashboard)->put($edit, [
             'catalog_form' => 1, 'expected_version' => 1, 'name' => 'Old form', 'settings' => self::ENABLED,
         ])->assertSessionHasErrors(['expected_version']);

@@ -72,7 +72,15 @@ class AndroidAppController extends Controller
             'sha256' => ['required', 'regex:/^[0-9a-f]{64}$/i'],
             'apk' => ['required', 'file', 'max:102400'],
         ]);
-        $app = $packages->ingest($organization, $request->file('apk'), $data, $request->user()->id);
+        try {
+            $app = $packages->ingest($organization, $request->file('apk'), $data, $request->user()->id);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $error) {
+            if ($request->expectsJson() || $error->getStatusCode() !== 503) {
+                throw $error;
+            }
+
+            return back()->withInput($request->except('apk'))->withErrors(['apk' => $error->getMessage()]);
+        }
         AuditLogger::log('android_app.uploaded', $app, ['organization_id' => $organization, 'package_id' => $app->package_id]);
 
         return $request->expectsJson() ? response()->json($app, 201) : back()->with('status', 'Approved APK uploaded.');

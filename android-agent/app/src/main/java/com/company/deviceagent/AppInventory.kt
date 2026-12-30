@@ -2,6 +2,7 @@ package com.company.deviceagent
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import android.os.Build
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -27,11 +28,17 @@ object AppInventory {
                 Instant.ofEpochMilli(it).atOffset(ZoneOffset.UTC).toLocalDate()
             }?.takeIf { it.year in 1000..9999 }
             val apkSize = ai.sourceDir?.let { File(it).length() }?.takeIf { it > 0 }
+            val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                pi.longVersionCode
+            } else {
+                @Suppress("DEPRECATION")
+                pi.versionCode.toLong()
+            }
             arr.put(
                 JSONObject()
                     .put("name", name)
                     .put("package_id", field(pi.packageName, 191) ?: JSONObject.NULL)
-                    .put("version_code", pi.longVersionCode)
+                    .put("version_code", versionCode)
                     .put("version", field(pi.versionName, 100) ?: JSONObject.NULL)
                     .put("publisher", field(pi.packageName, 255) ?: JSONObject.NULL)
                     .put("installed_at", installedAt?.toString() ?: JSONObject.NULL)

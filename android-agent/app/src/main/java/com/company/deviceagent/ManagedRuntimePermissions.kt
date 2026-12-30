@@ -74,10 +74,13 @@ internal object ManagedRuntimePermissions {
             return "unsupported_target"
         }
         val info = runCatching { c.packageManager.getPermissionInfo(permission, 0) }.getOrNull()
-        if (info?.protection != android.content.pm.PermissionInfo.PROTECTION_DANGEROUS) return "not_runtime_permission"
+        val protection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info?.protection else info?.protectionLevel
+        if (protection != android.content.pm.PermissionInfo.PROTECTION_DANGEROUS) return "not_runtime_permission"
         val requested = runCatching { c.packageManager.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS).requestedPermissions }.getOrNull()
         if (requested?.contains(permission) != true) return "not_declared"
-        if (state == "grant" && name in sensors && !devicePolicies.canAdminGrantSensorsPermissions()) return "sensor_grant_unavailable"
+        if (state == "grant" && name in sensors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !devicePolicies.canAdminGrantSensorsPermissions()) {
+            return "sensor_grant_unavailable"
+        }
         if (state == "grant" && name == "CAMERA" && devicePolicies.getCameraDisabled(null)) return "device_camera_disabled"
         val desired = when (state) {
             "grant" -> DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED

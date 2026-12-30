@@ -148,11 +148,11 @@
                     <dl class="space-y-3 text-xs">
                         <div class="flex items-center justify-between">
                             <dt class="text-slate-400">Record Created</dt>
-                            <dd class="font-medium text-slate-700">{{ $employee->created_at->format('M d, Y H:i') }}</dd>
+                            <dd class="font-medium text-slate-700">{{ \App\Support\DashboardTime::format($employee->created_at) }}</dd>
                         </div>
                         <div class="flex items-center justify-between">
                             <dt class="text-slate-400">Last Modified</dt>
-                            <dd class="font-medium text-slate-700">{{ $employee->updated_at->format('M d, Y H:i') }}</dd>
+                            <dd class="font-medium text-slate-700">{{ \App\Support\DashboardTime::format($employee->updated_at) }}</dd>
                         </div>
                     </dl>
                 </div>

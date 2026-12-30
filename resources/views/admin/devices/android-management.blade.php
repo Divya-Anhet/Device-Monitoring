@@ -31,13 +31,13 @@
             <dl class="grid gap-3 rounded-lg bg-slate-50 p-4 text-sm sm:grid-cols-2">
                 <div><dt class="font-semibold">Organization</dt><dd>{{ $organizationName }}</dd></div>
                 <div><dt class="font-semibold">Management enrollment</dt><dd>{{ $management->isStandardMonitoring() ? 'Standard Monitoring' : ucfirst(str_replace('_', ' ', $management->state)) }}</dd></div>
-                <div><dt class="font-semibold">Last management check-in</dt><dd>{{ $management->reported_at?->toIso8601String() ?? 'None' }}</dd></div>
+                <div><dt class="font-semibold">Last management check-in</dt><dd>{{ \App\Support\DashboardTime::format($management->reported_at) ?? 'None' }}</dd></div>
                 <div><dt class="font-semibold">Last reported Device Owner status</dt><dd>{{ isset($management->capabilities['device_owner']) ? ($management->capabilities['device_owner'] ? 'Yes' : 'No') : 'Not reported' }}</dd></div>
                 @if (isset($management->capabilities['sdk_int']))
                     <div><dt class="font-semibold">Last reported Android API</dt><dd>{{ $management->capabilities['sdk_int'] }}</dd></div>
                 @endif
                 @if ($management->ticket_expires_at?->isFuture())
-                    <div><dt class="font-semibold">Outstanding ticket expires</dt><dd>{{ $management->ticket_expires_at->toIso8601String() }}</dd></div>
+                    <div><dt class="font-semibold">Outstanding ticket expires</dt><dd>{{ \App\Support\DashboardTime::format($management->ticket_expires_at) }}</dd></div>
                 @endif
             </dl>
 

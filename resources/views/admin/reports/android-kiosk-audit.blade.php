@@ -59,7 +59,7 @@
                                 <td class="px-6 py-4 text-xs">{{ $rec->user?->name ?? 'System' }}</td>
                                 <td class="px-6 py-4 text-xs">{{ $rec->target_type }} #{{ $rec->target_id }}</td>
                                 <td class="px-6 py-4 text-xs font-mono">{{ json_encode($rec->meta ?? []) }}</td>
-                                <td class="px-6 py-4 text-xs">{{ $rec->created_at?->format('M d, Y H:i:s') }}</td>
+                                <td class="px-6 py-4 text-xs">{{ \App\Support\DashboardTime::format($rec->created_at) }}</td>
                             </tr>
                         @empty
                             <tr>

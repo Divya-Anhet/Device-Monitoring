@@ -199,6 +199,7 @@ class Phase3FeaturesTest extends TestCase
 
     public function test_windows_usage_clips_overlaps_and_date_range_and_preserves_previous_employee(): void
     {
+        config(['app.dashboard_timezone' => 'UTC']);
         $previous = Employee::factory()->create(['name' => 'Historical QA Employee']);
         DeviceAssignment::create([
             'device_id' => $this->device->id, 'employee_id' => $previous->id,

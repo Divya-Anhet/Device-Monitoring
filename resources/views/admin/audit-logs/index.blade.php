@@ -73,7 +73,7 @@
                     <tbody class="divide-y divide-slate-200 text-slate-700">
                         @forelse($records as $log)
                             <tr class="hover:bg-slate-50/50">
-                                <td class="px-6 py-4 text-xs font-mono text-slate-500 whitespace-nowrap">{{ $log->created_at?->format('Y-m-d H:i:s') }}</td>
+                                <td class="px-6 py-4 text-xs font-mono text-slate-500 whitespace-nowrap">{{ \App\Support\DashboardTime::format($log->created_at) }}</td>
                                 <td class="px-6 py-4">
                                     <div class="font-medium text-slate-900">{{ $log->user?->name ?? 'System / Agent' }}</div>
                                     @if($log->user?->email)

@@ -81,7 +81,6 @@
                     </thead>
                     <tbody class="divide-y divide-slate-200 text-slate-700">
                         @php
-                            $timezone = config('app.timezone', 'UTC');
                             $badgeStyles = [
                                 'requested' => 'bg-amber-50 text-amber-700 ring-amber-600/20',
                                 'active' => 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
@@ -99,7 +98,7 @@
                                 </td>
                                 <td class="px-6 py-4 text-xs text-slate-700">{{ $rec->requester?->name ?? 'System' }}</td>
                                 <td class="px-6 py-4 text-xs text-slate-500">
-                                    {{ $rec->requested_at?->copy()->timezone($timezone)->format('M d, Y H:i:s') }}
+                                    {{ \App\Support\DashboardTime::format($rec->requested_at) }}
                                 </td>
                                 <td class="px-6 py-4 font-mono text-xs text-slate-700">
                                     {{ \App\Models\DeviceActivity::formatDurationHms($rec->durationSeconds()) }}

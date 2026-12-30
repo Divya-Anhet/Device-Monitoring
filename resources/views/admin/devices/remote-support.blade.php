@@ -62,13 +62,13 @@
                     @php($expired = in_array($entry->status, \App\Models\RemoteSupportSession::OPEN, true) && $entry->expires_at->isPast() && ! $entry->provider_started_at)
                     <li class="py-2">
                         #{{ $entry->id }} &middot; {{ $entry->requester?->name ?? 'Former administrator' }}
-                        &middot; {{ $entry->created_at->format('Y-m-d H:i:s T') }}
+                        &middot; {{ \App\Support\DashboardTime::format($entry->created_at) }}
                         &middot; {{ $expired ? 'Expired' : str_replace('_', ' ', ucfirst($entry->status)) }}
                         @if ($entry->provider_started_at)
                             <div class="mt-1 text-slate-600">
-                                RustDesk connected {{ $entry->provider_started_at->format('Y-m-d H:i:s T') }}
+                                RustDesk connected {{ \App\Support\DashboardTime::format($entry->provider_started_at) }}
                                 @if ($entry->provider_ended_at)
-                                    &middot; disconnected {{ $entry->provider_ended_at->format('Y-m-d H:i:s T') }}
+                                    &middot; disconnected {{ \App\Support\DashboardTime::format($entry->provider_ended_at) }}
                                     &middot; {{ $entry->provider_ended_at->timestamp - $entry->provider_started_at->timestamp }}s
                                 @endif
                             </div>

@@ -78,7 +78,6 @@
                     </thead>
                     <tbody class="divide-y divide-slate-200 text-slate-700">
                         @php
-                            $timezone = config('app.timezone', 'UTC');
                             $badgeStyles = [
                                 'requested' => 'bg-amber-50 text-amber-700 ring-amber-600/20',
                                 'awaiting_approval' => 'bg-amber-50 text-amber-700 ring-amber-600/20',
@@ -100,8 +99,8 @@
                                     <div class="text-xs text-slate-500">{{ $rec->device?->device_uid }} &bull; {{ $rec->device?->employee?->name ?? 'Unassigned' }}</div>
                                 </td>
                                 <td class="px-6 py-4 text-xs text-slate-700">{{ $rec->admin?->name ?? 'System' }}</td>
-                                <td class="px-6 py-4 text-xs text-slate-600">{{ $start?->copy()->timezone($timezone)->format('M d, Y H:i:s') ?? '—' }}</td>
-                                <td class="px-6 py-4 text-xs text-slate-600">{{ $rec->ended_at?->copy()->timezone($timezone)->format('M d, Y H:i:s') ?? '—' }}</td>
+                                <td class="px-6 py-4 text-xs text-slate-600">{{ \App\Support\DashboardTime::format($start) ?? '—' }}</td>
+                                <td class="px-6 py-4 text-xs text-slate-600">{{ \App\Support\DashboardTime::format($rec->ended_at) ?? '—' }}</td>
                                 <td class="px-6 py-4 text-xs font-mono text-slate-700">
                                     {{ $dur !== null ? \App\Models\DeviceActivity::formatDurationHms($dur) : '—' }}
                                 </td>

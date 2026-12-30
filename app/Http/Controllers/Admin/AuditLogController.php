@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Support\DashboardTime;
 use App\Models\AuditLog;
 use App\Models\Device;
 use App\Models\DeviceCommand;
@@ -55,8 +56,8 @@ class AuditLogController extends Controller
         $query
             ->when($request->filled('user_id'), fn ($q) => $q->where('user_id', $request->user_id))
             ->when($request->filled('action'), fn ($q) => $q->where('action', $request->action))
-            ->when($request->filled('start_date'), fn ($q) => $q->where('created_at', '>=', Carbon::parse($request->start_date)->startOfDay()))
-            ->when($request->filled('end_date'), fn ($q) => $q->where('created_at', '<=', Carbon::parse($request->end_date)->endOfDay()))
+            ->when($request->filled('start_date'), fn ($q) => $q->where('created_at', '>=', DashboardTime::dateBoundary($request->start_date)))
+            ->when($request->filled('end_date'), fn ($q) => $q->where('created_at', '<', DashboardTime::dateBoundary($request->end_date, nextDay: true)))
             ->latest('created_at')
             ->latest('id');
 

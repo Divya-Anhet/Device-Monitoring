@@ -1,4 +1,5 @@
 @php
+    $inventorySignerDecisions = \App\Services\AndroidSignerTrust::decisions($organization);
     $packageNames = $kioskInventory->keys()->merge($kioskCatalog->keys())->merge($kiosk['packages'])->unique()->sort();
     $selectedInstalled = collect($kiosk['selection'] ?? [])->filter(fn ($entry) => $entry['source'] === 'installed')->keys();
 @endphp
@@ -31,10 +32,10 @@
                     $inventory = $kioskInventory->get($package, collect());
                     $sample = $inventory->first();
                     $catalog = $kioskCatalog->get($package);
-                    $availability = $kioskTargets->mapWithKeys(function ($device) use ($inventory) {
+                    $availability = $kioskTargets->mapWithKeys(function ($device) use ($inventory, $inventorySignerDecisions) {
                         $matches = $inventory->where('device_id', $device->device_id);
                         return [$device->device_id => \App\Services\AndroidKioskApplications::reason($device,
-                            $matches->count() === 1 ? $matches->first() : null)];
+                            $matches->count() === 1 ? $matches->first() : null, $inventorySignerDecisions)];
                     });
                     $signers = $inventory->map(fn ($app) => $app->kiosk_identity['signer'] ?? null)->filter()->unique();
                     $eligible = $availability->isNotEmpty() && $availability->every(fn ($reason) => $reason === null)
@@ -64,13 +65,23 @@
                                 @elseif ($signers->count() === 1)
                                     <details><summary>Signing certificate SHA-256</summary><code class="break-all">{{ $signers->first() }}</code></details>
                                 @endif
-                                <div class="text-slate-600">Last inventory {{ $inventory->max('updated_at') }}</div>
+                                <div class="text-slate-600">Last inventory {{ \App\Support\DashboardTime::format($inventory->max('updated_at')) }}</div>
                             @endif
                             @if ($availability->filter()->isNotEmpty())
                                 <details><summary>Availability by device</summary>
                                     @foreach ($kioskTargets as $device)
                                         @if ($reason = $availability->get($device->device_id))
-                                            <div>{{ $device->device?->name ?? '#'.$device->device_id }} · {{ str_replace('_', ' ', $reason) }}</div>
+                                            <div>{{ $device->device?->name ?? '#'.$device->device_id }} · {{ match ($reason) {
+                                                'unsupported_device' => 'Managed Device Owner or supported Android version required',
+                                                'stale_inventory' => 'Stale inventory. Request a fresh snapshot.',
+                                                'missing_application' => 'Application absent from stored inventory',
+                                                'inventory_metadata_unavailable' => 'Agent did not report kiosk identity. Update the agent and refresh.',
+                                                'protected_application' => 'Protected package or unsupported system app',
+                                                'application_identity_unavailable' => 'Missing version or supported signing identity',
+                                                'signer_revoked' => 'Signing certificate revoked for this organization',
+                                                'disabled_suspended_or_unlaunchable' => 'Android reported this app ineligible or unlaunchable',
+                                                default => str_replace('_', ' ', $reason),
+                                            } }}</div>
                                         @endif
                                     @endforeach
                                 </details>
@@ -82,6 +93,11 @@
                     <td class="p-2">
                         @if ($catalog)
                             {{ $catalog->version ?: 'Version code '.$catalog->version_code }}
+                            @if ($inventorySignerDecisions->get($catalog->signer_sha256) === false)
+                                <div class="text-amber-800">Catalog signing certificate revoked.</div>
+                            @elseif ($signers->isNotEmpty() && $signers->contains(fn ($signer) => $signer !== $catalog->signer_sha256))
+                                <div class="text-amber-800">An installed signing certificate differs from this catalog version.</div>
+                            @endif
                             @if ($job)
                                 <span class="block">Deployment {{ $job->status }}</span>
                             @endif
@@ -101,7 +117,7 @@
                         @elseif ($catalog)
                             <label><input type="checkbox" name="kiosk_packages[]" value="{{ $package }}" @checked($selected)> Approved catalog</label>
                         @else
-                            <span class="text-slate-500">Unavailable</span>
+                            <span class="text-slate-500">Unavailable · see availability by device</span>
                         @endif
                     </td>
                 </tr>

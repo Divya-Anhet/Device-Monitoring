@@ -85,7 +85,7 @@
                                         {{ ucfirst($rec->status) }}
                                     </span>
                                 </td>
-                                <td class="px-6 py-4 text-xs text-slate-500">{{ $rec->changed_at?->format('M d, Y H:i:s') }}</td>
+                                <td class="px-6 py-4 text-xs text-slate-500">{{ \App\Support\DashboardTime::format($rec->changed_at) }}</td>
                             </tr>
                         @empty
                             <tr>

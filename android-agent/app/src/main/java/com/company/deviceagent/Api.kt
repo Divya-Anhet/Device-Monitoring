@@ -183,8 +183,10 @@ object Api {
     fun activities(arr: JSONArray) =
         post(base() + "/activities", "/activities (${arr.length()})", JSONObject().put("activities", arr), true)
 
-    fun applications(arr: JSONArray) =
-        post(base() + "/applications", "/applications (${arr.length()})", JSONObject().put("applications", arr), true)
+    fun applications(arr: JSONArray, refreshId: String? = null) =
+        post(base() + "/applications", "/applications (${arr.length()})", JSONObject().put("applications", arr).apply {
+            if (refreshId != null) put("inventory_refresh_id", refreshId)
+        }, true)
 
     fun notifyRemoval() = send(
         base() + "/uninstall", "/uninstall", "{}".toRequestBody(JSON), Store.deviceToken, screenHttp

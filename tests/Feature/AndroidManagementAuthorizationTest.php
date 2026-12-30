@@ -93,10 +93,11 @@ class AndroidManagementAuthorizationTest extends TestCase
             'device_id' => $device->id, 'organization_id' => $memberOrg, 'state' => 'authorized', 'identity_hash' => null,
         ]);
         $this->assertDatabaseHas('audit_logs', ['action' => 'android_management.authorized', 'target_id' => $device->id, 'user_id' => $admin->id]);
+        $this->freezeSecond();
         $ticket = $this->post($this->path($device, 'issue'))->assertOk()->viewData('token');
         $state = AndroidManagementEnrollment::findOrFail($device->id);
         $this->assertSame(hash('sha256', $ticket), $state->ticket_hash);
-        $this->assertEqualsWithDelta(900, $state->ticket_expires_at->timestamp - now()->timestamp, 2);
+        $this->assertSame(900, $state->ticket_expires_at->timestamp - now()->timestamp);
     }
 
     public function test_existing_device_authorization_requires_membership_and_is_idempotent(): void

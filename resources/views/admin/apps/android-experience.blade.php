@@ -19,8 +19,9 @@
                     @endforeach
                 </select>
             </label>
-            <button class="rounded border px-3 py-2 text-sm">Load application inventory</button>
+            <button class="rounded border px-3 py-2 text-sm">Load stored inventory</button>
         </form>
+        @include('admin.apps.android-inventory-status')
         <form method="POST" action="{{ $base }}/experience" class="space-y-4">
             <input type="hidden" name="kiosk_choices_present" value="1">
             <input type="hidden" name="kiosk_inventory_device" value="{{ $kioskDevice }}">
@@ -153,7 +154,7 @@
                     @if (! empty($entry['kiosk_lease']))
                         · Lease: {{ ucfirst(str_replace('_', ' ', $entry['kiosk_lease']['status'])) }}
                         @if ($entry['kiosk_lease']['lease_expires_at'])
-                            (expires {{ \Illuminate\Support\Carbon::parse($entry['kiosk_lease']['lease_expires_at'])->diffForHumans() }})
+                            (expires {{ \App\Support\DashboardTime::format($entry['kiosk_lease']['lease_expires_at']) }})
                         @endif
                     @endif
                     @foreach ($entry['last_result']['errors'] ?? [] as $error)

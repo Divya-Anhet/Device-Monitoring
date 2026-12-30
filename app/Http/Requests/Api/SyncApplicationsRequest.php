@@ -25,6 +25,7 @@ class SyncApplicationsRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'inventory_refresh_id' => ['sometimes', 'uuid'],
             'applications' => ['required', 'array'],
             'applications.*.name' => ['required', 'string', 'max:255'],
             'applications.*.package_id' => ['nullable', 'string', 'max:191'],

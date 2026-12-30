@@ -556,6 +556,11 @@ class DeviceEnrollmentController extends Controller
             config('monitoring.heartbeat_interval', 10)
         );
 
+        $inventoryRefresh = $managedState === 'enrolled' && config('android_management.policies_enabled')
+            && config('android_management.enterprise_apps_enabled')
+            ? AndroidManagementEnrollment::find($device->id)?->pendingInventoryRefresh()
+            : null;
+
         // Production upgrade note: pair polling heartbeat with WebSockets / push channel for sub-second lock sync
         return response()->json([
             'status' => 'acknowledged',
@@ -578,6 +583,7 @@ class DeviceEnrollmentController extends Controller
             'policy' => PolicyProfile::effectiveForDevice($device),
             ...($managedState !== null ? ['android_management' => [
                 'state' => $managedState,
+                ...($inventoryRefresh !== null ? ['inventory_refresh_id' => $inventoryRefresh] : []),
                 ...(config('android_management.policies_enabled') && $managedState === 'enrolled' ? ['policy_sync' => true, ...(config('android_management.enterprise_apps_enabled') ? ['app_sync' => true] : [])] : []),
             ]] : []),
             'pending_commands' => $pendingCommands,
@@ -601,9 +607,14 @@ class DeviceEnrollmentController extends Controller
             'android_management.usb_data_signaling' => ['required', 'boolean'],
             'android_management.sensor_permission_grants' => ['required', 'boolean'],
             'android_management.managed_app_policy_v2' => ['sometimes', 'boolean'],
-        ])['android_management'];
+            'inventory_refresh_supported' => ['sometimes', 'boolean'],
+        ]);
+        $capabilities = $data['android_management'];
+        if (isset($data['inventory_refresh_supported'])) {
+            $capabilities['inventory_refresh'] = (bool) $data['inventory_refresh_supported'];
+        }
 
-        return DB::transaction(function () use ($device, $data) {
+        return DB::transaction(function () use ($device, $capabilities) {
             $current = Device::lockForUpdate()->findOrFail($device->id);
             abort_unless($current->isEnrolled() && $current->api_token_hash === $device->api_token_hash, 401);
 
@@ -611,11 +622,11 @@ class DeviceEnrollmentController extends Controller
             if (! $management?->identity_hash || ! in_array($management->state, ['awaiting_check_in', 'enrolled', 'owner_lost'], true)) {
                 return null;
             }
-            $state = $data['device_owner'] && $data['device_admin_active'] ? 'enrolled' : 'owner_lost';
+            $state = $capabilities['device_owner'] && $capabilities['device_admin_active'] ? 'enrolled' : 'owner_lost';
             if ($management->state !== $state) {
                 AuditLogger::log('android_management.'.$state, $current, ['organization_id' => $management->organization_id]);
             }
-            $management->update(['state' => $state, 'capabilities' => $data, 'reported_at' => now()]);
+            $management->update(['state' => $state, 'capabilities' => $capabilities, 'reported_at' => now()]);
 
             return $state;
         });
@@ -907,42 +918,53 @@ class DeviceEnrollmentController extends Controller
         /** @var \App\Models\Device $device */
         $device = $request->get('device');
 
-        $syncedAt = now();
-        $appsData = collect($request->validated('applications'))->map(function ($app) use ($device, $syncedAt) {
-            return [
-                'device_id' => $device->id,
-                'name' => $app['name'],
-                'package_id' => $app['package_id'] ?? null,
-                'version_code' => $app['version_code'] ?? null,
-                'kiosk_identity' => $device->platform === 'android' && ! empty($app['kiosk_identity'])
-                    ? json_encode($app['kiosk_identity'], JSON_THROW_ON_ERROR)
-                    : null,
-                'version' => $app['version'] ?? null,
-                'publisher' => $app['publisher'] ?? null,
-                'installed_at' => ! empty($app['installed_at']) ? Carbon::parse($app['installed_at'])->format('Y-m-d') : null,
-                'size' => $app['size'] ?? null,
-                'created_at' => $syncedAt,
-                'updated_at' => $syncedAt,
-            ];
-        })->all();
-
-        DB::transaction(function () use ($device, $appsData) {
+        $applications = $request->validated('applications');
+        $refreshId = $request->validated('inventory_refresh_id');
+        $total = DB::transaction(function () use ($device, $applications, $refreshId) {
             $currentDevice = Device::lockForUpdate()->findOrFail($device->id);
             abort_unless(
                 $currentDevice->isEnrolled() && $currentDevice->api_token_hash === $device->api_token_hash,
                 Response::HTTP_UNAUTHORIZED
             );
 
+            $syncedAt = now();
+            $appsData = collect($applications)->map(function ($app) use ($device, $syncedAt) {
+                return [
+                    'device_id' => $device->id,
+                    'name' => $app['name'],
+                    'package_id' => $app['package_id'] ?? null,
+                    'version_code' => $app['version_code'] ?? null,
+                    'kiosk_identity' => $device->platform === 'android' && ! empty($app['kiosk_identity'])
+                        ? json_encode($app['kiosk_identity'], JSON_THROW_ON_ERROR)
+                        : null,
+                    'version' => $app['version'] ?? null,
+                    'publisher' => $app['publisher'] ?? null,
+                    'installed_at' => ! empty($app['installed_at']) ? Carbon::parse($app['installed_at'])->format('Y-m-d') : null,
+                    'size' => $app['size'] ?? null,
+                    'created_at' => $syncedAt,
+                    'updated_at' => $syncedAt,
+                ];
+            })->all();
+
             $currentDevice->installedApplications()->delete();
             foreach (array_chunk($appsData, 100) as $batch) {
                 DeviceInstalledApplication::insert($batch);
             }
-        });
+            if ($currentDevice->platform === 'android' && ($enrollment = AndroidManagementEnrollment::find($device->id))) {
+                $enrollment->inventory_synced_at = $syncedAt;
+                if ($refreshId !== null && $enrollment->pendingInventoryRefresh() === $refreshId && $enrollment->state === 'enrolled') {
+                    $enrollment->inventory_refresh_completed_at = $syncedAt;
+                }
+                $enrollment->save();
+            }
+
+            return count($appsData);
+        }, 3);
 
         return response()->json([
             'message' => 'Applications successfully synchronized.',
             'device_uid' => $device->device_uid,
-            'total_installed' => count($appsData),
+            'total_installed' => $total,
         ], Response::HTTP_OK);
     }
 

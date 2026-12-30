@@ -6,7 +6,8 @@
             #{{ $command->id }} · {{ $command->device?->name ?? 'Device' }}
             · {{ ucfirst($command->status) }}
             @if ($command->payload['version'] ?? null) · Policy version {{ $command->payload['version'] }} @endif
-            @if ($command->completed_at) · {{ $command->completed_at->toIso8601String() }} @endif
+            · Queued {{ \App\Support\DashboardTime::format($command->created_at) }}
+            @if ($command->completed_at) · Completed {{ \App\Support\DashboardTime::format($command->completed_at) }} @endif
         </p>
     @empty
         <p class="text-sm text-slate-600">No policy commands recorded yet.</p>

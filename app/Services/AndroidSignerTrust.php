@@ -23,11 +23,20 @@ class AndroidSignerTrust
 
     public static function trusted(string $organization, ?string $fingerprint): bool
     {
-        if (! $fingerprint || ! preg_match('/\A[0-9a-f]{64}\z/D', $fingerprint)) {
-            return false;
-        }
+        return self::status($organization, $fingerprint) === 'approved';
+    }
 
-        return self::decisions($organization)->get($fingerprint,
-            fn () => in_array($fingerprint, self::configured($organization), true));
+    public static function status(string $organization, ?string $fingerprint): string
+    {
+        if (! $fingerprint || ! preg_match('/\A[0-9a-f]{64}\z/D', $fingerprint)) {
+            return 'not_approved';
+        }
+        $decision = self::decisions($organization)->get($fingerprint);
+
+        return match ($decision) {
+            true => 'approved',
+            false => 'revoked',
+            default => in_array($fingerprint, self::configured($organization), true) ? 'approved' : 'not_approved',
+        };
     }
 }

@@ -96,7 +96,7 @@
                 <table class="w-full text-left text-sm">
                     <thead class="bg-slate-50 text-slate-600">
                         <tr>
-                            <th scope="col" id="browser-activity-time-heading" class="px-4 py-3">Time (UTC)</th>
+                            <th scope="col" id="browser-activity-time-heading" class="px-4 py-3">Time</th>
                             <th scope="col" class="px-4 py-3">Employee</th>
                             <th scope="col" class="px-4 py-3">Source</th>
                             @if ($type === 'visit')
@@ -118,7 +118,7 @@
                                 <td class="whitespace-nowrap px-4 py-3">
                                     @php($occurredAt = \Carbon\CarbonImmutable::parse($event->occurred_at, 'UTC'))
                                     <time data-browser-activity-time datetime="{{ $occurredAt->toIso8601String() }}">
-                                        {{ $occurredAt->format('M d, Y H:i:s') }}
+                                        {{ \App\Support\DashboardTime::format($occurredAt) }}
                                     </time>
                                 </td>
                                 <td class="px-4 py-3">{{ $event->employee_name ?? 'Unassigned' }}</td>
@@ -167,19 +167,4 @@
             @endif
         </section>
     </div>
-    <script>
-        (() => {
-            const formatter = new Intl.DateTimeFormat('en-GB', {
-                day: '2-digit', month: 'short', year: 'numeric',
-                hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
-            });
-
-            for (const time of document.querySelectorAll('time[data-browser-activity-time]')) {
-                time.textContent = formatter.format(new Date(time.dateTime));
-            }
-
-            const heading = document.getElementById('browser-activity-time-heading');
-            heading.textContent = 'Time (' + formatter.resolvedOptions().timeZone + ')';
-        })();
-    </script>
 </x-layouts.admin>

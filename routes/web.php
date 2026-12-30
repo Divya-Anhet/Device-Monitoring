@@ -119,6 +119,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::prefix('android-apps/{organization}')->where(['organization' => '[0-9a-fA-F-]{36}'])->group(function () {
             Route::get('/', [AndroidAppController::class, 'index'])->name('android-apps.index');
             Route::post('/', [AndroidAppController::class, 'upload'])->name('android-apps.upload');
+            Route::post('/devices/{device}/inventory-refresh', [AndroidAppController::class, 'refreshInventory'])
+                ->whereNumber('device')->middleware('throttle:20,1')->name('android-apps.inventory.refresh');
+            Route::post('/analyze', [AndroidAppController::class, 'analyzeApk'])->middleware('throttle:10,1')->name('android-apps.analyze');
             Route::post('/signers', [AndroidAppController::class, 'decideSigner'])->name('android-apps.signers.decide');
             Route::post('{app}/commands', [AndroidAppController::class, 'dispatch'])->whereNumber('app')->name('android-apps.dispatch');
         });

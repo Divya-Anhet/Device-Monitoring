@@ -33,10 +33,10 @@ php artisan config:clear
 php artisan test
 ```
 
-Run timezone-independence check (verifying lock badge timestamps match `APP_TIMEZONE`):
+Run the dashboard timezone and lock badge checks.
+
 ```powershell
-$env:APP_TIMEZONE="UTC"; php artisan test --filter=AdminLockUnlockRestartTest
-$env:APP_TIMEZONE="Asia/Kolkata"; php artisan test --filter=AdminLockUnlockRestartTest
+php artisan test --filter='DashboardTimeTest|AdminLockUnlockRestartTest'
 ```
 
 Run targeted test files:

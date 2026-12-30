@@ -8,6 +8,8 @@ use Illuminate\Support\Facades\DB;
 
 class AndroidManagementEnrollment extends Model
 {
+    public const INVENTORY_REFRESH_MINUTES = 5;
+
     public const STANDARD_MONITORING = 'standard_monitoring';
 
     protected $primaryKey = 'device_id';
@@ -27,7 +29,16 @@ class AndroidManagementEnrollment extends Model
             'ticket_expires_at' => 'datetime',
             'reported_at' => 'datetime',
             'capabilities' => 'array',
+            'inventory_synced_at' => 'datetime',
+            'inventory_refresh_requested_at' => 'datetime',
+            'inventory_refresh_completed_at' => 'datetime',
         ];
+    }
+
+    public function pendingInventoryRefresh(): ?string
+    {
+        return $this->inventory_refresh_requested_at?->gt(now()->subMinutes(self::INVENTORY_REFRESH_MINUTES))
+            && $this->inventory_refresh_completed_at === null ? $this->inventory_refresh_id : null;
     }
 
     public function device(): BelongsTo

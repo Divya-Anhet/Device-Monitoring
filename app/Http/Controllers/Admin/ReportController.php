@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Support\DashboardTime;
 use App\Models\AndroidManagementEnrollment;
 use App\Models\AuditLog;
 use App\Models\Device;
@@ -90,8 +91,8 @@ class ReportController extends Controller
             ->when($request->filled('employee_id'), function ($q) use ($request) {
                 $q->whereHas('device', fn ($dq) => $dq->where('employee_id', $request->employee_id));
             })
-            ->when($request->filled('start_date'), fn ($q) => $q->where('started_at', '>=', Carbon::parse($request->start_date)->startOfDay()))
-            ->when($request->filled('end_date'), fn ($q) => $q->where('started_at', '<=', Carbon::parse($request->end_date)->endOfDay()))
+            ->when($request->filled('start_date'), fn ($q) => $q->where('started_at', '>=', DashboardTime::dateBoundary($request->start_date)))
+            ->when($request->filled('end_date'), fn ($q) => $q->where('started_at', '<', DashboardTime::dateBoundary($request->end_date, nextDay: true)))
             ->latest('started_at')
             ->latest('id');
 
@@ -134,8 +135,8 @@ class ReportController extends Controller
         $devices = Device::orderBy('name')->get();
         $employees = Employee::orderBy('name')->get();
 
-        $start = $request->filled('start_date') ? Carbon::parse($request->start_date)->startOfDay() : null;
-        $end = $request->filled('end_date') ? Carbon::parse($request->end_date)->startOfDay()->addDay() : null;
+        $start = $request->filled('start_date') ? DashboardTime::dateBoundary($request->start_date) : null;
+        $end = $request->filled('end_date') ? DashboardTime::dateBoundary($request->end_date, nextDay: true) : null;
         $driver = DB::getDriverName();
         $least = $driver === 'sqlite' ? 'MIN' : 'LEAST';
         $greatest = $driver === 'sqlite' ? 'MAX' : 'GREATEST';
@@ -227,8 +228,8 @@ class ReportController extends Controller
                 $q->whereHas('device', fn ($dq) => $dq->where('employee_id', $request->employee_id));
             })
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
-            ->when($request->filled('start_date'), fn ($q) => $q->where('changed_at', '>=', Carbon::parse($request->start_date)->startOfDay()))
-            ->when($request->filled('end_date'), fn ($q) => $q->where('changed_at', '<=', Carbon::parse($request->end_date)->endOfDay()))
+            ->when($request->filled('start_date'), fn ($q) => $q->where('changed_at', '>=', DashboardTime::dateBoundary($request->start_date)))
+            ->when($request->filled('end_date'), fn ($q) => $q->where('changed_at', '<', DashboardTime::dateBoundary($request->end_date, nextDay: true)))
             ->latest('changed_at');
 
         if ($request->input('export') === 'csv') {
@@ -271,8 +272,8 @@ class ReportController extends Controller
                 $q->whereHas('device', fn ($dq) => $dq->where('employee_id', $request->employee_id));
             })
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
-            ->when($request->filled('start_date'), fn ($q) => $q->where('created_at', '>=', Carbon::parse($request->start_date)->startOfDay()))
-            ->when($request->filled('end_date'), fn ($q) => $q->where('created_at', '<=', Carbon::parse($request->end_date)->endOfDay()))
+            ->when($request->filled('start_date'), fn ($q) => $q->where('created_at', '>=', DashboardTime::dateBoundary($request->start_date)))
+            ->when($request->filled('end_date'), fn ($q) => $q->where('created_at', '<', DashboardTime::dateBoundary($request->end_date, nextDay: true)))
             ->latest('created_at');
 
         if ($request->input('export') === 'csv') {
@@ -321,8 +322,8 @@ class ReportController extends Controller
                 $q->whereHas('device', fn ($dq) => $dq->where('employee_id', $request->employee_id));
             })
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
-            ->when($request->filled('start_date'), fn ($q) => $q->where('requested_at', '>=', Carbon::parse($request->start_date, $timezone)->startOfDay()))
-            ->when($request->filled('end_date'), fn ($q) => $q->where('requested_at', '<=', Carbon::parse($request->end_date, $timezone)->endOfDay()))
+            ->when($request->filled('start_date'), fn ($q) => $q->where('requested_at', '>=', DashboardTime::dateBoundary($request->start_date)))
+            ->when($request->filled('end_date'), fn ($q) => $q->where('requested_at', '<', DashboardTime::dateBoundary($request->end_date, nextDay: true)))
             ->latest('requested_at')
             ->latest('id');
 
@@ -371,8 +372,8 @@ class ReportController extends Controller
                 $q->whereHas('device', fn ($dq) => $dq->where('employee_id', $request->employee_id));
             })
             ->when($request->filled('status'), fn ($q) => $q->where('status', $request->status))
-            ->when($request->filled('start_date'), fn ($q) => $q->where('requested_at', '>=', Carbon::parse($request->start_date, $timezone)->startOfDay()))
-            ->when($request->filled('end_date'), fn ($q) => $q->where('requested_at', '<=', Carbon::parse($request->end_date, $timezone)->endOfDay()))
+            ->when($request->filled('start_date'), fn ($q) => $q->where('requested_at', '>=', DashboardTime::dateBoundary($request->start_date)))
+            ->when($request->filled('end_date'), fn ($q) => $q->where('requested_at', '<', DashboardTime::dateBoundary($request->end_date, nextDay: true)))
             ->latest('requested_at')
             ->latest('id');
 
@@ -516,8 +517,8 @@ class ReportController extends Controller
 
         $query = DeviceActivity::with(['device.employee'])
             ->when($request->filled('device_id'), fn ($q) => $q->where('device_id', $request->device_id))
-            ->when($request->filled('from'), fn ($q) => $q->whereDate('started_at', '>=', $request->from))
-            ->when($request->filled('to'), fn ($q) => $q->whereDate('started_at', '<=', $request->to))
+            ->when($request->filled('from'), fn ($q) => $q->where('started_at', '>=', DashboardTime::dateBoundary($request->from)))
+            ->when($request->filled('to'), fn ($q) => $q->where('started_at', '<', DashboardTime::dateBoundary($request->to, nextDay: true)))
             ->latest('started_at')
             ->latest('id');
 
@@ -560,8 +561,8 @@ class ReportController extends Controller
 
         $query = DeviceActivity::with(['device.employee'])
             ->when($request->filled('employee_id'), fn ($q) => $q->whereHas('device', fn ($d) => $d->where('employee_id', $request->employee_id)))
-            ->when($request->filled('from'), fn ($q) => $q->whereDate('started_at', '>=', $request->from))
-            ->when($request->filled('to'), fn ($q) => $q->whereDate('started_at', '<=', $request->to))
+            ->when($request->filled('from'), fn ($q) => $q->where('started_at', '>=', DashboardTime::dateBoundary($request->from)))
+            ->when($request->filled('to'), fn ($q) => $q->where('started_at', '<', DashboardTime::dateBoundary($request->to, nextDay: true)))
             ->latest('started_at')
             ->latest('id');
 
@@ -608,8 +609,8 @@ class ReportController extends Controller
             ->whereNotIn(DB::raw('COALESCE(device_activities.process_name, "")'), config('monitoring.ignored_system_processes', []))
             ->when($request->filled('device_id'), fn ($q) => $q->where('devices.id', $request->device_id))
             ->when($request->filled('employee_id'), fn ($q) => $q->where('devices.employee_id', $request->employee_id))
-            ->when($request->filled('from'), fn ($q) => $q->whereDate('device_activities.started_at', '>=', $request->from))
-            ->when($request->filled('to'), fn ($q) => $q->whereDate('device_activities.started_at', '<=', $request->to))
+            ->when($request->filled('from'), fn ($q) => $q->where('device_activities.started_at', '>=', DashboardTime::dateBoundary($request->from)))
+            ->when($request->filled('to'), fn ($q) => $q->where('device_activities.started_at', '<', DashboardTime::dateBoundary($request->to, nextDay: true)))
             ->groupBy('devices.id', 'devices.name', 'devices.device_uid', 'devices.platform', 'employees.name')
             ->select([
                 'devices.id as device_id',
@@ -781,8 +782,8 @@ class ReportController extends Controller
                 });
             })
             ->when($request->filled('action'), fn ($q) => $q->where('action', $request->action))
-            ->when($request->filled('from'), fn ($q) => $q->whereDate('created_at', '>=', $request->from))
-            ->when($request->filled('to'), fn ($q) => $q->whereDate('created_at', '<=', $request->to))
+            ->when($request->filled('from'), fn ($q) => $q->where('created_at', '>=', DashboardTime::dateBoundary($request->from)))
+            ->when($request->filled('to'), fn ($q) => $q->where('created_at', '<', DashboardTime::dateBoundary($request->to, nextDay: true)))
             ->latest('id');
 
         if ($request->input('export') === 'csv') {

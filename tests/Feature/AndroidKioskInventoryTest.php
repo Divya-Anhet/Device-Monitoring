@@ -148,6 +148,67 @@ class AndroidKioskInventoryTest extends TestCase
             ->assertJsonPath('command.settings.app_inventory_policy.installed.0.availability', 'application_identity_changed');
     }
 
+    public function test_device_refresh_waits_for_authenticated_inventory_and_never_fakes_freshness(): void
+    {
+        $this->freezeSecond();
+        [$admin, $org, $base] = $this->organization();
+        [$foreignAdmin, $foreignOrg] = $this->organization();
+        [$device, $token] = $this->device($org);
+        [$foreign, $foreignToken] = $this->device($foreignOrg);
+        foreach ([$device, $foreign] as $candidate) {
+            $management = AndroidManagementEnrollment::findOrFail($candidate->id);
+            $management->update(['identity_hash' => hash('sha256', $candidate->device_uid),
+                'capabilities' => $management->capabilities + ['inventory_refresh' => true]]);
+        }
+        $api = self::HOST.'/api/v1/devices';
+        $url = self::HOST.'/admin/android-apps/'.$org;
+        $refresh = $url."/devices/{$device->id}/inventory-refresh";
+        $picker = $url.'?kiosk_target=device:'.$device->id;
+        $this->inventory($token, [$this->app(self::CLOCK)]);
+        $this->travel(31)->minutes();
+        config(['app.dashboard_timezone' => 'Pacific/Auckland']);
+        $this->actingAs($foreignAdmin)->postJson($refresh)->assertNotFound();
+        $this->actingAs($admin)->postJson($url."/devices/{$foreign->id}/inventory-refresh")->assertNotFound();
+        $this->get($picker)->assertOk()->assertSee('Stale inventory')->assertSee('Offline');
+        $this->postJson($refresh)->assertAccepted();
+        $pending = AndroidManagementEnrollment::findOrFail($device->id);
+        $id = $pending->inventory_refresh_id;
+        $this->postJson($refresh)->assertAccepted();
+        $this->assertSame($id, $pending->fresh()->inventory_refresh_id);
+        $this->assertTrue($pending->inventory_synced_at->lt(now()->subMinutes(30)));
+        $this->get($picker)->assertOk()->assertSee('Waiting for it to reconnect');
+        $target = ['kiosk_inventory_device' => $device->id];
+        $this->publish($base, [self::CLOCK], [self::CLOCK], $target)->assertUnprocessable();
+
+        $beat = ['inventory_refresh_supported' => true, 'android_management' => [
+            'protocol' => 1, 'sdk_int' => 34, 'agent_version' => '1.0.8', 'device_owner' => true,
+            'device_admin_active' => true, 'usb_data_signaling' => false, 'sensor_permission_grants' => true,
+        ]];
+        $this->withToken($foreignToken)->postJson($api.'/heartbeat', $beat)->assertOk()
+            ->assertJsonMissingPath('android_management.inventory_refresh_id');
+        $this->withToken($foreignToken)->postJson($api.'/applications', ['inventory_refresh_id' => $id, 'applications' => [$this->app(self::CLOCK)]])->assertOk();
+        $this->assertNull($pending->fresh()->inventory_refresh_completed_at);
+        $this->withToken($token)->postJson($api.'/heartbeat', $beat)->assertOk()
+            ->assertJsonPath('android_management.inventory_refresh_id', $id);
+        $this->postJson($api.'/applications', ['inventory_refresh_id' => $id, 'applications' => [['name' => null]]])->assertUnprocessable();
+        $this->assertNull($pending->fresh()->inventory_refresh_completed_at);
+
+        $this->postJson($api.'/applications', ['inventory_refresh_id' => $id, 'applications' => [$this->app(self::CLOCK), $this->app(self::CALCULATOR)]])
+            ->assertOk();
+        $this->assertTrue($pending->fresh()->inventory_refresh_completed_at->eq(now()));
+        $this->postJson($api.'/heartbeat', $beat)->assertOk()->assertJsonMissingPath('android_management.inventory_refresh_id');
+        $this->get($picker)->assertOk()->assertSee('Refresh completed')->assertSee('1/1 installed');
+        $this->publish($base, [self::CLOCK], [self::CLOCK], $target)->assertCreated();
+        $this->publish($base, [self::CLOCK, self::CALCULATOR], [self::CLOCK, self::CALCULATOR], $target)->assertCreated();
+
+        $this->postJson($refresh)->assertAccepted();
+        $this->travel(6)->minutes();
+        $this->postJson($api.'/heartbeat', $beat)->assertOk()->assertJsonMissingPath('android_management.inventory_refresh_id');
+        $this->get($picker)->assertOk()->assertSee('Refresh expired');
+        $this->inventory($token, [['name' => 'Clock', 'package_id' => self::CLOCK, 'version_code' => 1]]);
+        $this->publish($base, [self::CLOCK], [self::CLOCK], $target)->assertUnprocessable();
+    }
+
     public function test_invalid_stale_protected_foreign_and_disabled_inventory_is_rejected(): void
     {
         [$admin, $org, $base] = $this->organization();

@@ -80,8 +80,8 @@
                                     </span>
                                 </td>
                                 <td class="px-6 py-4 font-mono text-xs text-slate-600">{{ $rec->windows_username ?? '—' }}</td>
-                                <td class="px-6 py-4 text-xs text-slate-500">{{ $rec->started_at?->format('M d, Y H:i:s') }}</td>
-                                <td class="px-6 py-4 text-xs text-slate-500">{{ $rec->ended_at?->format('M d, Y H:i:s') ?? '—' }}</td>
+                                <td class="px-6 py-4 text-xs text-slate-500">{{ \App\Support\DashboardTime::format($rec->started_at) }}</td>
+                                <td class="px-6 py-4 text-xs text-slate-500">{{ \App\Support\DashboardTime::format($rec->ended_at) ?? '—' }}</td>
                                 <td class="px-6 py-4 text-xs font-medium text-slate-900">
                                     {{ \App\Models\DeviceActivity::formatDurationHms($rec->computed_duration_seconds) }}
                                 </td>

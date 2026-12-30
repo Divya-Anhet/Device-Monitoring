@@ -227,45 +227,28 @@ class AdminLockUnlockRestartTest extends TestCase
             ->assertSee('Restart Device');
     }
 
-    public function test_admin_lock_badge_uses_app_timezone_consistently_and_formats_wording(): void
+    public function test_admin_lock_badge_uses_dashboard_timezone_consistently(): void
     {
-        $originalConfigTz = config('app.timezone');
-        $originalPhpTz = date_default_timezone_get();
+        config(['app.dashboard_timezone' => 'Asia/Kolkata']);
+        $lockedAt = '2026-12-04 09:58:00';
+        $this->onlineDevice->update([
+            'admin_locked' => true,
+            'admin_locked_at' => $lockedAt,
+            'admin_locked_by' => $this->admin->id,
+            'last_seen_at' => $lockedAt,
+        ]);
 
-        try {
-            config(['app.timezone' => 'Asia/Kolkata']);
-            date_default_timezone_set('Asia/Kolkata');
-
-            $lockedAtIst = Carbon::create(2026, 12, 4, 15, 28, 0, 'Asia/Kolkata');
-            $this->onlineDevice->update([
+        $this->actingAs($this->admin)->getJson(route('admin.devices.live', $this->onlineDevice))
+            ->assertOk()->assertJson([
                 'admin_locked' => true,
-                'admin_locked_at' => $lockedAtIst,
-                'admin_locked_by' => $this->admin->id,
-                'last_seen_at' => $lockedAtIst,
+                'admin_locked_by_name' => 'Security Admin',
+                'admin_locked_at' => '2026-12-04T09:58:00+00:00',
+                'admin_locked_at_formatted' => '04 Dec 2026, 03:28:00 PM IST',
+                'last_seen_formatted' => '04 Dec 2026, 03:28:00 PM IST',
             ]);
 
-            // 1. /live JSON formats admin_locked_at in config('app.timezone')
-            $liveRes = $this->actingAs($this->admin)
-                ->getJson(route('admin.devices.live', $this->onlineDevice));
-
-            $liveRes->assertOk()
-                ->assertJson([
-                    'admin_locked' => true,
-                    'admin_locked_by_name' => 'Security Admin',
-                    'admin_locked_at_formatted' => 'Dec 04, 2026 15:28',
-                    'last_seen_formatted' => 'Dec 04, 2026 15:28:00',
-                ]);
-
-            // 2. Show page SSR renders exact wording "Locked by Security Admin on Dec 04, 2026 15:28"
-            $showRes = $this->actingAs($this->admin)
-                ->get(route('admin.devices.show', $this->onlineDevice));
-
-            $showRes->assertOk()
-                ->assertSee('Locked by Security Admin on Dec 04, 2026 15:28');
-        } finally {
-            config(['app.timezone' => $originalConfigTz]);
-            date_default_timezone_set($originalPhpTz);
-        }
+        $this->get(route('admin.devices.show', $this->onlineDevice))
+            ->assertOk()->assertSee('Locked by Security Admin on 04 Dec 2026, 03:28:00 PM IST');
     }
 
     public function test_connectivity_offline_activity_and_dashboard_locked_counts(): void

@@ -67,7 +67,7 @@
                                 </td>
                                 <td class="px-6 py-4 text-xs font-semibold">{{ \App\Models\SecurityAlert::TYPE_LABELS[$rec->alert_type] ?? $rec->alert_type }}</td>
                                 <td class="px-6 py-4 text-xs">{{ $rec->message }}</td>
-                                <td class="px-6 py-4 text-xs">{{ $rec->detected_at?->format('M d, Y H:i:s') }}</td>
+                                <td class="px-6 py-4 text-xs">{{ \App\Support\DashboardTime::format($rec->detected_at) }}</td>
                                 <td class="px-6 py-4">
                                     @if ($rec->resolved_at)
                                         <span class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">Resolved</span>

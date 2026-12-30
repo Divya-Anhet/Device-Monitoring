@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicBoolean
 
 class AgentService : Service() {
     companion object {
@@ -43,6 +44,8 @@ class AgentService : Service() {
     private val wakeupChannel = Channel<Unit>(Channel.CONFLATED)
     private var running = false
     private var screenReceiverRegistered = false
+    private var packageReceiverRegistered = false
+    private val packageInventoryChanged = AtomicBoolean(false)
     private var lockReceiverRegistered = false
     private var networkCallbackRegistered = false
     private var pendingLockNow: Runnable? = null
@@ -94,6 +97,14 @@ class AgentService : Service() {
                 ContextCompat.RECEIVER_EXPORTED
             )
             screenReceiverRegistered = true
+            ContextCompat.registerReceiver(this, packageReceiver, IntentFilter().apply {
+                addAction(Intent.ACTION_PACKAGE_ADDED)
+                addAction(Intent.ACTION_PACKAGE_REMOVED)
+                addAction(Intent.ACTION_PACKAGE_CHANGED)
+                addAction(Intent.ACTION_PACKAGE_REPLACED)
+                addDataScheme("package")
+            }, ContextCompat.RECEIVER_NOT_EXPORTED)
+            packageReceiverRegistered = true
             registerNetworkListener()
             scope.launch { loop() }
         }
@@ -121,6 +132,10 @@ class AgentService : Service() {
             runCatching { unregisterReceiver(screenReceiver) }
             screenReceiverRegistered = false
         }
+        if (packageReceiverRegistered) {
+            runCatching { unregisterReceiver(packageReceiver) }
+            packageReceiverRegistered = false
+        }
         if (networkCallbackRegistered) {
             runCatching {
                 getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(networkCallback)
@@ -136,6 +151,20 @@ class AgentService : Service() {
         super.onDestroy()
     }
 
+    private val packageReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (!Store.hasManagedEnrollment) return
+            if (intent.action == Intent.ACTION_PACKAGE_REMOVED &&
+                intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
+            requestPackageInventory()
+        }
+    }
+
+    private fun requestPackageInventory() {
+        packageInventoryChanged.set(true)
+        wakeupChannel.trySend(Unit)
+    }
+
     private fun registerNetworkListener() {
         if (networkCallbackRegistered) return
         runCatching {
@@ -149,7 +178,7 @@ class AgentService : Service() {
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
-            if (Store.enrolled && (!OfflineUnlockQueue.isEmpty() || Store.graceLocked || (Store.adminLocked && !Store.serverReachable))) {
+            if (Store.enrolled && (packageInventoryChanged.get() || !OfflineUnlockQueue.isEmpty() || Store.graceLocked || (Store.adminLocked && !Store.serverReachable))) {
                 Log.i(TAG, "Network restored while locked / queued -> waking sync loop")
                 wakeupChannel.trySend(Unit)
             }
@@ -192,7 +221,8 @@ class AgentService : Service() {
         var policySyncJob: Job? = null
         DeviceOwnerSetup.apply(this)
         ScreenTimeCollector.register(this)
-        var nextInventorySyncAt = 0L
+        val inventorySchedule = InventorySchedule()
+        var inventoryJob: Job? = null
         if (Store.effectiveLocked) {
             LockController.enforceIfLocked(this)
             syncLockReceiver(true)
@@ -238,6 +268,20 @@ class AgentService : Service() {
                         interval = maxOf(30, json.optInt("heartbeat_interval", 30))
                         updateOfflineGraceFromHeartbeat(json)
                     }
+                    val refreshId = json.optJSONObject("android_management")
+                        ?.optString("inventory_refresh_id")?.takeIf { it.isNotBlank() }
+                    if (inventoryJob?.isActive != true && inventorySchedule.isDue(
+                            SystemClock.elapsedRealtime(), packageInventoryChanged.get(), refreshId
+                        )
+                    ) {
+                        val packageChanged = packageInventoryChanged.getAndSet(false)
+                        val managed = Store.hasManagedEnrollment
+                        inventoryJob = scope.launch {
+                            val succeeded = syncInstalledApps(refreshId)
+                            if (!succeeded && packageChanged) packageInventoryChanged.set(true)
+                            inventorySchedule.recordAttempt(SystemClock.elapsedRealtime(), managed, refreshId, succeeded)
+                        }
+                    }
                     runCatching { WebsitePolicy.sync() }
                         .onFailure { Log.w(TAG, "Website policy synchronization will retry") }
                     ManagedKiosk.check(this)
@@ -257,7 +301,7 @@ class AgentService : Service() {
                                 if (json.optJSONObject("android_management")?.optBoolean("app_sync") == true &&
                                     Store.hasManagedEnrollment && EnterprisePackages.runOne(this@AgentService)
                                 ) {
-                                    syncInstalledApps()
+                                    requestPackageInventory()
                                 }
                             }
                                 .onFailure { Log.w(TAG, "Android policy check-in will retry", it) }
@@ -277,10 +321,6 @@ class AgentService : Service() {
                         runCatching { Api.acknowledgeScreenShare(session.getLong("id")) }
                     }
                     LockController.refreshUi()
-                    if (SystemClock.elapsedRealtime() >= nextInventorySyncAt && syncInstalledApps()) {
-                        val inventoryInterval = if (Store.hasManagedEnrollment) 15 * 60_000L else 6 * 3600_000L
-                        nextInventorySyncAt = SystemClock.elapsedRealtime() + inventoryInterval
-                    }
                 } else {
                     Log.e(TAG, "heartbeat non-OK status=${r.code} msg=${r.message}")
                     if (r.code != 401) {
@@ -309,14 +349,14 @@ class AgentService : Service() {
         }
     }
 
-    private fun syncInstalledApps(): Boolean {
+    private fun syncInstalledApps(refreshId: String?): Boolean {
         return try {
             val apps = AppInventory.collect(this)
             if (apps.length() == 0) {
                 Log.w(TAG, "Installed applications not available; will retry")
                 return false
             }
-            val response = Api.applications(apps)
+            val response = Api.applications(apps, refreshId)
             Log.i(TAG, "Applications sync HTTP ${response.code}, entries=${apps.length()}")
             response.ok
         } catch (e: Exception) {

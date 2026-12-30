@@ -111,9 +111,9 @@
                                 </td>
                                 <td class="px-6 py-4 text-xs text-slate-600">{{ $rec->issuer?->name ?? 'System' }}</td>
                                 <td class="px-6 py-4 text-xs text-slate-500">
-                                    <div>Created: {{ $rec->created_at?->format('M d, H:i:s') }}</div>
+                                    <div>Created: {{ \App\Support\DashboardTime::format($rec->created_at) }}</div>
                                     @if($rec->completed_at)
-                                        <div class="text-slate-400">Done: {{ $rec->completed_at->format('M d, H:i:s') }}</div>
+                                        <div class="text-slate-400">Done: {{ \App\Support\DashboardTime::format($rec->completed_at) }}</div>
                                     @endif
                                 </td>
                                 <td class="px-6 py-4 text-xs text-slate-600">{{ $rec->result_message ?? '—' }}</td>

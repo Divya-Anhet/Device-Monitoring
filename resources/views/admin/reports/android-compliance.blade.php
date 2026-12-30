@@ -68,12 +68,12 @@
                                         <div>{{ $app['package'] }} · {{ $app['source'] === 'installed' ? 'Installed inventory' : 'Approved APK catalog' }} · {{ str_replace('_', ' ', $app['availability']) }}</div>
                                     @endforeach
                                     @if ($row->management_sync_at)
-                                        <div class="text-slate-500">Management sync {{ $row->management_sync_at->format('M d, Y H:i:s') }}</div>
+                                        <div class="text-slate-500">Management sync {{ \App\Support\DashboardTime::format($row->management_sync_at) }}</div>
                                     @endif
                                 </td>
                                 <td class="px-6 py-4 text-xs">{{ $row->runtime_permissions_applied === null ? '—' : ($row->runtime_permissions_applied ? 'Applied' : 'Failed') }}</td>
                                 <td class="px-6 py-4 text-xs text-rose-600">{{ $row->errors ?: '—' }}</td>
-                                <td class="px-6 py-4 text-xs">{{ $row->last_result_at?->format('M d, Y H:i:s') ?? '—' }}</td>
+                                <td class="px-6 py-4 text-xs">{{ \App\Support\DashboardTime::format($row->last_result_at) ?? '—' }}</td>
                             </tr>
                         @empty
                             <tr>

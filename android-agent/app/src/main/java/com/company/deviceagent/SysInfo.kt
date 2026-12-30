@@ -54,7 +54,10 @@ object SysInfo {
             .put("locked_state", Store.adminLocked)
             .put("current_username", Store.deviceUser)
             .apply {
-                if (Store.hasManagedEnrollment) put("android_management", ManagedProvisioning.snapshot(c))
+                if (Store.hasManagedEnrollment) {
+                    put("android_management", ManagedProvisioning.snapshot(c))
+                    put("inventory_refresh_supported", true)
+                }
             }
     }
 }

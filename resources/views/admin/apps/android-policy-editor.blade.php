@@ -86,7 +86,7 @@
         <p class="mb-3 text-sm text-slate-600">Restoring a version publishes a new version. Device assignments remain in place.</p>
         @foreach ($versions as $version)
             <div class="flex flex-wrap items-center justify-between gap-2 border-t py-2 text-sm">
-                <span>Version {{ $version->version }} · {{ $version->created_at }}
+                <span>Version {{ $version->version }} · {{ \App\Support\DashboardTime::format($version->created_at) }}
                     @if ($version->restored_from_version) · Restored from {{ $version->restored_from_version }} @endif
                 </span>
                 @if ($version->version !== $editVersion->version)

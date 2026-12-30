@@ -18,11 +18,13 @@
             <li class="py-2">No certificate approvals recorded.</li>
         @endforelse
     </ul>
-    <form method="POST" action="{{ route('admin.android-apps.signers.decide', $organization) }}" class="grid gap-3">
+    <form method="POST" action="{{ route('admin.android-apps.signers.decide', $organization) }}" class="grid gap-3" data-apk-signer-form>
         @csrf
         <label class="text-sm">Certificate SHA-256 <input name="fingerprint" class="block w-full rounded border p-2" pattern="[A-Fa-f0-9]{64}" maxlength="64" required></label>
         <label class="text-sm">Reason <input name="reason" class="block w-full rounded border p-2" maxlength="200" required></label>
-        <label class="text-sm"><input name="confirm" type="checkbox" value="1" required> Confirm the certificate and organization</label>
+        <label class="text-sm"><input name="confirm" type="checkbox" value="1" required> Confirm the certificate and organization <code>{{ $organization }}</code></label>
+        <label class="text-sm"><input name="identity_verified" type="checkbox" value="1"> For approval, I independently verified this fingerprint with the application owner or a trusted source.</label>
+        <p data-signer-feedback role="status" class="text-sm"></p>
         <div class="flex gap-3">
             <button name="approved" value="1" class="rounded border px-3 py-2">Approve certificate</button>
             <button name="approved" value="0" class="rounded border border-red-300 px-3 py-2 text-red-800">Revoke certificate</button>
@@ -32,7 +34,7 @@
         <details class="mt-5 text-sm">
             <summary>Recent approval history</summary>
             @foreach ($recentDecisions as $decision)
-                <p class="border-t py-2">{{ $decision->created_at }} · {{ $decision->user?->name }} ·
+                <p class="border-t py-2">{{ \App\Support\DashboardTime::format($decision->created_at) }} · {{ $decision->user?->name }} ·
                     {{ $decision->action === 'android_app.signer_approved' ? 'Approved' : 'Revoked' }}
                     · <code class="break-all">{{ $decision->meta['fingerprint'] }}</code>
                     · {{ $decision->meta['reason'] }}</p>

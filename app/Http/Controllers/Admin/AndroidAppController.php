@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AndroidManagementEnrollment;
+use App\Models\Device;
 use App\Models\DeviceCommand;
 use App\Models\ManagedApp;
 use App\Services\AndroidAppJobs;
@@ -14,7 +15,11 @@ use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -77,16 +82,84 @@ class AndroidAppController extends Controller
                 'kioskTargets', 'kioskInventory', 'kioskCatalog', 'kioskDevice', 'kioskGroup'));
     }
 
+    public function refreshInventory(Request $request, string $organization, int $device, AndroidPolicySync $policy): JsonResponse|RedirectResponse
+    {
+        $this->authorizeOrg($request, $organization);
+        abort_unless(config('android_management.experience_enabled'), 404);
+
+        DB::transaction(function () use ($request, $organization, $device, $policy) {
+            $enrollment = AndroidManagementEnrollment::where('organization_id', $organization)->findOrFail($device);
+            $current = Device::lockForUpdate()->findOrFail($device);
+            $enrollment->refresh();
+            abort_unless($enrollment->organization_id === $organization, 404);
+            if (! $policy->supports($enrollment) || $current->platform !== 'android' || ! $current->isEnrolled()) {
+                throw ValidationException::withMessages(['inventory' => 'An enrolled Android Device Owner with active management is required.']);
+            }
+            if (! ($enrollment->capabilities['inventory_refresh'] ?? false)) {
+                throw ValidationException::withMessages(['inventory' => 'Wait for an updated Android Agent to check in. Older agents can continue periodic inventory sync.']);
+            }
+            if ($enrollment->pendingInventoryRefresh() === null) {
+                $enrollment->forceFill([
+                    'inventory_refresh_id' => (string) Str::uuid(),
+                    'inventory_refresh_requested_at' => now(),
+                    'inventory_refresh_completed_at' => null,
+                ])->save();
+                AuditLogger::log('android_app.inventory_refresh_requested', $current, ['organization_id' => $organization]);
+            }
+        }, 3);
+
+        $message = 'Inventory refresh queued. Check the selected device after its next Android Agent heartbeat.';
+
+        return $request->expectsJson() ? response()->json(['message' => $message], 202) : back()->with('status', $message);
+    }
+
+    public function analyzeApk(Request $request, string $organization, ApprovedAndroidApk $packages): JsonResponse
+    {
+        $this->authorizeOrg($request, $organization);
+        $request->validate(['apk' => ['required', 'file', 'max:102400']]);
+        try {
+            $metadata = $packages->analyze($organization, $request->file('apk'));
+        } catch (ValidationException $error) {
+            if (isset($error->errors()['signature'])) {
+                return response()->json(['message' => $error->errors()['signature'][0], 'signer_status' => 'invalid_signature'], 422);
+            }
+            throw $error;
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $error) {
+            if ($error->getStatusCode() !== 503) {
+                throw $error;
+            }
+            return response()->json(['message' => $error->getMessage(), 'signer_status' => 'unable_to_verify'], 503);
+        }
+
+        return response()->json(['metadata' => $metadata, 'review' => Crypt::encrypt([
+            'organization' => $organization, 'user' => $request->user()->id,
+            'sha256' => $metadata['sha256'], 'expires' => now()->addMinutes(20)->timestamp,
+        ])])->header('Cache-Control', 'no-store');
+    }
+
     public function upload(Request $request, string $organization, ApprovedAndroidApk $packages): JsonResponse|RedirectResponse
     {
         $this->authorizeOrg($request, $organization);
         $data = $request->validate([
-            'name' => ['required', 'string', 'max:120'],
-            'package_id' => ['required', 'string', 'max:191'],
-            'version_code' => ['required', 'integer', 'min:1'],
-            'sha256' => ['required', 'regex:/^[0-9a-f]{64}$/i'],
+            'review' => ['sometimes', 'required', 'string', 'max:2048'],
+            'name' => ['required_without:review', 'nullable', 'string', 'max:120'],
+            'package_id' => ['exclude_with:review', 'required', 'string', 'max:191'],
+            'version_code' => ['exclude_with:review', 'required', 'integer', 'min:1'],
+            'sha256' => ['exclude_with:review', 'required', 'regex:/^[0-9a-f]{64}$/i'],
             'apk' => ['required', 'file', 'max:102400'],
         ]);
+        if (isset($data['review'])) {
+            try {
+                $review = Crypt::decrypt($data['review']);
+            } catch (DecryptException) {
+                $review = [];
+            }
+            abort_unless(($review['organization'] ?? null) === $organization && ($review['user'] ?? null) === $request->user()->id, 404);
+            if (now()->timestamp >= $review['expires']) {
+                throw ValidationException::withMessages(['apk' => 'The APK review expired. Analyze the selected file again.']);
+            }
+            $data['sha256'] = $review['sha256'];
+        }
         try {
             $app = $packages->ingest($organization, $request->file('apk'), $data, $request->user()->id);
         } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $error) {
@@ -98,7 +171,9 @@ class AndroidAppController extends Controller
         }
         AuditLogger::log('android_app.uploaded', $app, ['organization_id' => $organization, 'package_id' => $app->package_id]);
 
-        return $request->expectsJson() ? response()->json($app, 201) : back()->with('status', 'Approved APK uploaded.');
+        $request->session()->flash('status', 'Approved APK uploaded.');
+
+        return $request->expectsJson() ? response()->json($app, 201) : back();
     }
 
     public function dispatch(Request $request, string $organization, int $app, AndroidAppJobs $jobs, AndroidPolicySync $policy): JsonResponse|RedirectResponse
@@ -138,6 +213,7 @@ class AndroidAppController extends Controller
             'fingerprint' => ['required', 'string', 'regex:/\A[0-9a-fA-F]{64}\z/D'],
             'approved' => ['required', 'boolean'],
             'confirm' => ['accepted'],
+            'identity_verified' => [Rule::excludeIf(fn () => ! $request->boolean('approved')), 'required', 'accepted'],
             'reason' => ['required', 'string', 'max:200'],
         ]);
         $fingerprint = strtolower($data['fingerprint']);
@@ -152,7 +228,7 @@ class AndroidAppController extends Controller
             ]], ['organization_id', 'fingerprint'], ['approved', 'decided_by', 'updated_at']);
             AuditLogger::log($approved ? 'android_app.signer_approved' : 'android_app.signer_revoked', null, [
                 'organization_id' => $organization, 'fingerprint' => $fingerprint, 'previously_trusted' => $previous,
-                'reason' => $data['reason'],
+                'reason' => $data['reason'], 'identity_verified' => $approved,
             ]);
         }, 3);
 

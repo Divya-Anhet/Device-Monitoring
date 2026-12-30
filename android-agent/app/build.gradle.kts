@@ -32,8 +32,8 @@ android {
         targetSdk = 34
         testInstrumentationRunner = providers.gradleProperty("QA_INSTRUMENTATION_RUNNER")
             .getOrElse("com.company.deviceagent.WebsiteBrowserInstrumentation")
-        versionCode = 8
-        versionName = "1.0.7"
+        versionCode = 9
+        versionName = "1.0.8"
     }
     buildFeatures {
         buildConfig = true

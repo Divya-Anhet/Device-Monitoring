@@ -472,7 +472,7 @@
                                 <span
                                     x-text="'Locked by ' + (live.admin_locked_by_name || 'Admin') + (live.admin_locked_at_formatted ? ' on ' + live.admin_locked_at_formatted : '')"
                                 >
-                                    Locked by {{ $device->adminLocker?->name ?: 'Admin' }}{{ $device->admin_locked_at ? ' on ' . $device->admin_locked_at->copy()->timezone(config('app.timezone'))->format('M d, Y H:i') : '' }}
+                                    Locked by {{ $device->adminLocker?->name ?: 'Admin' }}{{ $device->admin_locked_at ? ' on ' . \App\Support\DashboardTime::format($device->admin_locked_at) : '' }}
                                 </span>
                             </span>
                         </div>
@@ -766,14 +766,14 @@
                             <div class="pt-3 sm:border-t sm:border-slate-100">
                                 <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Enrollment Date</dt>
                                 <dd class="mt-1 font-medium text-slate-900">
-                                    {{ $device->enrolled_at ? $device->enrolled_at->copy()->timezone(config('app.timezone'))->format('M d, Y H:i') : 'Pending enrollment' }}
+                                    {{ $device->enrolled_at ? \App\Support\DashboardTime::format($device->enrolled_at) : 'Pending enrollment' }}
                                 </dd>
                             </div>
 
                             <div class="pt-3 sm:border-t sm:border-slate-100">
                                 <dt class="text-xs font-semibold uppercase tracking-wider text-slate-400">Last Seen</dt>
                                 <dd class="mt-1 font-medium text-slate-900" x-text="live.last_seen_formatted || 'No pings received'">
-                                    {{ $device->last_seen_at ? $device->last_seen_at->copy()->timezone(config('app.timezone'))->format('M d, Y H:i:s') : 'No pings received' }}
+                                    {{ $device->last_seen_at ? \App\Support\DashboardTime::format($device->last_seen_at) : 'No pings received' }}
                                 </dd>
                             </div>
                         </dl>
@@ -890,11 +890,11 @@
                                         {{ $assignment->assigner?->name ?: 'System' }}
                                     </td>
                                     <td class="whitespace-nowrap px-6 py-3.5 text-slate-700">
-                                        {{ $assignment->assigned_at->format('M d, Y H:i') }}
+                                        {{ \App\Support\DashboardTime::format($assignment->assigned_at) }}
                                     </td>
                                     <td class="whitespace-nowrap px-6 py-3.5">
                                         @if ($assignment->ended_at)
-                                            <span class="text-slate-600">{{ $assignment->ended_at->format('M d, Y H:i') }}</span>
+                                            <span class="text-slate-600">{{ \App\Support\DashboardTime::format($assignment->ended_at) }}</span>
                                         @else
                                             <span class="inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
                                                 Active Now

@@ -10,18 +10,7 @@
                 @endforeach
             </ul>
         @endif
-        <section class="rounded-xl border border-slate-200 bg-white p-5">
-            <h2 class="mb-3 text-lg font-semibold">Upload approved APK</h2>
-            <form method="POST" action="{{ route('admin.android-apps.upload', $organization) }}" enctype="multipart/form-data" class="grid gap-3 sm:grid-cols-2">
-                @csrf
-                <label class="text-sm">Application name <input class="block w-full rounded border p-2" name="name" required maxlength="120"></label>
-                <label class="text-sm">Package name <input class="block w-full rounded border p-2" name="package_id" required></label>
-                <label class="text-sm">Version code <input class="block w-full rounded border p-2" name="version_code" type="number" min="1" required></label>
-                <label class="text-sm">SHA-256 <input class="block w-full rounded border p-2 font-mono" name="sha256" minlength="64" maxlength="64" required></label>
-                <label class="text-sm">APK file <input class="block" name="apk" type="file" accept=".apk" required></label>
-                <button class="justify-self-start rounded-lg border border-indigo-300 px-4 py-2 text-indigo-800">Validate and upload</button>
-            </form>
-        </section>
+        @include('admin.apps.android-apk-upload')
         <section class="rounded-xl border border-slate-200 bg-white p-5">
             <h2 class="mb-3 text-lg font-semibold">Catalog and deployment</h2>
             @forelse ($apps as $app)
@@ -72,6 +61,9 @@
             @forelse ($commands as $command)
                 <div class="grid gap-1 border-b border-slate-100 py-2 text-sm">
                     <span>#{{ $command->id }} · {{ $command->payload['package_id'] }} · {{ ucfirst($command->payload['action']) }} · {{ ucfirst($command->status) }}</span>
+                    <span class="text-slate-600">Queued {{ \App\Support\DashboardTime::format($command->created_at) }}
+                        @if ($command->completed_at) · Completed {{ \App\Support\DashboardTime::format($command->completed_at) }} @endif
+                    </span>
                     @if ($command->result_message)
                         <span class="break-all text-slate-600">{{ $command->result_message }}</span>
                     @endif

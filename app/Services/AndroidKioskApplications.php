@@ -52,7 +52,7 @@ class AndroidKioskApplications
             ->orderBy('name')->get()->groupBy('package_id');
     }
 
-    public static function reason(AndroidManagementEnrollment $device, ?DeviceInstalledApplication $app): ?string
+    public static function reason(AndroidManagementEnrollment $device, ?DeviceInstalledApplication $app, ?Collection $signerDecisions = null): ?string
     {
         if (! app(AndroidPolicySync::class)->supports($device) || $device->device?->platform !== 'android' || ! $device->device?->isEnrolled()) {
             return 'unsupported_device';
@@ -60,7 +60,7 @@ class AndroidKioskApplications
         if (! $app) {
             return 'missing_application';
         }
-        if (! $app->updated_at || $app->updated_at->lte(now()->subMinutes(30))) {
+        if (! $app->updated_at || $app->updated_at->isFuture() || $app->updated_at->lte(now()->subMinutes(30))) {
             return 'stale_inventory';
         }
         $evidence = $app->kiosk_identity;
@@ -74,11 +74,14 @@ class AndroidKioskApplications
                 && ! in_array($name, self::SYSTEM_APPS, true))) {
             return 'protected_application';
         }
-        if (! ($evidence['eligible'] ?? false)) {
-            return 'disabled_suspended_or_unlaunchable';
-        }
         if ($app->version_code === null || ! preg_match('/\A[0-9a-f]{64}\z/D', $evidence['signer'] ?? '')) {
             return 'application_identity_unavailable';
+        }
+        if ($signerDecisions?->get($evidence['signer']) === false) {
+            return 'signer_revoked';
+        }
+        if (! ($evidence['eligible'] ?? false)) {
+            return 'disabled_suspended_or_unlaunchable';
         }
 
         return null;
@@ -87,6 +90,7 @@ class AndroidKioskApplications
     public static function pin(array $packages, array $installed, Collection $targets, string $organization): array
     {
         $inventory = self::inventory($targets, $installed);
+        $signerDecisions = $installed === [] ? collect() : AndroidSignerTrust::decisions($organization);
         $catalog = self::catalog($organization, array_values(array_diff($packages, $installed)));
         $result = [];
         foreach ($packages as $name) {
@@ -95,7 +99,7 @@ class AndroidKioskApplications
                 foreach ($targets as $device) {
                     $rows = $inventory->get($name, collect())->where('device_id', $device->device_id);
                     $app = $rows->count() === 1 ? $rows->first() : null;
-                    $failure = self::reason($device, $app);
+                    $failure = self::reason($device, $app, $signerDecisions);
                     if ($failure !== null) {
                         throw ValidationException::withMessages(['settings.kiosk' => "$name is unavailable on device #{$device->device_id} ($failure)."]);
                     }

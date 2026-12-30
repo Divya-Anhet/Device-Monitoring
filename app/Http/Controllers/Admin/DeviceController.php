@@ -272,7 +272,7 @@ class DeviceController extends Controller
             'app_name' => $appName ?: 'Unknown App',
             'window_title' => $windowTitle ? Str::limit($windowTitle, 80) : null,
             'started_at' => $latest->started_at?->copy()->timezone($timezone)->toIso8601String(),
-            'started_at_formatted' => $latest->started_at?->copy()->timezone($timezone)->format('M d, Y H:i:s'),
+            'started_at_formatted' => \App\Support\DashboardTime::format($latest->started_at),
             'started_at_human' => $latest->started_at?->diffForHumans(),
             'status' => $status,
         ];
@@ -334,7 +334,7 @@ class DeviceController extends Controller
             'locked_state' => (bool) $device->locked_state,
             'admin_locked' => (bool) $device->admin_locked,
             'admin_locked_at' => $device->admin_locked_at?->copy()->timezone($timezone)->toIso8601String(),
-            'admin_locked_at_formatted' => $device->admin_locked_at?->copy()->timezone($timezone)->format('M d, Y H:i'),
+            'admin_locked_at_formatted' => \App\Support\DashboardTime::format($device->admin_locked_at),
             'admin_locked_by_name' => $device->adminLocker?->name,
             'screen_session' => $visibleSession,
             'restart_available' => $device->supportsRestart(),
@@ -356,7 +356,7 @@ class DeviceController extends Controller
             ] : null,
             'last_seen_seconds_ago' => $lastSeenSecondsAgo,
             'last_seen_human' => $device->last_seen_at?->diffForHumans(),
-            'last_seen_formatted' => $device->last_seen_at?->copy()->timezone($timezone)->format('M d, Y H:i:s'),
+            'last_seen_formatted' => \App\Support\DashboardTime::format($device->last_seen_at),
             'battery' => [
                 'level' => $device->battery_level,
                 'status' => $device->battery_status,

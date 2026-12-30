@@ -67,7 +67,7 @@
                                 </td>
                                 <td class="px-6 py-4 text-xs">{{ \App\Models\DeviceConsent::TYPES[$rec->consent_type] ?? $rec->consent_type }}</td>
                                 <td class="px-6 py-4 text-xs font-mono">v{{ $rec->version }}</td>
-                                <td class="px-6 py-4 text-xs">{{ $rec->accepted_at?->format('M d, Y H:i:s') }}</td>
+                                <td class="px-6 py-4 text-xs">{{ \App\Support\DashboardTime::format($rec->accepted_at) }}</td>
                                 <td class="px-6 py-4">
                                     @if ($rec->revoked_at)
                                         <span class="rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700 ring-1 ring-rose-600/20">Revoked</span>

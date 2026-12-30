@@ -192,7 +192,7 @@ class ScreenSessionController extends Controller
             'end_reason_label' => $session->end_reason_label,
             'frame_count' => (int) $session->frame_count,
             'last_frame_at' => $session->last_frame_at?->copy()->timezone($timezone)->toIso8601String(),
-            'last_frame_at_formatted' => $session->last_frame_at?->copy()->timezone($timezone)->format('M d, Y H:i:s'),
+            'last_frame_at_formatted' => \App\Support\DashboardTime::format($session->last_frame_at),
             'seconds_remaining' => $session->secondsRemaining(),
             'has_frame' => Storage::disk('local')->exists($session->frameStoragePath()),
         ];

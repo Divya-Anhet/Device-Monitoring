@@ -7,9 +7,26 @@ const signatureStatus = {
     unsupported: 'Unsupported signing configuration. A single current signer is required.',
 };
 
+const limitErrors = {
+    application_file_limit: 'The selected APK exceeds the application file limit.',
+    php_upload_max_filesize: 'PHP rejected the file at its upload_max_filesize limit.',
+    php_post_max_size: 'PHP rejected the multipart request at its post_max_size limit.',
+    multipart_form_limit: 'PHP rejected the file at the multipart form limit.',
+};
+
+function describeBytes(bytes) {
+    const mib = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(bytes / 1048576);
+    return mib + ' MiB (' + new Intl.NumberFormat().format(bytes) + ' bytes)';
+}
+
+function describeSizeLimit(selectedBytes, maximumBytes) {
+    return 'Selected APK is ' + describeBytes(selectedBytes) + '. Dashboard maximum is ' + describeBytes(maximumBytes) + '.';
+}
+
 document.querySelectorAll('[data-apk-review]').forEach(section => {
     const form = section.querySelector('form');
     const file = form.elements.apk;
+    const maxBytes = Number(form.dataset.apkMaxBytes);
     const name = form.elements.name;
     const metadata = form.querySelector('[data-apk-metadata]');
     const status = form.querySelector('[data-apk-status]');
@@ -20,13 +37,20 @@ document.querySelectorAll('[data-apk-review]').forEach(section => {
     let review = null;
     let active = null;
 
-    async function send(url, data, signal) {
+    async function send(url, data, signal, apkBytes = null) {
         const response = await fetch(url, { method: 'POST', body: data, signal, headers: { Accept: 'application/json' } });
-        const result = response.headers.get('Content-Type')?.includes('application/json') ? await response.json() : {};
+        const result = (response.headers.get('Content-Type')?.includes('application/json')
+            ? await response.json().catch(() => null)
+            : null) ?? {};
         if (!response.ok) {
+            if (response.status === 413 && apkBytes !== null) {
+                const maximum = Number.isSafeInteger(result.max_bytes) ? result.max_bytes : maxBytes;
+                const reason = limitErrors[result.limit_stage] ??
+                    'The server rejected the upload request (HTTP 413). Ask the administrator to check the proxy and PHP request limits.';
+                throw new Error(reason + ' ' + describeSizeLimit(apkBytes, maximum));
+            }
             const errors = Object.values(result.errors ?? {}).flat();
-            const message = errors.join(' ') || result.message ||
-                (response.status === 413 ? 'The APK exceeds the server upload limit.' : 'The server could not complete the request.');
+            const message = errors.join(' ') || result.message || 'The server could not complete the request.';
             throw new Error([signatureStatus[result.signer_status], message].filter(Boolean).join('. '));
         }
         return result;
@@ -71,14 +95,20 @@ document.querySelectorAll('[data-apk-review]').forEach(section => {
         status.textContent = '';
         if (!file.files.length) return;
 
+        const selected = file.files[0];
+        if (selected.size > maxBytes) {
+            status.textContent = 'The selected APK is too large. ' + describeSizeLimit(selected.size, maxBytes);
+            return;
+        }
+
         const request = new AbortController();
         active = request;
         status.textContent = 'Analyzing APK and verifying its signature…';
         const data = new FormData();
         data.set('_token', form.elements._token.value);
-        data.set('apk', file.files[0]);
+        data.set('apk', selected);
         try {
-            const result = await send(form.dataset.analyzeUrl, data, request.signal);
+            const result = await send(form.dataset.analyzeUrl, data, request.signal, selected.size);
             if (active !== request) return;
             review = result;
             showMetadata(review.metadata);
@@ -124,7 +154,13 @@ document.querySelectorAll('[data-apk-review]').forEach(section => {
     });
     form.addEventListener('submit', async event => {
         event.preventDefault();
-        if (submit.disabled || !review) return;
+        if (submit.disabled || !review || !file.files.length) return;
+
+        const selectedBytes = file.files[0].size;
+        if (selectedBytes > maxBytes) {
+            status.textContent = 'The selected APK is too large. ' + describeSizeLimit(selectedBytes, maxBytes);
+            return;
+        }
 
         const data = new FormData(form);
         data.set('review', review.review);
@@ -134,7 +170,7 @@ document.querySelectorAll('[data-apk-review]').forEach(section => {
         file.disabled = true;
         status.textContent = 'Validating and uploading APK…';
         try {
-            await send(form.action, data);
+            await send(form.action, data, undefined, selectedBytes);
             window.location.reload();
         } catch (error) {
             status.textContent = error.message;

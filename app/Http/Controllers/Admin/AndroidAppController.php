@@ -7,6 +7,7 @@ use App\Models\AndroidManagementEnrollment;
 use App\Models\Device;
 use App\Models\DeviceCommand;
 use App\Models\ManagedApp;
+use App\Services\AndroidApkUploadLimits;
 use App\Services\AndroidAppJobs;
 use App\Services\AndroidKioskApplications;
 use App\Services\AndroidPolicySync;
@@ -116,9 +117,9 @@ class AndroidAppController extends Controller
     public function analyzeApk(Request $request, string $organization, ApprovedAndroidApk $packages): JsonResponse
     {
         $this->authorizeOrg($request, $organization);
-        $request->validate(['apk' => ['required', 'file', 'max:102400']]);
+        $apk = AndroidApkUploadLimits::validateFile($request);
         try {
-            $metadata = $packages->analyze($organization, $request->file('apk'));
+            $metadata = $packages->analyze($organization, $apk);
         } catch (ValidationException $error) {
             if (isset($error->errors()['signature'])) {
                 return response()->json(['message' => $error->errors()['signature'][0], 'signer_status' => 'invalid_signature'], 422);
@@ -140,13 +141,13 @@ class AndroidAppController extends Controller
     public function upload(Request $request, string $organization, ApprovedAndroidApk $packages): JsonResponse|RedirectResponse
     {
         $this->authorizeOrg($request, $organization);
+        $apk = AndroidApkUploadLimits::validateFile($request);
         $data = $request->validate([
             'review' => ['sometimes', 'required', 'string', 'max:2048'],
             'name' => ['required_without:review', 'nullable', 'string', 'max:120'],
             'package_id' => ['exclude_with:review', 'required', 'string', 'max:191'],
             'version_code' => ['exclude_with:review', 'required', 'integer', 'min:1'],
             'sha256' => ['exclude_with:review', 'required', 'regex:/^[0-9a-f]{64}$/i'],
-            'apk' => ['required', 'file', 'max:102400'],
         ]);
         if (isset($data['review'])) {
             try {
@@ -161,9 +162,9 @@ class AndroidAppController extends Controller
             $data['sha256'] = $review['sha256'];
         }
         try {
-            $app = $packages->ingest($organization, $request->file('apk'), $data, $request->user()->id);
+            $app = $packages->ingest($organization, $apk, $data, $request->user()->id);
         } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $error) {
-            if ($request->expectsJson() || $error->getStatusCode() !== 503) {
+            if ($request->expectsJson() || ! in_array($error->getStatusCode(), [503, 507], true)) {
                 throw $error;
             }
 

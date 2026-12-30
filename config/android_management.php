@@ -10,4 +10,7 @@ return [
     'apksigner_java' => env('ANDROID_APKSIGNER_JAVA', 'java'),
     'kiosk_offline_seconds' => json_decode((string) env('ANDROID_KIOSK_OFFLINE_SECONDS_BY_ORG', '{}'), true) ?: [],
     'aapt' => env('ANDROID_AAPT', 'aapt'),
+    'apk_max_upload_mib' => (int) env('ANDROID_APK_MAX_UPLOAD_MIB', 200),
+    'apk_proxy_body_max_mib' => (int) env('ANDROID_APK_PROXY_BODY_MAX_MIB', 0),
+    'apk_storage_reserve_mib' => (int) env('ANDROID_APK_STORAGE_RESERVE_MIB', 512),
 ];

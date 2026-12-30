@@ -7,6 +7,8 @@ use App\Models\Device;
 use App\Models\Employee;
 use App\Models\ManagedApp;
 use App\Models\User;
+use App\Services\AndroidApkUploadLimits;
+use App\Services\AndroidAppJobs;
 use App\Services\ApprovedAndroidApk;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -173,6 +175,117 @@ class AndroidEnterpriseAppsTest extends TestCase
         $this->assertDatabaseCount('managed_apps', 1);
     }
 
+    public function test_analysis_and_final_upload_share_the_effective_byte_limit(): void
+    {
+        Storage::fake('local');
+        [$organization, $admin] = $this->organization();
+        $url = 'https://example.test/admin/android-apps/'.$organization;
+        config(['android_management.apk_max_upload_mib' => 1, 'android_management.apk_proxy_body_max_mib' => 0,
+            'android_management.trusted_signers.'.$organization => [str_repeat('a', 64)]]);
+        $maximum = AndroidApkUploadLimits::maxFileBytes();
+        $this->assertSame(1048576, $maximum);
+        $this->app->instance(ApprovedAndroidApk::class, new class extends ApprovedAndroidApk
+        {
+            protected function inspect(array $command): string
+            {
+                return in_array('badging', $command, true)
+                    ? "package: name='org.example.limit' versionCode='1' versionName='1.0'\n"
+                    : 'Signer #1 certificate SHA-256 digest: '.str_repeat('a', 64);
+            }
+        });
+        $bytes = $this->archive(['AndroidManifest.xml' => 'fixture']);
+        $file = function (int $size) use ($bytes): UploadedFile {
+            $apk = UploadedFile::fake()->createWithContent('limit.apk', $bytes);
+            $apk->sizeToReport = $size;
+
+            return $apk;
+        };
+        $this->actingAs($admin)->get($url)->assertOk()->assertSee('data-apk-max-bytes="1048576"', false)
+            ->assertSee('Maximum APK size is 1.00 MiB (1,048,576 bytes).');
+        $this->postJson($url.'/analyze', ['apk' => $file($maximum - 1)])->assertOk();
+        $review = $this->postJson($url.'/analyze', ['apk' => $file($maximum)])
+            ->assertOk()->assertJsonPath('metadata.size_bytes', $maximum)->json('review');
+
+        foreach ([$url.'/analyze', $url] as $endpoint) {
+            $this->postJson($endpoint, ['apk' => $file($maximum + 1), 'review' => $review])
+                ->assertStatus(413)->assertJsonPath('limit_stage', 'application_file_limit')
+                ->assertJsonPath('selected_bytes', $maximum + 1)->assertJsonPath('max_bytes', $maximum)
+                ->assertSee('1,048,577 bytes')->assertSee('1,048,576 bytes');
+        }
+        $this->assertDatabaseCount('managed_apps', 0);
+        $this->assertSame([], Storage::disk('local')->allFiles());
+
+        $this->postJson($url, ['apk' => $file($maximum), 'review' => $review])
+            ->assertCreated()->assertJsonPath('sha256', hash('sha256', $bytes))->assertJsonMissingPath('apk_path');
+    }
+
+    public function test_upload_reports_php_file_and_request_body_limits_separately(): void
+    {
+        [$organization, $admin] = $this->organization();
+        $url = 'https://example.test/admin/android-apps/'.$organization;
+        $this->actingAs($admin);
+        $postLimit = ini_parse_quantity(ini_get('post_max_size') ?: '0');
+        $this->assertGreaterThan(0, $postLimit, 'Run upload tests with a finite PHP post_max_size.');
+        foreach ([$url, $url.'/analyze'] as $endpoint) {
+            $file = new UploadedFile(__FILE__, 'over-limit.apk', null, UPLOAD_ERR_INI_SIZE, true);
+            $this->postJson($endpoint, ['apk' => $file])->assertStatus(413)
+                ->assertJsonPath('limit_stage', 'php_upload_max_filesize')
+                ->assertJsonPath('selected_bytes', null)->assertJsonPath('max_bytes', AndroidApkUploadLimits::maxFileBytes());
+
+            $this->call('POST', $endpoint, [], [], [], [
+                'HTTP_ACCEPT' => 'application/json',
+                'CONTENT_LENGTH' => (string) ($postLimit + 1),
+            ])->assertStatus(413)->assertJsonPath('limit_stage', 'php_post_max_size');
+        }
+        $this->call('POST', 'https://example.test/admin/apps', [], [], [], [
+            'HTTP_ACCEPT' => 'application/json',
+            'CONTENT_LENGTH' => (string) ($postLimit + 1),
+        ])->assertStatus(413)->assertJsonMissingPath('limit_stage');
+        $this->assertDatabaseCount('managed_apps', 0);
+    }
+
+    public function test_declared_proxy_limit_accounts_for_multipart_headroom(): void
+    {
+        config(['android_management.apk_max_upload_mib' => 200, 'android_management.apk_proxy_body_max_mib' => 1]);
+        $this->assertSame(1048576 - 65536, AndroidApkUploadLimits::maxFileBytes());
+    }
+
+    public function test_final_upload_preserves_storage_reserve_and_keeps_protected_package_rule(): void
+    {
+        Storage::fake('local');
+        [$organization, $admin] = $this->organization();
+        $url = 'https://example.test/admin/android-apps/'.$organization;
+        config(['android_management.apk_storage_reserve_mib' => 2147483647,
+            'android_management.trusted_signers.'.$organization => [str_repeat('a', 64)]]);
+        $this->app->instance(ApprovedAndroidApk::class, new class extends ApprovedAndroidApk
+        {
+            protected function inspect(array $command): string
+            {
+                if (in_array('badging', $command, true)) {
+                    $archive = new \ZipArchive;
+                    $archive->open(end($command), \ZipArchive::RDONLY);
+                    $name = $archive->getFromName('AndroidManifest.xml') === 'agent' ? 'com.company.deviceagent' : 'org.example.reserve';
+                    $archive->close();
+
+                    return "package: name='$name' versionCode='1' versionName='1.0'\n";
+                }
+
+                return 'Signer #1 certificate SHA-256 digest: '.str_repeat('a', 64);
+            }
+        });
+        $fixture = fn (string $label) => UploadedFile::fake()->createWithContent('app.apk', $this->archive(['AndroidManifest.xml' => $label]));
+        $this->actingAs($admin)->postJson($url.'/analyze', ['apk' => $fixture('agent')])
+            ->assertUnprocessable()->assertSee('This package is protected');
+
+        $bytes = $this->archive(['AndroidManifest.xml' => 'private fixture']);
+        $file = fn () => UploadedFile::fake()->createWithContent('private.apk', $bytes);
+        $review = $this->postJson($url.'/analyze', ['apk' => $file()])->assertOk()->json('review');
+        $this->postJson($url, ['apk' => $file(), 'review' => $review])
+            ->assertStatus(507)->assertSee('insufficient confirmed free space');
+        $this->assertDatabaseCount('managed_apps', 0);
+        $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
     public function test_real_sdk_extracts_signed_fixture_and_rejects_signature_tampering(): void
     {
         $fixture = getenv('DM_TEST_APK_FIXTURE');
@@ -203,6 +316,37 @@ class AndroidEnterpriseAppsTest extends TestCase
         $this->postJson($url.'/analyze', ['apk' => UploadedFile::fake()->createWithContent('lab.apk', $bytes)])
             ->assertUnprocessable()->assertJsonPath('signer_status', 'invalid_signature');
         $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
+    public function test_catalog_apk_larger_than_the_agent_download_cap_cannot_queue_install(): void
+    {
+        $disk = Storage::fake('local');
+        [$organization, $admin, $device] = $this->organization();
+        $signer = str_repeat('a', 64);
+        config(['android_management.trusted_signers.'.$organization => [$signer]]);
+        $app = ManagedApp::create([
+            'organization_id' => $organization, 'platform' => 'android', 'name' => 'Large fixture',
+            'package_id' => 'org.example.large', 'version' => '1.0', 'version_code' => 1, 'download_url' => '/private',
+            'sha256' => str_repeat('b', 64), 'signer_sha256' => $signer, 'apk_path' => 'large.apk',
+        ]);
+        $path = $disk->path($app->apk_path);
+        $file = fopen($path, 'w+b');
+        try {
+            $maximum = AndroidAppJobs::MAX_INSTALL_APK_BYTES;
+            $this->assertTrue(ftruncate($file, $maximum + 1));
+            clearstatcache(true, $path);
+            $url = "https://example.test/admin/android-apps/$organization/$app->id/commands";
+            $install = ['target_type' => 'device', 'target_id' => $device->id, 'action' => 'install'];
+            $this->actingAs($admin)->postJson($url, $install)->assertUnprocessable()
+                ->assertJsonValidationErrors('action')->assertSee('104,857,601 bytes')->assertSee('104,857,600 bytes');
+            $this->assertDatabaseCount('device_commands', 0);
+
+            $this->assertTrue(ftruncate($file, $maximum));
+            clearstatcache(true, $path);
+            $this->postJson($url, $install)->assertAccepted();
+        } finally {
+            fclose($file);
+        }
     }
 
     public function test_command_is_tenant_owned_reports_readback_and_does_not_redeliver_an_uninstall(): void

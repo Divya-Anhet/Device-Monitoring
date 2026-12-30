@@ -38,9 +38,12 @@ class ApprovedAndroidApk
         if (! preg_match("/^package: name='([A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)+)' versionCode='([0-9]+)' versionName='([^'\\r\\n]*)'/", $manifest, $parts)
             || strlen($parts[1]) > 191 || (int) $parts[2] < 1 || (int) $parts[2] > 2147483647
             || str_contains($manifest, " split='")
-            || preg_match('/^uses-split:/m', $badging)
-            || self::protectedPackage($parts[1])) {
+            || preg_match('/^uses-split:/m', $badging)) {
             throw ValidationException::withMessages(['apk' => 'A standalone APK with a supported package and version code is required.']);
+        }
+
+        if (self::protectedPackage($parts[1])) {
+            throw ValidationException::withMessages(['apk' => 'This package is protected and cannot be uploaded to the enterprise app catalog. Device Agent updates use the authorized upgrade process.']);
         }
 
         // Badging resolves the default resource label, including a coded manifest resource reference.
@@ -131,9 +134,13 @@ class ApprovedAndroidApk
                 throw ValidationException::withMessages(['apk' => 'This application version is already registered.']);
             }
 
-            $path = Storage::disk('local')->putFile('managed-android-apks/'.$organization, $apk);
-            abort_unless($path, 503, 'APK storage is unavailable.');
+            $disk = Storage::disk('local');
+            $directory = 'managed-android-apks/'.$organization;
+            $name = $apk->hashName();
+            $path = $directory.'/'.$name;
+            $this->requireStorageCapacity($disk->path($directory), $metadata['size_bytes']);
             try {
+                abort_unless($disk->putFileAs($directory, $apk, $name), 503, 'APK storage is unavailable.');
                 return ManagedApp::create([
                     'organization_id' => $organization, 'platform' => 'android', 'name' => $expected['name'] ?? $metadata['name'],
                     'package_id' => $metadata['package_id'], 'version_code' => $metadata['version_code'],
@@ -142,10 +149,21 @@ class ApprovedAndroidApk
                     'download_url' => '/api/v1/devices/android-apps', 'created_by' => $author,
                 ]);
             } catch (\Throwable $error) {
-                Storage::disk('local')->delete($path);
+                $disk->delete($path);
                 throw $error;
             }
         });
+    }
+
+    private function requireStorageCapacity(string $directory, int $size): void
+    {
+        while (! is_dir($directory) && dirname($directory) !== $directory) {
+            $directory = dirname($directory);
+        }
+        $available = @disk_free_space($directory);
+        $reserve = max(1, (int) config('android_management.apk_storage_reserve_mib')) * AndroidApkUploadLimits::MIB;
+        abort_if($available === false || $available < $size + $reserve, 507,
+            'Private APK storage has insufficient confirmed free space. Contact the server administrator.');
     }
 
     protected function inspect(array $command): string

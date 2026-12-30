@@ -7,11 +7,15 @@ use App\Models\Device;
 use App\Models\DeviceCommand;
 use App\Models\ManagedApp;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class AndroidAppJobs
 {
     public const TYPE = 'android_app_action';
+
+    // Matches the streaming download cap in Android Agent Api.downloadEnterpriseApp.
+    public const MAX_INSTALL_APK_BYTES = 100 * AndroidApkUploadLimits::MIB;
 
     public function __construct(private AndroidPolicySync $policies) {}
 
@@ -22,6 +26,13 @@ class AndroidAppJobs
         abort_unless($this->policies->supports($enrollment) && $enrollment->device?->isEnrolled(), 422);
         abort_unless($this->signerTrusted($app), 422, 'APK signer approval is no longer valid.');
         $this->checkPolicy($enrollment, $app, $action);
+        if ($action === 'install') {
+            $disk = Storage::disk('local');
+            if ($disk->exists($app->apk_path) && ($size = $disk->size($app->apk_path)) > self::MAX_INSTALL_APK_BYTES) {
+                throw ValidationException::withMessages(['action' => 'This catalog APK is '.AndroidApkUploadLimits::describeBytes($size)
+                    .'. Current Android Agents can remotely install APKs up to '.AndroidApkUploadLimits::describeBytes(self::MAX_INSTALL_APK_BYTES).'.']);
+            }
+        }
         $this->expire($enrollment->device_id);
         $active = $this->commands($enrollment->device_id)->whereIn('status', ['pending', 'sent'])
             ->where('payload->package_id', $app->package_id)->first();

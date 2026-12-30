@@ -1,9 +1,12 @@
 <?php
 
 use App\Http\Middleware\EnsureIsSuperAdmin;
+use App\Services\AndroidApkUploadLimits;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\PostTooLargeException;
+use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -22,5 +25,10 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        $exceptions->render(function (PostTooLargeException $error, Request $request) {
+            if ($request->expectsJson() && $request->isMethod('POST')
+                && preg_match('~\Aadmin/android-apps/[0-9a-fA-F-]{36}(?:/analyze)?\z~', $request->path())) {
+                return AndroidApkUploadLimits::rejection('php_post_max_size');
+            }
+        });
     })->create();

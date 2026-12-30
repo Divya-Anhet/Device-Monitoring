@@ -29,6 +29,9 @@ class AppServiceProvider extends ServiceProvider
             URL::forceScheme('https');
         }
 
+        RateLimiter::for('android-apk-upload', fn (Request $request) => Limit::perMinute(10)
+            ->by($request->route()->getName().'|'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
+
         RateLimiter::for('screen-frames', function (Request $request) {
             $token = $request->bearerToken();
 

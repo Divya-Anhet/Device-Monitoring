@@ -5,6 +5,7 @@ const path = require('node:path');
 const { test } = require('node:test');
 const { WebsitePolicy, compile } = require('./website_policy');
 const { browsers } = require('./website_policy_registry');
+const { legacyBlockedUrls } = require('./policy_manager');
 
 const rule = { host: 'portal.example.test', subdomains: false, port: 443, path: null };
 const policy = { revision: 8, mode: 'allowlist', rules: [rule] };
@@ -34,7 +35,10 @@ test('agent persists policy, rejects stale updates, and preserves externally mod
     },
   };
   const agent = new WebsitePolicy(root, registry);
-  assert.equal(agent.apply(policy).status, 'applied');
+  const emptyLegacyProfile = { id: 1, version: 1, settings: { disable_incognito: true, blocked_urls: [' '] } };
+  assert.equal(agent.apply(policy, legacyBlockedUrls(emptyLegacyProfile).length > 0).status, 'applied');
+  const conflictingProfile = { settings: { blocked_urls: ['blocked.example.test'] } };
+  assert.equal(agent.apply(policy, legacyBlockedUrls(conflictingProfile).length > 0).reason, 'external_policy');
   const restarted = new WebsitePolicy(root, registry);
   assert.equal(restarted.apply({ ...policy, revision: 7, mode: 'unrestricted' }), null);
   assert.equal(restarted.hasOwnedValues(), true);

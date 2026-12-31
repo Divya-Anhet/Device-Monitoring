@@ -3,7 +3,9 @@ const path = require('path');
 const readline = require('readline');
 const os = require('os');
 const { v4: uuidv4 } = require('uuid');
-const { spawn, execFileSync } = require('child_process');
+const { spawn, execFile } = require('child_process');
+const { promisify } = require('util');
+const execFileAsync = promisify(execFile);
 
 const logger = require('./logger');
 const queue = require('./queue');
@@ -25,6 +27,8 @@ const { startSetupServer, openBrowser, SETUP_PORT, SETUP_HOST } = require('./set
 const { acquireSingleInstanceLock } = require('./single_instance');
 const { resolveServerUrl } = require('./server_config');
 const { ServiceSessionCoordinator } = require('./ipc_bridge');
+const { ServiceScreenRelay } = require('./service_screen_relay');
+const { HeartbeatLoop } = require('./heartbeat_loop');
 const { PolicyManager } = require('./policy_manager');
 const { WebsitePolicy } = require('./website_policy');
 const { legacyBlockedUrls } = require('./policy_manager');
@@ -61,13 +65,14 @@ function loadConfig() {
   return {};
 }
 
-function saveConfig(config) {
+function saveConfig(config, { required = false } = {}) {
   try {
     const sanitized = { ...(config || {}) };
     delete sanitized.api_token;
     fs.writeFileSync(CONFIG_FILE, JSON.stringify(sanitized, null, 2), 'utf8');
   } catch (err) {
     logger.error('Failed to save config.json', err.message);
+    if (required) throw err;
   }
 }
 
@@ -180,24 +185,32 @@ async function performEnrollment(apiClient, enrollmentToken, config, secretStore
   logger.info('Sending enrollment request to server...');
   const enrollResult = await apiClient.enroll(enrollmentPayload);
 
-  config.api_token = enrollResult.device_token;
-  config.device_uid = enrollResult.device_uid;
-  config.enrolled = true;
-  saveConfig(config);
-
-  if (secretStore) {
-    // Store api_token, device_secret, and offline_grace_seconds using Windows DPAPI CurrentUser (never in config.json)
-    try {
+  const nextConfig = {
+    ...config,
+    api_token: enrollResult?.device_token,
+    device_uid: enrollResult?.device_uid,
+    enrolled: true,
+  };
+  try {
+    if (typeof nextConfig.api_token !== 'string' || !nextConfig.api_token ||
+        typeof nextConfig.device_uid !== 'string' || !nextConfig.device_uid) {
+      throw new Error('The enrollment response is missing required device credentials.');
+    }
+    if (secretStore) {
       secretStore.save({
-        apiToken: enrollResult.device_token || '',
+        apiToken: nextConfig.api_token,
         deviceSecret: enrollResult.device_secret || '',
         offlineGraceSeconds: enrollResult.offline_grace_seconds || 120,
       });
-    } catch (err) {
-      logger.warn('Could not persist DPAPI secret store; offline unlock disabled', err.message);
     }
+    saveConfig(nextConfig, { required: true });
+  } catch {
+    const err = new Error('The server accepted enrollment, but this device could not save enrollment locally. Contact IT before retrying.');
+    err.status = 503;
+    err.enrollmentAccepted = true;
+    throw err;
   }
-
+  Object.assign(config, nextConfig);
   apiClient.setCredentials(config.api_token, config.device_uid);
   logger.info(`Device successfully enrolled! Assigned UID: [${config.device_uid}]`);
 
@@ -247,16 +260,16 @@ async function ensureEnrolled(config, apiClient, secretStore) {
     console.log(`\n\x1b[32m[SETUP READY]\x1b[0m Open browser to complete device enrollment:`);
     console.log(`\x1b[1m\x1b[36m   -> ${setupUrl}\x1b[0m\n`);
 
-    // Attempt to automatically open the default Windows browser
+    // Setup opens this page in the interactive employee session.
     let browserOpened = false;
-    try {
-      await openBrowser(setupUrl);
-      browserOpened = true;
-      logger.info('Opened default web browser for enrollment setup.');
-    } catch (browserErr) {
-      logger.warn(`Could not launch browser automatically (${browserErr.message}). You can open ${setupUrl} manually.`);
+    if (!isServiceMode) {
+      try {
+        await openBrowser(setupUrl);
+        browserOpened = true;
+      } catch {
+        logger.warn('Open the local setup URL in your browser to enroll.');
+      }
     }
-
     // Wait until enrollment completes via the web setup page
     await new Promise((resolve) => {
       const checkInterval = setInterval(() => {
@@ -298,6 +311,8 @@ async function ensureEnrolled(config, apiClient, secretStore) {
       setupHandle = null;
     }
 
+    if (isServiceMode) throw err;
+
     // Console fallback (fixed server URL from build/env/config; user enters token only)
     config.server_url = fixedServerUrl;
     apiClient.serverUrl = fixedServerUrl;
@@ -317,6 +332,11 @@ async function main() {
     console.log(pkg.version);
     process.exit(0);
   }
+
+  const servicePulse = () => process.stdout.write('@@IPC_OUT@@{"type":"agent_pulse"}\n');
+  const pulseTimer = isServiceMode ? setInterval(servicePulse, 5000) : null;
+  pulseTimer?.unref();
+  if (isServiceMode) servicePulse();
 
   const instanceLock = acquireSingleInstanceLock({
     lockFile: path.join(DATA_DIR, 'agent.lock'),
@@ -362,6 +382,10 @@ async function main() {
   }
 
   const storedSecrets = secretStore.load();
+  if (isServiceMode && storedSecrets.apiToken && !config.device_uid) {
+    logger.error('Stored enrollment credentials have no matching Device UID. Administrator review is required.');
+    process.exit(REENROLL_REQUIRED_EXIT);
+  }
   if (storedSecrets.apiToken && !config.api_token) {
     config.api_token = storedSecrets.apiToken;
   }
@@ -383,8 +407,7 @@ async function main() {
   // Runtime State
   let currentUsername = os.userInfo()?.username || process.env.USERNAME || 'demo.user';
   let currentLockedState = false;
-  let heartbeatIntervalSeconds = 10;
-  let heartbeatTimer = null;
+  let serviceScreenRelay = null;
 
   // Initialize Modules
   let sessionCoordinator = null;
@@ -598,6 +621,7 @@ async function main() {
 
   // Start Tracker & Scanners
   if (isServiceMode) {
+    serviceScreenRelay = new ServiceScreenRelay(apiClient, msg => sessionCoordinator.sendToService(msg));
     sessionCoordinator = new ServiceSessionCoordinator({
       handlers: {
         onSessionConnectedWhileLocked: (sid) => {
@@ -627,39 +651,10 @@ async function main() {
             ...(msg.duration_seconds ? { duration_seconds: msg.duration_seconds } : {}),
           });
         },
-        onScreenConsentResult: async (msg) => {
-          try {
-            await apiClient.respondScreenSession(msg.screen_session_id, msg.decision === 'allow', msg.consent_mode);
-          } catch (err) {
-            logger.warn('Failed to forward screen consent result', { session_id: msg.screen_session_id, http_status: err.status || null, message: err.message });
-          }
-        },
-        onScreenFrame: async (msg) => {
-          const reply = (result) => {
-            if (!msg.frame_id) return;
-            sessionCoordinator.sendToService({
-              type: 'screen_frame_result',
-              session_id: msg.session_id,
-              screen_session_id: msg.screen_session_id,
-              frame_id: msg.frame_id,
-              ...result,
-            });
-          };
-          try {
-            const result = await apiClient.uploadScreenFrame(msg.screen_session_id, Buffer.from(msg.frame_base64, 'base64'));
-            reply({ http_status: result?.httpStatus ?? 200, continue: result?.continue, frame_count: result?.frame_count });
-          } catch (err) {
-            logger.warn('Failed to upload relayed screen frame', { session_id: msg.screen_session_id, http_status: err.status || null });
-            reply({ http_status: err.status, continue: err.data?.continue });
-          }
-        },
-        onScreenStop: async (msg) => {
-          try {
-            await apiClient.endScreenSession(msg.screen_session_id, msg.reason || 'employee_stopped');
-          } catch (err) {
-            logger.warn('Failed to end relayed screen session', err.message);
-          }
-        },
+        onScreenConsentResult: msg => serviceScreenRelay.consent(msg),
+        onScreenFrame: msg => serviceScreenRelay.frame(msg),
+        onScreenStop: msg => serviceScreenRelay.helperStopped(msg),
+        onHelperLost: sid => serviceScreenRelay.helperLost(sid),
         onRemoteConsentResult: (msg) => {
           resolvePendingRemoteConsent(msg.channel || 'remote_session', msg.remote_session_id, msg.decision);
         },
@@ -688,7 +683,7 @@ async function main() {
     const stdinRl = readline.createInterface({ input: process.stdin });
     stdinRl.on('line', (line) => sessionCoordinator.handleRawLine(line));
     setInterval(() => sessionCoordinator.checkHeartbeats(), 2000);
-    appScanner.start();
+    if (!isMockMode) appScanner.start();
     serviceActivityFlushTimer = setInterval(() => {
       if (pendingServiceActivityFlush) return;
       pendingServiceActivityFlush = flushActivityQueue(apiClient, queue)
@@ -739,8 +734,7 @@ async function main() {
     }, 2000);
   }
 
-  // Independent Periodic Heartbeat Routine (never blocked by consent dialogs or screen capture)
-  let heartbeatInFlight = false;
+  // Heartbeat transport has its own clock and cancellation lifecycle.
   let shuttingDown = false;
   let reauthInProgress = false;
 
@@ -752,10 +746,8 @@ async function main() {
     clearEnrollmentStateFiles({ config, requireAdmin: isServiceMode });
 
     try {
-      if (heartbeatTimer) {
-        clearTimeout(heartbeatTimer);
-        heartbeatTimer = null;
-      }
+      heartbeat.stop();
+      serviceScreenRelay?.close();
       if (!isMockMode) {
         windowTracker.stop();
         sessionMonitor.stop();
@@ -786,7 +778,7 @@ async function main() {
         sessionMonitor.start();
         appScanner.start();
       }
-      scheduleNextHeartbeat();
+      heartbeat.start();
     } finally {
       reauthInProgress = false;
     }
@@ -794,136 +786,127 @@ async function main() {
 
   apiClient.setOnUnauthorized((endpoint) => handleUnauthorizedReset(endpoint));
 
-  function scheduleNextHeartbeat() {
-    if (shuttingDown) return;
-    if (heartbeatTimer) clearTimeout(heartbeatTimer);
-    heartbeatTimer = setTimeout(sendHeartbeat, heartbeatIntervalSeconds * 1000);
+  let telemetrySample = {};
+  let telemetryPending = false;
+  let capabilities = { tamper_protection: 'limited', extension_policy_enforced: false, remote_control: isMockMode };
+  let capabilityRefreshAt = 0;
+  let queueFlush = null;
+  let controlPending = false;
+  let latestControl = null;
+  const pendingCommands = new Map();
+
+  function refreshTelemetry() {
+    if (isMockMode || telemetryPending) return;
+    telemetryPending = true;
+    getHeartbeatTelemetry().then(sample => { telemetrySample = sample; })
+      .catch(() => logger.warn('Windows telemetry refresh failed'))
+      .finally(() => { telemetryPending = false; });
+
+    if (process.platform !== 'win32' || Date.now() < capabilityRefreshAt) return;
+    capabilityRefreshAt = Date.now() + 60000;
+    const options = { timeout: 3000, windowsHide: true };
+    Promise.allSettled([
+      execFileAsync('sc.exe', ['query', 'DeviceMonitoringAgent'], options),
+      execFileAsync('reg.exe', ['query', 'HKLM\\SOFTWARE\\Policies\\Google\\Chrome\\ExtensionInstallForcelist'], options),
+      rustdeskManager.isInstalled() ? execFileAsync('sc.exe', ['query', 'RustDesk'], options) : null,
+    ]).then(([service, registry, rustdesk]) => {
+      capabilities = {
+        tamper_protection: service.status === 'fulfilled' && /RUNNING/i.test(service.value.stdout) ? 'full' : 'limited',
+        extension_policy_enforced: registry.status === 'fulfilled',
+        remote_control: /RUNNING/i.test(rustdesk.value?.stdout || ''),
+      };
+    });
   }
 
-  async function sendHeartbeat() {
-    if (shuttingDown) return;
-    if (heartbeatInFlight) {
-      logger.warn('Previous heartbeat still in flight; skipping overlapping tick');
-      scheduleNextHeartbeat();
-      return;
-    }
-
-    heartbeatInFlight = true;
-    const hbStartedAt = Date.now();
-    // Schedule next tick independently so screen consent/capture delays cannot starve heartbeats
-    scheduleNextHeartbeat();
-
-    try {
-      // Upload queued offline unlock events BEFORE processing heartbeat admin_locked state
-      // so server conflict resolution (should_relock=true) decides lock posture cleanly.
-      const queueClean = await offlineUnlockQueue.flush(apiClient, lockManager);
-
-      const overlayRunning = lockManager.isOverlayRunning();
-      const telemetry = isMockMode
-        ? {
-            model: 'Acme Virtual Laptop 15',
-            battery_level: 92,
-            battery_status: 'Discharging',
-            ram_total: '16.0 GB',
-            ram_used: '7.8 GB',
-            storage_total: '512.0 GB',
-            storage_used: '210.5 GB',
-            os_name: 'Microsoft Windows 11 Pro',
-            os_version: '10.0.22631',
-            locked_state: Boolean(currentLockedState || overlayRunning),
-            current_username: currentUsername,
-          }
-        : await getHeartbeatTelemetry(currentLockedState, currentUsername, overlayRunning);
-
-      telemetry.capabilities = {
+  const heartbeat = new HeartbeatLoop(async signal => {
+    const overlayRunning = lockManager.isOverlayRunning();
+    const locked = Boolean(currentLockedState || overlayRunning);
+    refreshTelemetry();
+    const telemetry = {
+      ...telemetrySample,
+      locked_state: locked,
+      current_username: currentUsername,
+      capabilities: {
+        ...capabilities,
         device_owner: false,
-        remote_control: rustdeskManager.isReady(),
         screen_view: true,
         screen_view_requires_consent: true,
-        tamper_protection: (() => {
-          if (isMockMode || process.platform !== 'win32') return 'limited';
-          try {
-            const svc = execFileSync('sc.exe', ['query', 'DeviceMonitoringAgent'], { encoding: 'utf8', windowsHide: true });
-            return /RUNNING/i.test(svc) ? 'full' : 'limited';
-          } catch {
-            return 'limited';
-          }
-        })(),
-        extension_policy_enforced: (() => {
-          if (isMockMode || process.platform !== 'win32') return false;
-          try {
-            execFileSync('reg.exe', ['query', 'HKLM\\SOFTWARE\\Policies\\Google\\Chrome\\ExtensionInstallForcelist'], { stdio: 'ignore', windowsHide: true });
-            return true;
-          } catch {
-            return false;
-          }
-        })(),
-      };
+      },
+    };
+    const now = Date.now();
+    for (const [id, sample] of foregroundBySession) {
+      if (now - sample.receivedAt > 12000) foregroundBySession.delete(id);
+    }
+    if (!isMockMode || sessionCoordinator) {
+      const foreground = sessionCoordinator
+        ? foregroundBySession.get(sessionCoordinator.activeSessionId)?.activity
+        : windowTracker.foregroundObservation(now);
+      telemetry.windows_foreground = locked ? null : (foreground ?? null);
+    }
 
-      const now = Date.now();
-      for (const [id, sample] of foregroundBySession) {
-        if (now - sample.receivedAt > 12000) foregroundBySession.delete(id);
-      }
-      if (!isMockMode) {
-        const foreground = sessionCoordinator
-          ? foregroundBySession.get(sessionCoordinator.activeSessionId)?.activity
-          : windowTracker.foregroundObservation(now);
-        telemetry.windows_foreground = telemetry.locked_state ? null : (foreground ?? null);
-      }
+    const res = await apiClient.heartbeat(telemetry, signal);
+    if (signal.aborted) return;
+    if (res?.status !== 'acknowledged' && !res?.heartbeat_interval) throw new Error('Invalid heartbeat response');
+    heartbeat.setIntervalSeconds(res.heartbeat_interval);
 
-      // Production upgrade note: pair polling heartbeat with WebSockets push channel for sub-second sync.
-      const res = await apiClient.heartbeat(telemetry);
-      const hbDurationMs = Date.now() - hbStartedAt;
+    const screenSession = res.admin_locked || locked ? null : res.screen_session || null;
+    if (serviceScreenRelay) {
+      const helper = serviceScreenRelay.current?.helperId || sessionCoordinator.activeSessionId;
+      serviceScreenRelay.update(screenSession, sessionCoordinator.isSessionLive(helper) ? helper : null);
+    } else {
+      screenManager.handleHeartbeat(screenSession).catch(() => logger.warn('Screen manager update failed'));
+    }
+    if (res.screen_session) {
+      logger.debug('Screen session heartbeat state', {
+        server_session_id: res.screen_session.id,
+        server_status: res.screen_session.status,
+        ...(serviceScreenRelay?.diagnostics() || { active_session_id: screenManager.activeSessionId }),
+      });
+    }
 
-      lockManager.setServerReachable(true);
-      lockManager.recordHeartbeatSuccess();
-      // Server heartbeat success clears ONLY local offline-grace lock, never admin_locked.
+    lockManager.setServerReachable(true);
+    lockManager.recordHeartbeatSuccess();
+    for (const command of res.pending_commands || []) pendingCommands.set(command.id, command);
+    latestControl = res;
+    void applyLatestControl();
+  }, {
+    onFailure(err) {
+      if (err?.status === 401) return;
+      lockManager.setServerReachable(false);
+      lockManager.evaluateGraceTimeout().catch(() => logger.error('Offline grace evaluation failed'));
+    },
+  });
+
+  async function applyLatestControl() {
+    if (controlPending || !latestControl || shuttingDown || reauthInProgress) return;
+    controlPending = true;
+    const res = latestControl;
+    latestControl = null;
+    try {
       await lockManager.clearGraceLock();
-
-  if (res.offline_grace_lock_enabled !== undefined) {
+      if (res.offline_grace_lock_enabled !== undefined) {
         lockManager.setOfflineGraceLockEnabled(Boolean(res.offline_grace_lock_enabled));
       }
+      if (res.offline_grace_seconds) lockManager.setOfflineGraceSeconds(res.offline_grace_seconds);
 
-      if (res.offline_grace_seconds) {
-        lockManager.setOfflineGraceSeconds(res.offline_grace_seconds);
+      // Keep lock reconciliation behind the offline-unlock journal. If a flush
+      // succeeds, reconcile from a later heartbeat with fresh server lock state.
+      const readyForAdminReconcile = !queueFlush && offlineUnlockQueue.isEmpty();
+      if (!readyForAdminReconcile && !queueFlush) {
+        queueFlush = offlineUnlockQueue.flush(apiClient, lockManager)
+          .catch(() => logger.warn('Offline unlock queue flush failed'))
+          .finally(() => { queueFlush = null; });
       }
-
-      if (res.screen_session || screenManager.activeSessionId) {
-        logger.info('Heartbeat sent during screen session', {
-          active_session_id: screenManager.activeSessionId,
-          server_session_id: res.screen_session?.id || null,
-          server_status: res.screen_session?.status || 'none',
-          duration_ms: hbDurationMs,
-        });
-      }
-
-      // Adjust heartbeat interval if specified by server
-      if (res.heartbeat_interval && res.heartbeat_interval !== heartbeatIntervalSeconds) {
-        logger.info(`Heartbeat interval updated by server to ${res.heartbeat_interval}s`);
-        heartbeatIntervalSeconds = res.heartbeat_interval;
-        scheduleNextHeartbeat();
-      }
-
-      const readyForAdminReconcile = queueClean
-        ? true
-        : await offlineUnlockQueue.flush(apiClient, lockManager);
-
       if (readyForAdminReconcile) {
-        // Check and execute pending commands
-        if (res.pending_commands && res.pending_commands.length > 0) {
-          await commandExecutor.processCommands(res.pending_commands, res.lock_message, () => {
-            currentLockedState = true;
-          });
-        }
-
-        // Reconcile desired admin lock state on every heartbeat
         if (typeof res.admin_locked === 'boolean') {
           await lockManager.reconcile(res.admin_locked, res.lock_message);
         }
-      } else {
-        logger.warn('Deferring heartbeat admin_locked sync until pending offline unlock events are acknowledged');
+        if (pendingCommands.size) {
+          const commands = [...pendingCommands.values()];
+          pendingCommands.clear();
+          await commandExecutor.processCommands(commands, res.lock_message, () => { currentLockedState = true; });
+        }
       }
-
       if (rustdeskManager.activeSessionId && (res.admin_locked || res.active_remote_session_id !== rustdeskManager.activeSessionId)) {
         rustdeskManager.endActiveSession();
       }
@@ -947,49 +930,18 @@ async function main() {
         }
       }
 
-      // Run screen viewing consent/streaming asynchronously without blocking heartbeat loop
-      if (!isServiceMode) {
-        screenManager.handleHeartbeat(res.screen_session || null).catch((err) => {
-          logger.warn(`Screen manager heartbeat handler error: ${err?.message || err}`);
-        });
-      } else if (sessionCoordinator && sessionCoordinator.activeSessionId) {
-        if (res.screen_session) {
-          sessionCoordinator.sendToService({
-            type: 'screen_request',
-            session_id: sessionCoordinator.activeSessionId,
-            screen_session_id: res.screen_session.id,
-            status: res.screen_session.status,
-            requested_by_name: res.screen_session.requested_by_name,
-            requires_consent: res.screen_session.requires_consent,
-            consent_timeout: res.screen_session.approval_seconds_remaining || res.screen_session.consent_timeout,
-            frame_interval: res.screen_session.frame_interval,
-            max_duration: res.screen_session.max_duration,
-          });
-        } else {
-          sessionCoordinator.sendToService({
-            type: 'screen_stop',
-            session_id: sessionCoordinator.activeSessionId,
-          });
-        }
-      }
-    } catch (err) {
-      logger.warn(`Heartbeat warning (${err.message}). Will retry next cycle.`);
-      if (err?.status !== 401) {
-        lockManager.setServerReachable(false);
-        await lockManager.evaluateGraceTimeout().catch((graceErr) => {
-          logger.error('Offline grace evaluation error', graceErr.message);
-        });
-      }
+    } catch {
+      logger.warn('Heartbeat control processing failed');
     } finally {
-      heartbeatInFlight = false;
+      controlPending = false;
+      if (latestControl) void applyLatestControl();
     }
   }
 
-  // Start initial heartbeat
-  sendHeartbeat();
+  heartbeat.start();
 
   // Periodic queue flush for mock mode
-  if (isMockMode) {
+  if (isMockMode && !isServiceMode) {
     setInterval(async () => {
       if (queue.size() > 0) {
         await flushActivityQueue(apiClient, queue, { logPrefix: '[Mock]' });
@@ -1001,7 +953,9 @@ async function main() {
   async function handleExit(signal) {
     shuttingDown = true;
     logger.info(`Received ${signal}. Shutting down agent gracefully...`);
-    if (heartbeatTimer) clearTimeout(heartbeatTimer);
+    heartbeat.stop();
+    if (pulseTimer) clearInterval(pulseTimer);
+    serviceScreenRelay?.close('agent_stopped');
     if (serviceActivityFlushTimer) clearInterval(serviceActivityFlushTimer);
     await screenManager.shutdown();
     lockManager.shutdown();

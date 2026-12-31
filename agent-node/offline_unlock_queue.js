@@ -64,6 +64,7 @@ class OfflineUnlockQueue {
       const head = items[0];
       try {
         const res = await apiClient.offlineUnlockEvent(head);
+        items = this.readAll();
         items.shift();
         this.writeAll(items);
 
@@ -80,6 +81,7 @@ class OfflineUnlockQueue {
         const isPermanentClientError = status >= 400 && status < 500 && status !== 401 && status !== 429;
         if (isPermanentClientError) {
           logger.warn(`Dropping permanently rejected offline unlock event (HTTP ${status}): ${err.message}`);
+          items = this.readAll();
           items.shift();
           this.writeAll(items);
           continue;
@@ -89,7 +91,7 @@ class OfflineUnlockQueue {
       }
     }
 
-    return true;
+    return this.isEmpty();
   }
 }
 

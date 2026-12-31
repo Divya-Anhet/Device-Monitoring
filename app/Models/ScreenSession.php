@@ -35,8 +35,11 @@ class ScreenSession extends Model
         'agent_stopped' => 'Agent stopped',
         'indicator_unavailable' => 'Sharing indicator unavailable',
         'capture_blocked_by_policy' => 'Android screen capture policy prevented viewing',
-        'capture_failed' => 'Android screen capture failed',
-        'frame_stream_lost' => 'The Android device stopped sending screen frames',
+        'capture_failed' => 'Screen capture failed',
+        'frame_stream_lost' => 'The device stopped sending screen frames',
+        'first_frame_timeout' => 'The device did not deliver its first screen frame',
+        'helper_unavailable' => 'The Windows interactive session is unavailable',
+        'screen_authorization_lost' => 'The agent could not renew screen-sharing authorization',
         'approval_scope_changed' => 'Device assignment or authorization changed',
     ];
 
@@ -52,6 +55,7 @@ class ScreenSession extends Model
         'responded_at',
         'started_at',
         'ended_at',
+        'first_frame_at',
         'last_frame_at',
         'frame_count',
     ];
@@ -65,6 +69,7 @@ class ScreenSession extends Model
             'responded_at' => 'datetime',
             'started_at' => 'datetime',
             'ended_at' => 'datetime',
+            'first_frame_at' => 'datetime',
             'last_frame_at' => 'datetime',
             'frame_count' => 'integer',
             'requires_consent' => 'boolean',
@@ -167,7 +172,13 @@ class ScreenSession extends Model
 
     protected function statusLabel(): Attribute
     {
-        return Attribute::get(fn () => self::STATUS_LABELS[$this->clientStatus()] ?? ucfirst($this->clientStatus()));
+        return Attribute::get(function () {
+            if ($this->status === 'active' && (int) $this->frame_count === 0) {
+                return 'Consent granted, waiting for first frame';
+            }
+
+            return self::STATUS_LABELS[$this->clientStatus()] ?? ucfirst($this->clientStatus());
+        });
     }
 
     protected function endReasonLabel(): Attribute

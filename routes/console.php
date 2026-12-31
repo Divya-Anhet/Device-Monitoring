@@ -240,6 +240,27 @@ Artisan::command('monitoring:maintain-screen-sessions', function () {
                 'admin_name' => $session->requester?->name,
             ]);
             $closedCount++;
+            continue;
+        }
+
+        if ($platform === 'windows') {
+            $frameCutoff = $now->copy()->subSeconds(max(40, (int) ceil(ScreenSession::frameIntervalMs('windows') / 1000) * 3));
+            if (($session->last_frame_at ?? $session->started_at)?->lt($frameCutoff)) {
+                $closedCount += \Illuminate\Support\Facades\DB::transaction(function () use ($session, $frameCutoff) {
+                    $current = ScreenSession::lockForUpdate()->find($session->id);
+                    if ($current?->status !== 'active' || ! ($current->last_frame_at ?? $current->started_at)?->lt($frameCutoff)) {
+                        return 0;
+                    }
+                    $reason = $current->last_frame_at ? 'frame_stream_lost' : 'first_frame_timeout';
+                    $current->closeSession('failed', $reason);
+                    AuditLogger::log('screen.end', $current, [
+                        'device_id' => $current->device_id,
+                        'reason' => $reason,
+                    ]);
+
+                    return 1;
+                });
+            }
         }
     }
 

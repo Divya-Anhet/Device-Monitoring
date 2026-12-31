@@ -12,7 +12,8 @@ asset management, and remote support.
 - Remote Lock, Unlock, and Restart commands issued by authorized administrators
 - Screen viewing ONLY when an administrator requests it AND you approve the
   on-screen consent prompt; a visible indicator remains on screen for the entire
-  session and you can stop it at any time. Screen frames are not recorded or saved.
+  session and you can stop it at any time. The server temporarily holds the latest
+  frame during viewing and removes it when the session ends.
 
 2. WHAT IS NEVER COLLECTED
 - NO keystroke logging or password capture

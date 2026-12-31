@@ -1,0 +1,305 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261231153555
+Username: BHUVI\bhuva
+RunAs User: BHUVI\bhuva
+Configuration Name: 
+Machine: BHUVI (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -Command try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}
+$payload = '{"agent-node/service/DeviceAgentService.cs":[["using System.Threading;","using System.Threading;\nusing Microsoft.Win32.SafeHandles;"],["        public const uint FILE_FLAG_FIRST_PIPE_INSTANCE = 0x00080000;","        public const uint FILE_FLAG_FIRST_PIPE_INSTANCE = 0x00080000;\n        public const uint FILE_FLAG_OVERLAPPED = 0x40000000;"],["        // SessionId -> Connected pipe handle\n        private readonly ConcurrentDictionary<int, IntPtr> _sessionPipes = new ConcurrentDictionary<int, IntPtr>();","        private sealed class HelperConnection\n        {\n            public readonly NamedPipeServerStream Pipe;\n            public readonly BlockingCollection<byte[]> Output = new BlockingCollection<byte[]>(32);\n\n            public HelperConnection(NamedPipeServerStream pipe)\n            {\n                Pipe = pipe;\n            }\n\n            public void Close()\n            {\n                Output.CompleteAdding();\n                Pipe.Dispose();\n            }\n        }\n\n        // SessionId -> Connected helper\n        private readonly ConcurrentDictionary<int, HelperConnection> _sessionPipes =\n            new ConcurrentDictionary<int, HelperConnection>();"],["        private readonly ConcurrentDictionary<int, BlockingCollection<byte[]>> _pipeOutput =\n            new ConcurrentDictionary<int, BlockingCollection<byte[]>>();\n",""],["public static IntPtr CreateSecuredPipeInstance(string pipeName, bool firstInstance)","public static IntPtr CreateSecuredPipeInstance(string pipeName, bool firstInstance, bool overlapped = false)"],["                uint openMode = NativeMethods.PIPE_ACCESS_DUPLEX;\n                if (firstInstance)","                uint openMode = NativeMethods.PIPE_ACCESS_DUPLEX;\n                if (overlapped) openMode |= NativeMethods.FILE_FLAG_OVERLAPPED;\n                if (firstInstance)"],["            foreach (int pid in _allowedHelperPids.Keys)","            foreach (var connection in _sessionPipes.Values) connection.Close();\n\n            foreach (int pid in _allowedHelperPids.Keys)"],["        private void RunPipeServerLoop()\n        {\n            bool first = true;\n            while (!_stopping)\n            {\n                IntPtr pipeHandle = NativeMethods.INVALID_HANDLE_VALUE;\n                try\n                {\n                    pipeHandle = CreateSecuredPipeInstance(_pipeName, first);\n                    first = false;\n\n                    bool connected = NativeMethods.ConnectNamedPipe(pipeHandle, IntPtr.Zero);\n                    if (!connected && Marshal.GetLastWin32Error() != NativeMethods.ERROR_PIPE_CONNECTED)\n                    {\n                        NativeMethods.CloseHandle(pipeHandle);\n                        continue;\n                    }\n\n                    uint clientPid;\n                    if (!NativeMethods.GetNamedPipeClientProcessId(pipeHandle, out clientPid) || !IsAllowedHelperPid(clientPid))\n                    {\n                        Log(\"WARN\", \"Rejected unauthorized pipe client PID=\" + clientPid);\n                        NativeMethods.DisconnectNamedPipe(pipeHandle);\n                        NativeMethods.CloseHandle(pipeHandle);\n                        continue;\n                    }\n\n                    int sessionId;\n                    if (!_allowedHelperPids.TryGetValue((int)clientPid, out sessionId))\n                    {\n                        NativeMethods.DisconnectNamedPipe(pipeHandle);\n                        NativeMethods.CloseHandle(pipeHandle);\n                        continue;\n                    }\n\n                    // One active pipe connection per session\n                    IntPtr oldPipe;\n                    if (_sessionPipes.TryGetValue(sessionId, out oldPipe) && oldPipe != IntPtr.Zero)\n                    {\n                        Log(\"WARN\", \"Replacing existing pipe handle for session \" + sessionId);\n                        try { NativeMethods.DisconnectNamedPipe(oldPipe); NativeMethods.CloseHandle(oldPipe); } catch { }\n                    }\n                    _sessionPipes[sessionId] = pipeHandle;\n\n                    var output = new BlockingCollection<byte[]>(32);\n                    _pipeOutput[sessionId] = output;\n                    var handleForThread = pipeHandle;\n                    var pidForThread = (int)clientPid;\n                    var sessionForThread = sessionId;\n                    var writer = new Thread(() => WriteToHelper(handleForThread, output)) { IsBackground = true };\n                    writer.Start();\n                    var clientThread = new Thread(() => HandleVerifiedPipeClient(handleForThread, pidForThread, sessionForThread, output))\n                    {\n                        IsBackground = true\n                    };\n                    clientThread.Start();\n                }\n                catch (Exception ex)\n                {\n                    Log(\"ERROR\", \"Pipe server loop error: \" + ex.Message);\n                    if (pipeHandle != NativeMethods.INVALID_HANDLE_VALUE)\n                    {\n                        NativeMethods.CloseHandle(pipeHandle);\n                    }\n                    Thread.Sleep(1000);\n                }\n            }\n        }\n\n","        private void RunPipeServerLoop()\n        {\n            bool first = true;\n            while (!_stopping)\n            {\n                SafePipeHandle handle = null;\n                NamedPipeServerStream listener = null;\n                try\n                {\n                    // A synchronous pipe handle serializes reads and writes.\n                    // Keep both directions independently pending on this handle.\n                    handle = new SafePipeHandle(CreateSecuredPipeInstance(_pipeName, first, true), true);\n                    first = false;\n                    listener = new NamedPipeServerStream(PipeDirection.InOut, true, false, handle);\n                    handle = null;\n                    listener.WaitForConnection();\n\n                    uint clientPid;\n                    if (!NativeMethods.GetNamedPipeClientProcessId(listener.SafePipeHandle.DangerousGetHandle(), out clientPid)\n                        || !IsAllowedHelperPid(clientPid))\n                    {\n                        Log(\"WARN\", \"Rejected unauthorized pipe client PID=\" + clientPid);\n                        continue;\n                    }\n\n                    int sessionId;\n                    if (_stopping || !_allowedHelperPids.TryGetValue((int)clientPid, out sessionId)) continue;\n                    var connection = new HelperConnection(listener);\n                    HelperConnection old;\n                    if (_sessionPipes.TryGetValue(sessionId, out old))\n                    {\n                        _sessionPipes[sessionId] = connection;\n                        old.Close();\n                    }\n                    else\n                    {\n                        _sessionPipes[sessionId] = connection;\n                    }\n                    listener = null;\n\n                    var writer = new Thread(() => WriteToHelper(connection)) { IsBackground = true };\n                    writer.Start();\n                    var reader = new Thread(() => HandleVerifiedPipeClient(connection, (int)clientPid, sessionId))\n                    {\n                        IsBackground = true\n                    };\n                    reader.Start();\n                }\n                catch (Exception ex)\n                {\n                    if (!_stopping) Log(\"ERROR\", \"Pipe server loop error: \" + ex.Message);\n                    Thread.Sleep(1000);\n                }\n                finally\n                {\n                    if (listener != null) listener.Dispose();\n                    if (handle != null) handle.Dispose();\n                }\n            }\n        }\n\n"],["private void HandleVerifiedPipeClient(IntPtr pipeHandle, int clientPid, int sessionId, BlockingCollection<byte[]> output)","private void HandleVerifiedPipeClient(HelperConnection connection, int clientPid, int sessionId)"],["                        uint bytesRead;\n                        bool ok = NativeMethods.ReadFile(pipeHandle, buffer, (uint)buffer.Length, out bytesRead, IntPtr.Zero);\n                        if (!ok || bytesRead == 0) break;\n                        int end = (int)bytesRead;","                        int end = connection.Pipe.ReadAsync(buffer, 0, buffer.Length).GetAwaiter().GetResult();\n                        if (end == 0) break;"],["            finally\n            {\n                output.CompleteAdding();\n                ((ICollection<KeyValuePair<int, BlockingCollection<byte[]>>>)_pipeOutput)\n                    .Remove(new KeyValuePair<int, BlockingCollection<byte[]>>(sessionId, output));\n                var removed = ((ICollection<KeyValuePair<int, IntPtr>>)_sessionPipes)\n                    .Remove(new KeyValuePair<int, IntPtr>(sessionId, pipeHandle));\n                if (removed)\n                {\n                    NativeMethods.DisconnectNamedPipe(pipeHandle);\n                    NativeMethods.CloseHandle(pipeHandle);\n                    SendToNodeAgent(\"{\\\"type\\\":\\\"helper_exited\\\",\\\"session_id\\\":\" + sessionId + \"}\");\n                }\n            }\n        }\n\n","            finally\n            {\n                connection.Close();\n                var removed = ((ICollection<KeyValuePair<int, HelperConnection>>)_sessionPipes)\n                    .Remove(new KeyValuePair<int, HelperConnection>(sessionId, connection));\n                if (removed)\n                {\n                    SendToNodeAgent(\"{\\\"type\\\":\\\"helper_exited\\\",\\\"session_id\\\":\" + sessionId + \"}\");\n                }\n            }\n        }\n\n"],["        private void WriteToHelper(IntPtr pipe, BlockingCollection<byte[]> output)\n        {\n            foreach (var bytes in output.GetConsumingEnumerable())\n            {\n                if (_stopping || output.IsAddingCompleted) return;\n                uint written;\n                if (!NativeMethods.WriteFile(pipe, bytes, (uint)bytes.Length, out written, IntPtr.Zero)\n                    || written != bytes.Length) return;\n            }\n        }\n\n        private void SendToSessionPipe(int sessionId, string jsonLine)\n        {\n            BlockingCollection<byte[]> output;\n            if (!_pipeOutput.TryGetValue(sessionId, out output)) return;\n            var bytes = Encoding.UTF8.GetBytes(jsonLine + \"\\n\");\n            try\n            {\n                if (!output.TryAdd(bytes))\n                    Log(\"WARN\", \"Session helper directive backlog reached its limit in session \" + sessionId);\n            }\n            catch (InvalidOperationException) { }\n        }\n\n","        private void WriteToHelper(HelperConnection connection)\n        {\n            try\n            {\n                foreach (var bytes in connection.Output.GetConsumingEnumerable())\n                {\n                    if (_stopping || connection.Output.IsAddingCompleted) return;\n                    connection.Pipe.WriteAsync(bytes, 0, bytes.Length).GetAwaiter().GetResult();\n                }\n            }\n            catch (IOException) { connection.Close(); }\n            catch (InvalidOperationException) { connection.Close(); }\n        }\n\n        private void SendToSessionPipe(int sessionId, string jsonLine)\n        {\n            HelperConnection connection;\n            if (!_sessionPipes.TryGetValue(sessionId, out connection)) return;\n            var bytes = Encoding.UTF8.GetBytes(jsonLine + \"\\n\");\n            try\n            {\n                if (!connection.Output.TryAdd(bytes))\n                    Log(\"WARN\", \"Session helper directive backlog reached its limit in session \" + sessionId);\n            }\n            catch (InvalidOperationException) { }\n        }\n\n"]]}'
+
+$ErrorActionPreference = 'Stop'
+$patch = ConvertFrom-Json -InputObject $payload
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+$writes = @{}
+foreach ($item in $patch.PSObject.Properties) {
+    $path = Join-Path (Get-Location).Path $item.Name
+    if ($item.Value -is [string]) {
+        if (Test-Path -LiteralPath $path) { throw "File exists: $path" }
+        $writes[$path] = $item.Value
+        continue
+    }
+    $source = [IO.File]::ReadAllText($path).Replace("`r`n", "`n")
+    foreach ($pair in $item.Value) {
+
+        if ($pair.Count -eq 3) {
+            $begin, $end, $new = $pair
+            $i = $source.IndexOf($begin, [StringComparison]::Ordinal)
+            $j = $source.IndexOf($end, $i + $begin.Length, [StringComparison]::Ordinal)
+            if ($i -lt 0 -or $j -lt 0) { throw "Invalid markers in $path" }
+            $source = $source.Substring(0,$i) + $new + $source.Substring($j + $end.Length)
+            continue
+        }
+        $old, $new = $pair
+        $idx = $source.IndexOf($old, [StringComparison]::Ordinal)
+        if ($idx -lt 0 -or $source.IndexOf($old, $idx + $old.Length, [StringComparison]::Ordinal) -ge 0) {
+            throw "Expected one matching block in $path : $($old.Substring(0,[Math]::Min(100,$old.Length)))"
+        }
+        $source = $source.Substring(0,$idx) + $new + $source.Substring($idx + $old.Length)
+    }
+    $writes[$path] = $source
+}
+foreach ($path in $writes.Keys) {
+    if (!(Test-Path -LiteralPath (Split-Path -Parent $path))) { New-Item -ItemType Directory -Path (Split-Path -Parent $path) -Force | Out-Null }
+    [IO.File]::WriteAllText($path, $writes[$path], $utf8)
+    Write-Output "Wrote $path"
+}
+
+
+$ErrorActionPreference = 'Stop'
+$root = (Get-Location).Path
+$id = '20261231-0917-svc4-g20-g21'
+$dist = Join-Path $root 'dist'
+$agent = Join-Path $root 'agent-node'
+$logs = Join-Path $root 'docs\testing\windows-heartbeat-screen-view-fixes'
+$baseline = Join-Path $dist 'device-agent-20261231-0917-svc1-windows-x64-upgrade.zip'
+$zip = Join-Path $dist "device-agent-$id-windows-x64-upgrade.zip"
+if (Test-Path -LiteralPath $zip) { throw 'Output already exists.' }
+$work = Join-Path ([IO.Path]::GetTempPath()) ('dm-gap20-gap21-build-' + [guid]::NewGuid().ToString('N'))
+$payload = Join-Path $work 'payload'
+$test = Join-Path $work 'regression'
+$null = New-Item -ItemType Directory -Path $work
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+Start-Transcript -LiteralPath (Join-Path $logs 'WINDOWS_REGRESSION.txt') -Force
+try {
+    [IO.Compression.ZipFile]::ExtractToDirectory($baseline,$payload)
+    [IO.File]::Delete((Join-Path $payload 'upgrade-build.json'))
+    $changed = @(
+        'agent.js','api.js','app_deployer.js','commands.js','heartbeat_loop.js','ipc_bridge.js',
+        'offline_unlock_queue.js','rustdesk_manager.js','screen_capture.ps1','screen_indicator.ps1',
+        'screen_manager.js','service_screen_relay.js','session_helper_agent.js'
+    )
+    foreach ($file in $changed) { Copy-Item -LiteralPath (Join-Path $agent $file) -Destination (Join-Path $payload $file) -Force }
+    $csc = Get-ChildItem 'C:\Windows\Microsoft.NET\Framework64' -Recurse -Filter 'csc.exe' |
+      Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+    $source = Join-Path $agent 'service\DeviceAgentService.cs'
+    $exe = Join-Path $payload 'DeviceAgentService.exe'
+    $node = Join-Path $payload 'node.exe'
+    & $csc /nologo /target:exe /optimize+ /r:System.ServiceProcess.dll "/out:$exe" $source
+    if ($LASTEXITCODE -ne 0) { throw 'Windows service compile failed.' }
+    $assembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($exe))
+    $serviceType = $assembly.EntryPoint.DeclaringType
+    $svc = [Activator]::CreateInstance($serviceType, [object[]]@('C:\Program Files\DeviceAgent',$null,$null))
+    try {
+        if ($svc.ServiceName -ne 'DeviceMonitoringAgent' -or -not $svc.CanStop -or $serviceType.BaseType.FullName -ne 'System.ServiceProcess.ServiceBase') { throw 'Service metadata mismatch.' }
+        Write-Output "PASS service metadata: $($svc.ServiceName), $($assembly.ImageRuntimeVersion), $($assembly.GetName().ProcessorArchitecture)"
+    } finally { $svc.Dispose() }
+    & $exe --test-pipe
+    if ($LASTEXITCODE -ne 0) { throw 'Packaged executable pipe self-test failed.' }
+
+    $fixture = Join-Path $work 'wrapper-fixture'
+    $null = New-Item -ItemType Directory -Path $fixture
+    Copy-Item -LiteralPath $node -Destination $fixture
+    [IO.File]::WriteAllText((Join-Path $fixture 'agent.js'), @'
+const fs = require('fs');
+const first = !fs.existsSync('launches.txt');
+fs.appendFileSync('launches.txt', 'launch\n');
+if (!first) process.exit(78);
+process.stderr.write('x'.repeat(256 * 1024) + '\n', () => {
+  fs.writeFileSync('stderr-drained.txt', 'yes');
+  process.stdout.write('@@IPC_OUT@@{"type":"agent_pulse"}\n');
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 120000);
+});
+'@)
+    $job = Start-Job -ArgumentList $exe,$fixture -ScriptBlock {
+        param($path,$fixture)
+        $a = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes($path))
+        $type = $a.EntryPoint.DeclaringType
+        $instance = [Activator]::CreateInstance($type,[object[]]@($fixture,$fixture,$null))
+        try { $type.GetMethod('RunNodeAgentLoop',[Reflection.BindingFlags]'Instance,NonPublic').Invoke($instance,$null) }
+        finally { $instance.Dispose() }
+    }
+
+    Copy-Item -LiteralPath $payload -Destination $test -Recurse
+    Copy-Item -LiteralPath (Join-Path $agent 'installer') -Destination $test -Recurse
+    $null = New-Item -ItemType Directory -Path (Join-Path $test 'service')
+    Copy-Item -LiteralPath $source -Destination (Join-Path $test 'service')
+    $env:DEVICE_MONITORING_DATA_DIR = Join-Path $work 'fixture-data'
+    $env:DEVICE_MONITORING_SERVER_URL = 'http://127.0.0.1:1'
+    $env:TEMP = $work
+    $env:TMP = $work
+    $testNode = Join-Path $test 'node.exe'
+    $depCheck = @'
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const locked = require('./package-lock.json').packages;
+const actual = require('./node_modules/.package-lock.json').packages;
+assert.equal(process.platform, 'win32');
+assert.equal(process.arch, 'x64');
+for (const [name, pkg] of Object.entries(actual)) {
+    assert.equal(pkg.version, locked[name].version, name);
+    assert.equal(pkg.integrity, locked[name].integrity, name);
+    assert.equal(JSON.parse(fs.readFileSync(name + '/package.json')).version, pkg.version, name);
+}
+for (const [name, pkg] of Object.entries(locked)) {
+    if (name && !pkg.optional) assert.ok(actual[name], name);
+}
+Promise.all([import('active-win'), import('systeminformation'), import('uuid'), import('dotenv')]).then(([aw, si, uuid, dotenv]) => {
+    assert.equal(typeof aw.activeWindow, 'function');
+    assert.equal(typeof si.default.osInfo, 'function');
+    assert.equal(typeof uuid.v4, 'function');
+    assert.equal(typeof dotenv.default.parse, 'function');
+    console.log('PASS dependency lock and imports', Object.keys(actual).length, process.version, process.arch, 'N-API', process.versions.napi);
+}).catch(error => { console.error(error); process.exitCode = 1; });
+'@
+    [IO.File]::WriteAllText((Join-Path $test 'verify-dependencies.cjs'), $depCheck)
+    Push-Location $test
+    try {
+        & $testNode verify-dependencies.cjs
+        if ($LASTEXITCODE -ne 0) { throw 'Runtime dependency compatibility failed.' }
+        foreach ($ps1 in @('screen_capture.ps1','screen_indicator.ps1','screen_consent.ps1')) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $test $ps1),[ref]$tokens,[ref]$errors) | Out-Null
+            if ($errors.Count) { throw ($errors | Out-String) }
+        }
+        & $testNode agent.js --version
+        if ($LASTEXITCODE -ne 0) { throw 'Agent version smoke test failed.' }
+        $tests = @(Get-ChildItem -LiteralPath $agent -File -Filter 'test_*.js' | Sort-Object Name)
+        $failed = @()
+        foreach ($case in $tests) {
+            Copy-Item -LiteralPath $case.FullName -Destination $test
+            Write-Output "RUN $($case.Name)"
+            & $testNode $case.Name
+            $result = $LASTEXITCODE
+            Write-Output "RESULT $($case.Name): $result"
+            if ($result -ne 0) { $failed += $case.Name }
+        }
+        Write-Output "Windows regression files: $($tests.Count - $failed.Count) passed, $($failed.Count) failed."
+        if ($failed.Count) { throw "Failed: $($failed -join ', ')" }
+    } finally { Pop-Location }
+
+    if (!(Wait-Job $job -Timeout 85) -or $job.State -ne 'Completed') { throw 'Compiled wrapper watchdog fixture did not complete.' }
+    Receive-Job $job
+    if (!(Test-Path -LiteralPath (Join-Path $fixture 'stderr-drained.txt'))) { throw 'Wrapper failed to drain redirected stderr.' }
+    if (@(Get-Content -LiteralPath (Join-Path $fixture 'launches.txt')).Count -ne 2) { throw 'Wrong number of wrapper launches.' }
+    $fixtureLog = Get-Content -LiteralPath (Join-Path $fixture 'service.log') -Raw
+    $fixtureLog
+    if ($fixtureLog -notmatch 'local event-loop pulse expired' -or $fixtureLog -notmatch 're-enrollment is required') {
+        throw 'Missing watchdog recovery or exit-78 handling.'
+    }
+    Write-Output 'PASS compiled wrapper recovery after Node event-loop stall; exit 78 suppressed another restart.'
+
+    $appFiles = @(Get-ChildItem -LiteralPath $payload -File | Where-Object Name -ne 'node.exe' | Sort-Object Name | ForEach-Object {
+        [ordered]@{ path = $_.Name; sha256 = (Get-FileHash -LiteralPath $_.FullName).Hash }
+    })
+    $manifest = [ordered]@{
+        build_id = $id
+        package_version = '1.0.5'
+        baseline_zip_sha256 = (Get-FileHash -LiteralPath $baseline).Hash
+        service_source_sha256 = (Get-FileHash -LiteralPath $source).Hash
+        service_exe_sha256 = (Get-FileHash -LiteralPath $exe).Hash
+        node_exe_sha256 = (Get-FileHash -LiteralPath $node).Hash
+        node_version = (& $node --version)
+        app_files = $appFiles
+    }
+    $manifestPath = Join-Path $payload 'upgrade-build.json'
+    $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $manifestPath -Encoding ASCII
+    $tempZip = Join-Path $work 'candidate.zip'
+    [IO.Compression.ZipFile]::CreateFromDirectory($payload,$tempZip,[IO.Compression.CompressionLevel]::Optimal,$false)
+    $archive = [IO.Compression.ZipFile]::OpenRead($tempZip)
+    try {
+        $sha = [Security.Cryptography.SHA256]::Create()
+        $count = 0
+        foreach ($entry in Get-ChildItem -LiteralPath $payload -Recurse -File -Force) {
+            $relative = $entry.FullName.Substring($payload.Length + 1)
+            $archived = $archive.GetEntry($relative)
+            if (!$archived) { throw "Archive entry missing: $relative" }
+            $stream = $archived.Open()
+            try { $hash = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','') } finally { $stream.Dispose() }
+            if ((Get-FileHash -LiteralPath $entry.FullName).Hash -ne $hash) { throw "Archive round trip mismatch: $relative" }
+            $count++
+        }
+        if ($archive.Entries.Count -ne $count) { throw 'Archive file count differs from staged payload.' }
+    } finally { $archive.Dispose(); $sha.Dispose() }
+    Copy-Item -LiteralPath $tempZip -Destination $zip
+    Copy-Item -LiteralPath $manifestPath -Destination (Join-Path $logs 'APPLICATION_FILE_MANIFEST.json')
+    $hash = (Get-FileHash -LiteralPath $zip).Hash
+    Write-Output "Build $id, ZIP SHA-256 $hash, service SHA-256 $($manifest.service_exe_sha256)"
+    Write-Output $zip
+} finally {
+    if ($job) { Remove-Job $job -Force }
+    Stop-Transcript
+    if ($work -match '[\\/]dm-gap20-gap21-build-[0-9a-f]{32}$' -and [IO.Path]::GetFullPath($work) -eq $work) {
+        Remove-Item -LiteralPath $work -Recurse -Force
+    }
+}
+
+Process ID: 20720
+PSVersion: 5.1.26100.10248
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.10248
+BuildVersion: 10.0.26100.10248
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+Transcript started, output file is C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\docs\testing\windows-heartbeat-screen-view-fixes\WINDOWS_REGRESSION.txt
+
+PASS service metadata: DeviceMonitoringAgent, v4.0.30319, MSIL
+
+
+
+RUN test_401_reset.js
+
+RESULT test_401_reset.js: 0
+RUN test_401_service_runtime.js
+
+RESULT test_401_service_runtime.js: 0
+RUN test_activity_resilience.js
+
+RESULT test_activity_resilience.js: 0
+RUN test_gap20_heartbeat.js
+
+RESULT test_gap20_heartbeat.js: 0
+RUN test_gap21_screen_relay.js
+
+RESULT test_gap21_screen_relay.js: 0
+RUN test_lock_manager.js
+
+RESULT test_lock_manager.js: 0
+RUN test_phase1_secrets_service.js
+
+RESULT test_phase1_secrets_service.js: 0
+RUN test_phase2_ipc_helper.js
+
+RESULT test_phase2_ipc_helper.js: 0
+RUN test_phase3_migration_uninstall.js
+
+RESULT test_phase3_migration_uninstall.js: 0
+RUN test_policy_manager.js
+
+RESULT test_policy_manager.js: 0
+RUN test_remote_support_ipc.js
+
+RESULT test_remote_support_ipc.js: 0
+RUN test_screen_manager.js
+
+RESULT test_screen_manager.js: 0
+RUN test_setup_server.js
+
+RESULT test_setup_server.js: 0
+RUN test_single_instance.js
+
+RESULT test_single_instance.js: 0
+RUN test_website_policy.js
+
+RESULT test_website_policy.js: 0
+RUN test_wipe_and_app_deploy.js
+
+RESULT test_wipe_and_app_deploy.js: 0
+Windows regression files: 16 passed, 0 failed.
+[2026-12-31T10:06:11] [INFO] [Service] Started agent.js --service (PID=14704)
+[2026-12-31T10:07:12] [WARN] [Service] Agent local event-loop pulse expired; restarting Node child.
+[2026-12-31T10:07:12] [WARN] [Service] agent.js exited with code -1
+[2026-12-31T10:07:15] [INFO] [Service] Started agent.js --service (PID=11032)
+[2026-12-31T10:07:15] [WARN] [Service] agent.js exited with code 78
+[2026-12-31T10:07:15] [WARN] [Service] Administrator re-enrollment is required. The agent will resume after authorized service re-enrollment.
+PASS compiled wrapper recovery after Node event-loop stall; exit 78 suppressed another restart.
+Build 20261231-0917-svc4-g20-g21, ZIP SHA-256 7FB21CCC02603D1A9A5E9B19E343BE28AA045D7F42543F1FB7B49AB3FC499A97, service SHA-256 ED186FD8DF61E0A726F1C589C177D409C9DE74767D2F8B20C6EE2F33F7113D08
+C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\dist\device-agent-20261231-0917-svc4-g20-g21-windows-x64-upgrade.zip
+**********************
+Windows PowerShell transcript end
+End time: 20261231153827
+**********************

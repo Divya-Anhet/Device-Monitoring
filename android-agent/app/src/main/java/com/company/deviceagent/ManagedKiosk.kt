@@ -38,6 +38,14 @@ internal object ManagedKiosk {
     @Volatile var active: Session? = null
         private set
 
+    @Volatile private var pendingUnlockVersion: Long = 0L
+
+    fun hasPendingUnlockActivation(): Boolean = pendingUnlockVersion > 0L
+
+    fun clearPendingUnlock() {
+        pendingUnlockVersion = 0L
+    }
+
     private fun prefs(c: Context) = c.createDeviceProtectedStorageContext().getSharedPreferences(JOURNAL, Context.MODE_PRIVATE)
     private fun home(c: Context) = ComponentName(c.packageName, c.packageName+".$ALIAS")
 
@@ -59,8 +67,8 @@ internal object ManagedKiosk {
                 "catalog" -> {
                     val state = EnterprisePackages.verifiedManagedTarget(c, candidate.packageName, candidate.signer)
                     state != null && state.applicationInfo?.enabled == true &&
-                        (candidate.version == null || state.longVersionCode == candidate.version) &&
-                        !c.packageManager.isPackageSuspended(candidate.packageName) &&
+                        (candidate.version == null || EnterprisePackages.versionCodeOf(state) == candidate.version) &&
+                        EnterprisePackages.isSuspendedCompat(c, candidate.packageName) != true &&
                         c.packageManager.getLaunchIntentForPackage(candidate.packageName) != null
                 }
                 else -> false
@@ -81,12 +89,16 @@ internal object ManagedKiosk {
             JSONObject().put("package", app.packageName).put("signer", app.signer)
                 .put("source", app.source).put("version_code", app.version ?: JSONObject.NULL)
         }
-        val features = listOf(
-            "overview" to DevicePolicyManager.LOCK_TASK_FEATURE_OVERVIEW,
-            "notifications" to DevicePolicyManager.LOCK_TASK_FEATURE_NOTIFICATIONS,
-            "system_info" to DevicePolicyManager.LOCK_TASK_FEATURE_SYSTEM_INFO,
-            "global_actions" to DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS,
-        ).filter { (_, flag) -> session.features and flag != 0 }.map { it.first }
+        val features = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            listOf(
+                "overview" to DevicePolicyManager.LOCK_TASK_FEATURE_OVERVIEW,
+                "notifications" to DevicePolicyManager.LOCK_TASK_FEATURE_NOTIFICATIONS,
+                "system_info" to DevicePolicyManager.LOCK_TASK_FEATURE_SYSTEM_INFO,
+                "global_actions" to DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS,
+            ).filter { (_, flag) -> session.features and flag != 0 }.map { it.first }
+        } else {
+            emptyList()
+        }
         val policy = JSONObject().put("mode", session.mode).put("packages", JSONArray(apps)).put("features", JSONArray(features))
         return Store.saveKioskContinuation(JSONObject()
             .put("uid", Store.deviceUid).put("server", Store.serverUrl).put("version", session.version)
@@ -172,6 +184,7 @@ internal object ManagedKiosk {
     fun apply(c: Context, desired: JSONObject, version: Long, authorization: JSONObject?): Pair<String, String?> {
         val mode = desired.getString("mode")
         if (mode == "off") {
+            clearPendingUnlock()
             exit(c)
             return actualMode(c) to if (prefs(c).contains("journal")) "restore_failed" else null
         }
@@ -188,7 +201,10 @@ internal object ManagedKiosk {
             exit(c, "lease_expired")
             return actualMode(c) to "recovery_or_lease_unavailable"
         }
-        if (prefs(c).getLong("exit_version", 0L) == version) return "off" to "version_exited"
+        if (prefs(c).getLong("exit_version", 0L) == version) {
+            clearPendingUnlock()
+            return "off" to "version_exited"
+        }
         val targets = (0 until apps.length()).map { i ->
             val item = apps.getJSONObject(i)
             Candidate(item.getString("package"), item.optString("signer"), item.optString("source", "catalog"),
@@ -219,17 +235,25 @@ internal object ManagedKiosk {
         exit(c)
         if (prefs(c).contains("journal")) return "off" to "restore_failed"
         val keyguard = c.getSystemService(KeyguardManager::class.java)
-        if (keyguard.isDeviceLocked || locked(c)) return "off" to "device_busy"
+        if (isSecureKeyguardBlockingKiosk(keyguard.isDeviceLocked, keyguard.isKeyguardLocked, keyguard.isDeviceSecure)) {
+            pendingUnlockVersion = version
+            return "off" to "waiting_for_unlock"
+        }
+        if (locked(c)) return "off" to "device_busy"
 
         val features = desired.getJSONArray("features")
-        val flags = (0 until features.length()).fold(DevicePolicyManager.LOCK_TASK_FEATURE_HOME) { mask, i ->
-            mask or when (features.getString(i)) {
-                "overview" -> DevicePolicyManager.LOCK_TASK_FEATURE_OVERVIEW
-                "notifications" -> DevicePolicyManager.LOCK_TASK_FEATURE_NOTIFICATIONS
-                "system_info" -> DevicePolicyManager.LOCK_TASK_FEATURE_SYSTEM_INFO
-                "global_actions" -> DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS
-                else -> 0
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            (0 until features.length()).fold(DevicePolicyManager.LOCK_TASK_FEATURE_HOME) { mask, i ->
+                mask or when (features.getString(i)) {
+                    "overview" -> DevicePolicyManager.LOCK_TASK_FEATURE_OVERVIEW
+                    "notifications" -> DevicePolicyManager.LOCK_TASK_FEATURE_NOTIFICATIONS
+                    "system_info" -> DevicePolicyManager.LOCK_TASK_FEATURE_SYSTEM_INFO
+                    "global_actions" -> DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS
+                    else -> 0
+                }
             }
+        } else {
+            0
         }
         val session = Session(version, mode, targets, flags, hash,
             SystemClock.elapsedRealtime() + leaseSeconds(authorization) * 1000)
@@ -237,7 +261,10 @@ internal object ManagedKiosk {
             if (!persistContinuation(c, session, authorization)) return "off" to "recovery_storage_failed"
             start(c, session)
             repeat(if (restoring.get()) 60 else 25) {
-                if (actualMode(c) == mode) return mode to null
+                if (actualMode(c) == mode) {
+                    clearPendingUnlock()
+                    return mode to null
+                }
                 Thread.sleep(200)
             }
             exit(c, "app_unavailable")
@@ -291,6 +318,7 @@ internal object ManagedKiosk {
 
     @Synchronized
     fun exit(c: Context, reason: String? = null) {
+        clearPendingUnlock()
         val journal = prefs(c)
         val raw = journal.getString("journal", null) ?: return
         val saved = JSONObject(raw)
@@ -480,6 +508,12 @@ class ManagedKioskActivity : android.app.Activity() {
 }
 
 
+
+internal fun isSecureKeyguardBlockingKiosk(
+    isDeviceLocked: Boolean,
+    isKeyguardLocked: Boolean,
+    isDeviceSecure: Boolean
+): Boolean = isDeviceLocked || (isKeyguardLocked && isDeviceSecure)
 
 internal fun kioskLeaseIsValid(version: Long, deadline: Long, now: Long, authorizedVersion: Long?) =
     version > 0 && version == authorizedVersion && now < deadline

@@ -28,7 +28,8 @@ internal object KioskInventory {
     fun verifies(c: Context, pkg: String, signer: String, version: Long): Boolean {
         if (!validPackageName(pkg) || !fingerprint.matches(signer)) return false
         val state = EnterprisePackages.installed(c, pkg) ?: return false
-        return state.longVersionCode == version && EnterprisePackages.signerMatches(state, signer) && available(c, state)
+        return EnterprisePackages.versionCodeOf(state) == version &&
+            EnterprisePackages.signerMatches(state, signer) && available(c, state)
     }
 
     private fun isSystem(ai: ApplicationInfo?) =
@@ -41,7 +42,7 @@ internal object KioskInventory {
             && pkg !in systemApps) return false
         if (((state.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_PERSISTENT) != 0) return false
         if (EnterprisePackages.protectedRole(c, pkg) || state.applicationInfo?.enabled != true ||
-            c.packageManager.isPackageSuspended(pkg)) return false
+            EnterprisePackages.isSuspendedCompat(c, pkg) == true) return false
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(pkg)
         if (c.packageManager.queryIntentActivities(home, 0).isNotEmpty()) return false
         val methods = c.getSystemService(InputMethodManager::class.java)

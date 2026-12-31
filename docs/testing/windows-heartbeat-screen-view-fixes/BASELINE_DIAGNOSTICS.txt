@@ -1,0 +1,106 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261231152512
+Username: BHUVI\bhuva
+RunAs User: BHUVI\bhuva
+Configuration Name: 
+Machine: BHUVI (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -Command try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}
+
+$ErrorActionPreference='Stop'
+$root=(Get-Location).Path
+$folder=Join-Path $root 'docs\testing\windows-heartbeat-screen-view-fixes'
+$work=Join-Path ([IO.Path]::GetTempPath()) ('dm-gap-baseline-' + [guid]::NewGuid().ToString('N'))
+$null=New-Item -ItemType Directory -Path $work
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+Start-Transcript -LiteralPath (Join-Path $folder 'BASELINE_DIAGNOSTICS.txt') -Force
+try {
+    $old = Join-Path $work 'baseline'
+    [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $root 'dist\device-agent-20261231-0917.zip'),$old)
+    $earlier=[IO.Compression.ZipFile]::OpenRead((Join-Path $root 'dist\device-agent-20261229-1443.zip'))
+    try {
+        $reader=New-Object IO.StreamReader($earlier.GetEntry('agent.js').Open())
+        try {
+            $oldAgent=$reader.ReadToEnd()
+            if (!$oldAgent.Contains('Previous heartbeat still in flight; skipping overlapping tick')) { throw 'Overlap log not found in older release.' }
+            Write-Output 'PASS older 20261229-1443 distribution already implements overlap skipping and logs the warning.'
+        } finally { $reader.Dispose() }
+    } finally { $earlier.Dispose() }
+
+    $env:DEVICE_MONITORING_DATA_DIR=$work
+    $env:DM_OLD_AGENT=$old
+    $env:DM_NEW_AGENT=Join-Path $root 'agent-node'
+    $test=@'
+const assert = require('node:assert/strict');
+const { once } = require('node:events');
+const http = require('node:http');
+const path = require('node:path');
+(async () => {
+  const oldClient = require(path.join(process.env.DM_OLD_AGENT, 'api'));
+  const newClient = require(path.join(process.env.DM_NEW_AGENT, 'api'));
+  const server = http.createServer((req, res) => {
+    req.resume();
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.write('{"partial":');
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  try {
+    const config = { server_url: 'http://127.0.0.1:' + server.address().port };
+    const external = new AbortController();
+    const cancellation = setTimeout(() => external.abort(), 600);
+    let start = Date.now();
+    try {
+      assert.equal(await new oldClient(config).request('/fixture', { timeoutMs: 100, signal: external.signal }), null);
+      assert.ok(Date.now() - start >= 500);
+      console.log('BASELINE: stalled body ignored the 100ms request deadline with a caller signal, then resolved null after caller abort at ' + (Date.now() - start) + 'ms.');
+    } finally { clearTimeout(cancellation); }
+    start = Date.now();
+    await assert.rejects(
+      new newClient(config).request('/fixture', { timeoutMs: 100, signal: new AbortController().signal }),
+      { name: 'TimeoutError' }
+    );
+    console.log('FIXED: the same stalled body rejected with TimeoutError at ' + (Date.now() - start) + 'ms.');
+  } finally {
+    server.closeAllConnections();
+    await new Promise(resolve => server.close(resolve));
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });
+'@
+    $testPath=Join-Path $work 'baseline-test.cjs'
+    [IO.File]::WriteAllText($testPath,$test)
+    & node.exe $testPath
+    if ($LASTEXITCODE -ne 0) { throw 'Baseline API comparison failed.' }
+    $capture=Get-Content -LiteralPath (Join-Path $old 'screen_capture.ps1') -Raw
+    $begin=$capture.IndexOf('$logonUi = Get-Process')
+    $end=$capture.IndexOf('$virtualScreen', $begin)
+    if ($begin -lt 0 -or $end -lt 0) { throw 'Previous capture preflight not found.' }
+    $preflight=Join-Path $work 'guard-fixture.ps1'
+    [IO.File]::WriteAllText($preflight, "function Get-Process { return [pscustomobject]@{ SessionId = 999 } }" + [Environment]::NewLine + $capture.Substring($begin,$end-$begin) + [Environment]::NewLine + 'exit 101')
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $preflight
+    if ($LASTEXITCODE -ne 2) { throw "Unexpected baseline preflight result ($LASTEXITCODE)" }
+    Write-Output 'BASELINE: capture preflight returns exit 2 for a synthetic LogonUI in another Windows session. Test executes only the extracted guard.'
+} finally {
+    Stop-Transcript
+    if ($work -match '[\\/]dm-gap-baseline-[0-9a-f]{32}$' -and [IO.Path]::GetFullPath($work) -eq $work) { Remove-Item -LiteralPath $work -Recurse -Force }
+}
+
+Process ID: 11140
+PSVersion: 5.1.26100.10248
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.10248
+BuildVersion: 10.0.26100.10248
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+Transcript started, output file is C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\docs\testing\windows-heartbeat-screen-view-fixes\BASELINE_DIAGNOSTICS.txt
+PASS older 20261229-1443 distribution already implements overlap skipping and logs the warning.
+
+
+BASELINE: capture preflight returns exit 2 for a synthetic LogonUI in another Windows session. Test executes only the extracted guard.
+**********************
+Windows PowerShell transcript end
+End time: 20261231152513
+**********************

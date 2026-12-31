@@ -174,7 +174,7 @@ class DeviceScreenSessionController extends Controller
             ], Response::HTTP_FORBIDDEN);
         }
 
-        if ($session->status !== 'active') {
+        if ($session->status !== 'active' || ! $session->started_at) {
             return response()->json([
                 'message' => 'Screen session is not active.',
                 'continue' => false,
@@ -236,11 +236,17 @@ class DeviceScreenSessionController extends Controller
             ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        Storage::disk('local')->put($session->frameStoragePath(), $rawBytes);
+        if (! Storage::disk('local')->put($session->frameStoragePath(), $rawBytes)) {
+            return response()->json([
+                'message' => 'Screen frame could not be stored.',
+                'continue' => true,
+            ], Response::HTTP_SERVICE_UNAVAILABLE);
+        }
 
         $now = now();
+        $timestamps = (int) $session->frame_count === 0 ? ['first_frame_at' => $now] : [];
 
-        $session->update([
+        $session->update($timestamps + [
             'last_frame_at' => $now,
             'frame_count' => $session->frame_count + 1,
         ]);
@@ -285,7 +291,11 @@ class DeviceScreenSessionController extends Controller
 
         if ($session->isOpen()) {
             $session->loadMissing('requester');
-            $status = $reason === 'capture_failed' && $device->platform === 'android' ? 'failed' : 'ended';
+            $status = match ($reason) {
+                'capture_failed', 'indicator_unavailable', 'helper_unavailable', 'screen_authorization_lost' => 'failed',
+                'frame_stream_lost' => $device->platform === 'windows' ? 'failed' : 'ended',
+                default => 'ended',
+            };
             $session->closeSession($status, $reason);
 
             AuditLogger::log('screen.end', $session, [

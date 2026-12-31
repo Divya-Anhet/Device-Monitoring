@@ -37,6 +37,24 @@ val releaseSigningProps = loadReleaseSigning()
 fun escapeBuildConfigString(value: String): String =
     value.trim().trimEnd('/').replace("\\", "\\\\").replace("\"", "\\\"")
 
+val configuredApplicationId: String = (project.findProperty("RELEASE_APPLICATION_ID") as String?)
+    ?.takeIf { it.isNotBlank() }
+    ?: System.getenv("ANDROID_APPLICATION_ID")?.takeIf { it.isNotBlank() }
+    ?: "com.company.deviceagent"
+
+require(Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$").matches(configuredApplicationId)) {
+    "ANDROID_APPLICATION_ID / RELEASE_APPLICATION_ID must be a valid reverse-DNS Android package name."
+}
+
+val configuredAppName: String = (project.findProperty("RELEASE_APP_NAME") as String?)
+    ?.takeIf { it.isNotBlank() }
+    ?: System.getenv("ANDROID_APP_NAME")?.takeIf { it.isNotBlank() }
+    ?: "Device Agent"
+
+val requireReleaseSigning: Boolean = ((project.findProperty("REQUIRE_RELEASE_SIGNING") as String?)
+    ?: System.getenv("ANDROID_REQUIRE_RELEASE_SIGNING")
+    ?: "false").equals("true", ignoreCase = true)
+
 val debugServerUrl: String = (project.findProperty("SERVER_URL_DEBUG") as String?)
     ?.takeIf { it.isNotBlank() }
     ?: System.getenv("ANDROID_SERVER_URL_DEBUG")?.takeIf { it.isNotBlank() }
@@ -54,13 +72,14 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.company.deviceagent"
+        applicationId = configuredApplicationId
         minSdk = 26
         targetSdk = 34
         testInstrumentationRunner = providers.gradleProperty("QA_INSTRUMENTATION_RUNNER")
             .getOrElse("com.company.deviceagent.WebsiteBrowserInstrumentation")
         versionCode = 9
         versionName = "1.0.8"
+        manifestPlaceholders["appName"] = configuredAppName
     }
     buildFeatures {
         buildConfig = true
@@ -73,7 +92,13 @@ android {
                 storePassword = releaseSigningProps.getProperty("storePassword")
                 keyAlias = releaseSigningProps.getProperty("keyAlias")
                 keyPassword = releaseSigningProps.getProperty("keyPassword")
+                enableV1Signing = false
+                enableV2Signing = true
+                enableV3Signing = true
+                enableV4Signing = false
             }
+        } else if (requireReleaseSigning) {
+            error("Release signing is required (REQUIRE_RELEASE_SIGNING=true), but no authorized release keystore configuration was provided.")
         }
     }
     buildTypes {
@@ -82,6 +107,7 @@ android {
             buildConfigField("String", "SERVER_URL", "\"${escapeBuildConfigString(debugServerUrl)}\"")
         }
         release {
+            isDebuggable = false
             manifestPlaceholders["cleartext"] = "false"        // HTTPS mandatory in production
             buildConfigField("String", "SERVER_URL", "\"${escapeBuildConfigString(releaseServerUrl)}\"")
             isMinifyEnabled = false

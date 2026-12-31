@@ -1,0 +1,207 @@
+{
+    "build_id":  "20261231-0917-svc4-g20-g21",
+    "package_version":  "1.0.5",
+    "baseline_zip_sha256":  "847081B49105248BE452D3D8CB85E1F4EB6D63F837DE97FAF330D3617E51A8FC",
+    "service_source_sha256":  "C28712AED00C0C864BA695AEDAFF676F20B5E30BFE8DCA8C3C2F3E2FD5A5099E",
+    "service_exe_sha256":  "ED186FD8DF61E0A726F1C589C177D409C9DE74767D2F8B20C6EE2F33F7113D08",
+    "node_exe_sha256":  "14C768F33959DD5678C37BE4D8C31784F6821DEDD3B7FE49831858D6D1345623",
+    "node_version":  "v26.14.0",
+    "app_files":  [
+                      {
+                          "path":  "activity_helper.js",
+                          "sha256":  "50C457CB1474FD5A450BE3B7986467E22D875EC66DF8443DB48C4BF365A7EDEA"
+                      },
+                      {
+                          "path":  "activity_uploader.js",
+                          "sha256":  "E25C6FDC5FAFB727B3AB8DDA764398AB98F0B6BF67D09D57353276885F290E07"
+                      },
+                      {
+                          "path":  "agent.js",
+                          "sha256":  "C74F2E09979C6A5AF84BCD4B957276616644B6B7DC23C2D772309CF26FE8E1CB"
+                      },
+                      {
+                          "path":  "api.js",
+                          "sha256":  "D28D4A6F080AB76CE171A27B50051D6C74A238747CCB3C852AA0CB103CFC9C88"
+                      },
+                      {
+                          "path":  "app_deployer.js",
+                          "sha256":  "F8D6B285C4EBA0A4EB5FB3B68AA671F70640BC051CE7B6A45A1B3923EBF1A082"
+                      },
+                      {
+                          "path":  "app_scanner.js",
+                          "sha256":  "2ACC969E88B96EC95FBB8202B0C9C5361BF0ADDB8307D5BE3CAF29A969F48307"
+                      },
+                      {
+                          "path":  "build_config.json",
+                          "sha256":  "44E1CC133B7D08851411C78C867288085669A2984973D0D0B723235A40B1993E"
+                      },
+                      {
+                          "path":  "commands.js",
+                          "sha256":  "9D6197E180349DD352DC1CFD1DD7C3B86CFEA0A73D892363A13565798EEEFF33"
+                      },
+                      {
+                          "path":  "config.sample.json",
+                          "sha256":  "6196807AB7EFC724B92C023F135A429670FAAECC652334C6481201609EF91F1B"
+                      },
+                      {
+                          "path":  "date_helper.js",
+                          "sha256":  "5A64BAF5FA6E9FFC1AE32787A23B7BFD3A2097B59153F545E7A52103BE7223A3"
+                      },
+                      {
+                          "path":  "DeviceAgentService.exe",
+                          "sha256":  "ED186FD8DF61E0A726F1C589C177D409C9DE74767D2F8B20C6EE2F33F7113D08"
+                      },
+                      {
+                          "path":  "get_installed_apps.ps1",
+                          "sha256":  "85772FC8D96BE324318AA4DCD3BCD77A1E95EE702E22D0A186CCC8F98466A632"
+                      },
+                      {
+                          "path":  "heartbeat_loop.js",
+                          "sha256":  "84E5EC38AD528619F2A6F04A9469EF5ABBFA3E01ADFD56C3A0B1EB78535D683D"
+                      },
+                      {
+                          "path":  "INSTALL.txt",
+                          "sha256":  "CF86FCA48B62CC18F237B3D8637A11CBE7534841F1BDE6F072DB31AA91298F34"
+                      },
+                      {
+                          "path":  "ipc_bridge.js",
+                          "sha256":  "774CF02C13E05B8A4D90585594D57264E712EE83D59CB48F016C9B1E228496C3"
+                      },
+                      {
+                          "path":  "lock_manager.js",
+                          "sha256":  "A554FADA2F4A6CADCD1DBBA60308FEF1D4A6EB46BFA051B1D449196E22FD57D4"
+                      },
+                      {
+                          "path":  "lock_overlay.ps1",
+                          "sha256":  "535ABB8BDA0A39EC12AAA6254DD01774C392B82C53EACC758E74DA13D0551E04"
+                      },
+                      {
+                          "path":  "logger.js",
+                          "sha256":  "60E5792D6478109E7134BF2C26F47E45DAA1A852859B8EED2F86B807DA594B1B"
+                      },
+                      {
+                          "path":  "MONITORING_POLICY.txt",
+                          "sha256":  "1D60BC013D28747C8F410A83B06B047101D160B8059B220D98BFA2C1D0DCAAD2"
+                      },
+                      {
+                          "path":  "offline_unlock_crypto.js",
+                          "sha256":  "FEC8A17D83C3D321A01A822B63DCA8D6738766CA61D9426FF90FB876028EED89"
+                      },
+                      {
+                          "path":  "offline_unlock_queue.js",
+                          "sha256":  "FEC7F381B47A9D394AB28DB1F5CD826BCC134AD79C42D5296A5F3D98C0631B00"
+                      },
+                      {
+                          "path":  "package.json",
+                          "sha256":  "95E85926C3CE09E6360CB2ADB5987380D052A069F414A9F62C115AC2529E81ED"
+                      },
+                      {
+                          "path":  "package-lock.json",
+                          "sha256":  "2CAD99312C6C653561AB60D4954E5E331000721D5E82EC21F2E5029B8CFEECE8"
+                      },
+                      {
+                          "path":  "policy_manager.js",
+                          "sha256":  "6746C3805E0D3C5CA9E8D9F40506EC3D81CD83E23236F3A32304853C1A4E072D"
+                      },
+                      {
+                          "path":  "queue.js",
+                          "sha256":  "75D9B72A563EC83A25DF66D86A86194F2B82F860D7CE04746801F8B0A94A0DD2"
+                      },
+                      {
+                          "path":  "README.md",
+                          "sha256":  "7E00D6F9CA68BC18D1A2AAEA6BA5B15BBDB32BF50475D86BEF83D80A13F009DC"
+                      },
+                      {
+                          "path":  "remote_banner.ps1",
+                          "sha256":  "98E7D7B28D605A15CCDDC91D640F0269641F0098FBDFE65F2646A52DD074C7C0"
+                      },
+                      {
+                          "path":  "remote_consent.ps1",
+                          "sha256":  "D72A4FD80F5ADEF5AD463B89DA24A1C95C3BBD89F2A434408BB40BC702A75FB6"
+                      },
+                      {
+                          "path":  "remote_support.js",
+                          "sha256":  "B4CFB8AEAA41362E9231AC1A7A58213DF5C530DB0BC45C0EB9ECDE4734C6B802"
+                      },
+                      {
+                          "path":  "rustdesk_manager.js",
+                          "sha256":  "412274210608CF8E4B67D130563785F38CF5B7A44F6A8B7BDCB142E86BAB11B8"
+                      },
+                      {
+                          "path":  "screen_capture.ps1",
+                          "sha256":  "B8357808496ABEE2FEFAD0A04CE387464C545B6784A9F4F9AE5B262E7C2A79E1"
+                      },
+                      {
+                          "path":  "screen_consent.ps1",
+                          "sha256":  "B3B609DE256A7BF3A175E7C7A4FA46E8E96A32562F2A63CA72445F32CFE617B9"
+                      },
+                      {
+                          "path":  "screen_indicator.ps1",
+                          "sha256":  "40A9AF7CEFCB8963F0F82F280B75085C5115DA8D31899338A0F76A48B127F440"
+                      },
+                      {
+                          "path":  "screen_manager.js",
+                          "sha256":  "6DB460F235C5DB54AAD9E8A77964A451C09E0FBC3200127B4A371AB43873B9E4"
+                      },
+                      {
+                          "path":  "secret_store.js",
+                          "sha256":  "C44FE8CFFD8FCE721D1EFBA44EC6109D91C2C551837FB19D1A6B20B4270AB723"
+                      },
+                      {
+                          "path":  "server_config.js",
+                          "sha256":  "1E3E95DEFE8245E7502B07A93C64F3669A3A236D57F6E2A86DA255A1B8F84374"
+                      },
+                      {
+                          "path":  "service_screen_relay.js",
+                          "sha256":  "CB12FDB744DBA5E16EF91ACDA847E0521A3C5B40ACCE002BDB4F025C6B9A881F"
+                      },
+                      {
+                          "path":  "session_helper.ps1",
+                          "sha256":  "78527FE236D09276A3EDC4DE1EC0D92F4793A931F9AA503AF3FB3C4731702557"
+                      },
+                      {
+                          "path":  "session_helper_agent.js",
+                          "sha256":  "60A51F468889C2FCAEE316FE8EDE448FAEDD0E56861E1892568C2651A95A1E88"
+                      },
+                      {
+                          "path":  "session_monitor.js",
+                          "sha256":  "3A47D37E91D80F294050BBD1329B2A16AAC31E8BC4F22D385750AA1F36EBC7D6"
+                      },
+                      {
+                          "path":  "setup_server.js",
+                          "sha256":  "D9D67865792EE6C9EC457E9C493438A65A8BE3EFB1F2E2F153077F88E3C34A83"
+                      },
+                      {
+                          "path":  "single_instance.js",
+                          "sha256":  "6144AE079B942F0420AEA41AE5A4FC646C8727C6D69F02D272EA022186516B2A"
+                      },
+                      {
+                          "path":  "start-agent.bat",
+                          "sha256":  "91DE4CF9F638D04D05DD74B7D7CC0BE39C25D48F1AE8141AD5E678F26455C570"
+                      },
+                      {
+                          "path":  "stop-agent.bat",
+                          "sha256":  "68C5F8F3723B69C19FDB51B4D2B7323C7A5B9033350E265A13C649E4B504D78F"
+                      },
+                      {
+                          "path":  "sysinfo.js",
+                          "sha256":  "11FF6BA0B1FDE2D88CF0E44F2F0DD2094A504E26401E92B96952A43157F74783"
+                      },
+                      {
+                          "path":  "tray_icon.ps1",
+                          "sha256":  "23D9561CBD51179A13A6188C775901A36A61B07143B177772D29AB647B622F91"
+                      },
+                      {
+                          "path":  "website_policy.js",
+                          "sha256":  "9B2C5AAA0BC5451ADACC2C5F7D930883594E3F0695EEB72627B898E80C56E945"
+                      },
+                      {
+                          "path":  "website_policy_registry.js",
+                          "sha256":  "0BC81EED2F21BB5BFA4C453979B9504C43A6AEF1E94FDC54D3F2F52D154FDEA5"
+                      },
+                      {
+                          "path":  "window_tracker.js",
+                          "sha256":  "991F2BAC5C30F6284208C8B088035A6F8AF642C505CD75726438D9E3D2F91EFC"
+                      }
+                  ]
+}

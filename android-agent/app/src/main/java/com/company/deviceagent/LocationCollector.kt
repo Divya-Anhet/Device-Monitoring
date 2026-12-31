@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
+import android.os.Build
 import android.util.Log
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
@@ -46,7 +47,12 @@ object LocationCollector {
         }
 
         val lm = c.getSystemService(LocationManager::class.java) ?: return
-        val loc: Location = lm.getLastKnownLocation(LocationManager.FUSED_PROVIDER)
+        val fused = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching { lm.getLastKnownLocation(LocationManager.FUSED_PROVIDER) }.getOrNull()
+        } else {
+            null
+        }
+        val loc: Location = fused
             ?: lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)
             ?: lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
             ?: return

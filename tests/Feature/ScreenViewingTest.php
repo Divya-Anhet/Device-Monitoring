@@ -415,6 +415,58 @@ class ScreenViewingTest extends TestCase
         $this->assertStringContainsString('Approval timed out', $csvContent);
     }
 
+    public function test_windows_frame_progress_and_failed_first_frame_are_distinct_from_consent(): void
+    {
+        $token = 'dvt_windows_screen_frame_fixture';
+        $this->onlineDevice->update(['api_token_hash' => hash('sha256', $token)]);
+        $session = ScreenSession::create([
+            'device_id' => $this->onlineDevice->id,
+            'requested_by' => $this->admin->id,
+            'status' => 'requested',
+            'requires_consent' => true,
+            'requested_at' => now(),
+        ]);
+
+        $this->postRawFrame($token, $session, $this->sampleJpeg())->assertUnprocessable();
+        $this->withToken($token)
+            ->postJson(route('api.v1.devices.screen-sessions.respond', $session), ['allow' => true])
+            ->assertOk();
+        $this->actingAs($this->admin)->getJson(route('admin.screen-sessions.status', $session))
+            ->assertJsonPath('stream_state', 'waiting_for_frame')
+            ->assertJsonPath('first_frame_at', null);
+
+        $this->postRawFrame($token, $session, $this->sampleJpeg())->assertOk();
+        $first = $session->fresh()->first_frame_at;
+        $this->assertNotNull($first);
+        $this->travel(2)->seconds();
+        $this->postRawFrame($token, $session, $this->sampleJpeg())->assertOk();
+        $updated = $session->fresh();
+        $this->assertTrue($updated->first_frame_at->equalTo($first));
+        $this->assertTrue($updated->last_frame_at->greaterThan($first));
+        $this->getJson(route('admin.screen-sessions.status', $session))
+            ->assertJsonPath('stream_state', 'streaming')
+            ->assertJsonPath('frame_count', 2);
+        $this->get(route('admin.screen-sessions.frame', $session))->assertOk();
+        $this->get(route('admin.screen-sessions.show', $session))->assertOk()->assertSee('First Frame');
+        $this->postJson(route('admin.screen-sessions.stop', $session))->assertOk();
+        $this->postRawFrame($token, $session, $this->sampleJpeg())->assertUnprocessable();
+        $this->get(route('admin.screen-sessions.frame', $session))->assertNotFound();
+
+        $stalled = ScreenSession::create([
+            'device_id' => $this->onlineDevice->id,
+            'requested_by' => $this->admin->id,
+            'status' => 'active',
+            'requested_at' => now()->subSeconds(55),
+            'started_at' => now()->subSeconds(41),
+        ]);
+        $this->getJson(route('admin.screen-sessions.status', $stalled))
+            ->assertJsonPath('stream_state', 'interrupted')
+            ->assertJsonPath('has_frame', false);
+        $this->artisan('monitoring:maintain-screen-sessions')->assertSuccessful();
+        $this->assertSame('failed', $stalled->fresh()->status);
+        $this->assertSame('first_frame_timeout', $stalled->fresh()->end_reason);
+    }
+
     public function test_active_session_stays_alive_with_recent_heartbeat_or_frame_and_ends_past_platform_threshold(): void
     {
         // 1. Active session with no frames for 25s (> legacy 15s) MUST stay active if heartbeat is within 60s

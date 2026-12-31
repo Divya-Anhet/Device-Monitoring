@@ -2,7 +2,8 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { execFile } = require('child_process');
+const execFileAsync = require('util').promisify(execFile);
 const logger = require('./logger');
 
 const PROTECTED_AGENT_PACKAGES = new Set([
@@ -32,9 +33,9 @@ function verifyFileSha256(filePath, expectedSha256) {
   return actual;
 }
 
-function verifyAuthenticodeSignature(filePath) {
+async function verifyAuthenticodeSignature(filePath) {
   const ps = `$sig = Get-AuthenticodeSignature -LiteralPath '${filePath.replace(/'/g, "''")}'; if ($sig.Status -ne 'Valid') { Write-Error ("Invalid signature status: " + $sig.Status); exit 1 }`;
-  execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps], {
+  await execFileAsync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps], {
     stdio: 'pipe',
     windowsHide: true,
     timeout: 20000,
@@ -54,10 +55,10 @@ async function defaultDownloadFile(url, destPath) {
   fs.writeFileSync(destPath, buf);
 }
 
-function defaultRunInstaller(filePath, payload) {
+async function defaultRunInstaller(filePath, payload) {
   const ext = path.extname(filePath).toLowerCase();
   if (ext === '.msi') {
-    execFileSync('msiexec.exe', ['/i', filePath, '/qn', '/norestart'], {
+    await execFileAsync('msiexec.exe', ['/i', filePath, '/qn', '/norestart'], {
       stdio: 'pipe',
       windowsHide: true,
       timeout: 300000,
@@ -67,25 +68,25 @@ function defaultRunInstaller(filePath, payload) {
   const args = typeof payload.silent_args === 'string' && payload.silent_args.trim()
     ? payload.silent_args.trim().split(/\s+/)
     : ['/S'];
-  execFileSync(filePath, args, {
+  await execFileAsync(filePath, args, {
     stdio: 'pipe',
     windowsHide: true,
     timeout: 300000,
   });
 }
 
-function defaultRunUninstaller(payload) {
+async function defaultRunUninstaller(payload) {
   const pkgId = String(payload.package_id || '').trim();
   if (!pkgId) throw new Error('Missing package_id');
   if (/^\{[0-9a-fA-F-]{36}\}$/.test(pkgId)) {
-    execFileSync('msiexec.exe', ['/x', pkgId, '/qn', '/norestart'], {
+    await execFileAsync('msiexec.exe', ['/x', pkgId, '/qn', '/norestart'], {
       stdio: 'pipe',
       windowsHide: true,
       timeout: 300000,
     });
     return;
   }
-  execFileSync('winget.exe', ['uninstall', '--id', pkgId, '--silent', '--accept-source-agreements'], {
+  await execFileAsync('winget.exe', ['uninstall', '--id', pkgId, '--silent', '--accept-source-agreements'], {
     stdio: 'pipe',
     windowsHide: true,
     timeout: 300000,
@@ -115,8 +116,8 @@ async function installManagedApp(payload, options = {}) {
   try {
     await downloadFn(payload.download_url, filePath);
     verifyFileSha256(filePath, payload.sha256);
-    verifySigFn(filePath);
-    runInstallerFn(filePath, payload);
+    await verifySigFn(filePath);
+    await runInstallerFn(filePath, payload);
     logger.info(`Installed managed app [${payload.name || payload.package_id}]`);
   } finally {
     if (!options.downloadDir) {
@@ -133,7 +134,7 @@ async function uninstallManagedApp(payload, options = {}) {
     throw new Error('Uninstalling the monitoring agent is forbidden');
   }
   const runUninstallerFn = options.runUninstallerFn || defaultRunUninstaller;
-  runUninstallerFn(payload);
+  await runUninstallerFn(payload);
   logger.info(`Uninstalled managed app [${payload.name || payload.package_id}]`);
 }
 

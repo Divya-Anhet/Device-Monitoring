@@ -36,6 +36,9 @@
                     <option value="0" @selected(! ($policySettings[$key] ?? false))>Off</option>
                     <option value="1" @selected($policySettings[$key] ?? false)>On</option>
                 </select>
+                @if ($key === 'disable_usb_data')
+                    <span class="mt-1 block text-xs text-slate-600">Requires device hardware/HAL support. Unsupported devices report noncompliant rather than enforced.</span>
+                @endif
             </label>
         @endforeach
         @foreach ([

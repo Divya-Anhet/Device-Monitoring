@@ -57,6 +57,8 @@ class SessionHelperAgent {
     this.screenConsentResponses = new Map();
     this.screenFrameId = 0;
     this.pendingScreenFrame = null;
+    this.screenLease = null;
+    this.leasedScreenSession = null;
 
     this.screenManager = new ScreenManager({
       baseDir: this.baseDir,
@@ -75,10 +77,13 @@ class SessionHelperAgent {
           if (this.screenConsentResponses.size > 128) this.screenConsentResponses.delete(this.screenConsentResponses.keys().next().value);
           this.send(response);
         },
-        uploadScreenFrame: (sessionId, frameBuffer) => new Promise((resolve, reject) => {
+        uploadScreenFrame: (sessionId, frameBuffer, signal) => new Promise((resolve, reject) => {
           const frameId = ++this.screenFrameId;
+          const cancel = () => finish({});
           const finish = (result) => {
+            if (this.pendingScreenFrame?.frameId !== frameId) return;
             clearTimeout(timer);
+            signal?.removeEventListener('abort', cancel);
             this.pendingScreenFrame = null;
             if (result.http_status >= 200 && result.http_status < 300) {
               resolve({ httpStatus: result.http_status, continue: result.continue, frame_count: result.frame_count });
@@ -92,6 +97,8 @@ class SessionHelperAgent {
           const timer = setTimeout(() => finish({}), 12000);
           timer.unref();
           this.pendingScreenFrame = { sessionId, frameId, finish };
+          if (signal?.aborted) return cancel();
+          signal?.addEventListener('abort', cancel, { once: true });
           if (!this.send({
             type: 'screen_frame',
             session_id: this.sessionId,
@@ -113,7 +120,7 @@ class SessionHelperAgent {
   }
 
   send(obj) {
-    if (!this.socket || this.socket.destroyed) return false;
+    if (!this.socket || this.socket.destroyed || this.socket.writableLength > 2 * 1024 * 1024) return false;
     try {
       this.socket.write(JSON.stringify(obj) + '\n');
       return true;
@@ -289,8 +296,15 @@ class SessionHelperAgent {
     }
   }
 
+  clearScreenDirective() {
+    clearTimeout(this.screenLease);
+    this.screenLease = null;
+    this.leasedScreenSession = null;
+    return this.screenManager.handleHeartbeat(null);
+  }
+
   handleDirective(msg) {
-    if (!msg || typeof msg !== 'object') return;
+    if (!msg || typeof msg !== 'object' || (msg.session_id && msg.session_id !== this.sessionId)) return;
     switch (msg.type) {
       case 'lock':
         this.spawnLockOverlay(msg);
@@ -306,6 +320,14 @@ class SessionHelperAgent {
         }
         break;
       case 'screen_request': {
+        if (Number.isFinite(msg.lease_ms) && msg.lease_ms > 0) {
+          clearTimeout(this.screenLease);
+          this.leasedScreenSession = msg.screen_session_id;
+          this.screenLease = setTimeout(() => {
+            this.clearScreenDirective().catch(() => {});
+          }, Math.min(15000, msg.lease_ms));
+          this.screenLease.unref();
+        }
         const response = this.screenConsentResponses.get(msg.screen_session_id);
         if (msg.status === 'requested' && response) {
           this.send(response);
@@ -327,7 +349,8 @@ class SessionHelperAgent {
         break;
       }
       case 'screen_stop':
-        return this.screenManager.handleHeartbeat(null);
+        if (msg.screen_session_id && this.leasedScreenSession && msg.screen_session_id !== this.leasedScreenSession) break;
+        return this.clearScreenDirective();
       case 'remote_consent_request':
         this.handleRemoteConsentRequest(msg);
         break;
@@ -453,13 +476,16 @@ class SessionHelperAgent {
     rl.on('line', (line) => {
       try {
         const msg = JSON.parse(line);
-        this.handleDirective(msg);
+        Promise.resolve(this.handleDirective(msg)).catch(() => logger.warn('Helper directive failed', { type: msg.type }));
       } catch {}
     });
 
     sock.on('error', () => {});
     sock.on('close', () => {
-      if (this.socket === sock) this.socket = null;
+      if (this.socket === sock) {
+        this.socket = null;
+        this.clearScreenDirective().catch(() => {});
+      }
       if (!this.stopping) {
         setTimeout(() => this.connectPipe(), 1500);
       }
@@ -508,7 +534,8 @@ class SessionHelperAgent {
     this.sessionMonitor = new SessionMonitor((eventType, user, extra) => {
       if (eventType === 'lock' || eventType === 'logout') {
         this.isSessionLocked = true;
-        this.screenManager.handleHeartbeat(null);
+        this.screenManager.stopStreaming('lock_active', true).catch(() => {});
+        this.clearScreenDirective().catch(() => {});
       }
       if (eventType === 'unlock' || eventType === 'login') this.isSessionLocked = false;
       if (user) this.username = user;
@@ -526,6 +553,7 @@ class SessionHelperAgent {
 
   stop() {
     this.stopping = true;
+    this.clearScreenDirective().catch(() => {});
     this.closeCurrentActivity(new Date());
     this.stopLockOverlay();
     this.stopRemoteBanner();

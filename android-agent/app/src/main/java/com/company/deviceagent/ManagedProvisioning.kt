@@ -21,8 +21,10 @@ object ManagedProvisioning {
             && url.query == null && url.fragment == null && url == expected
     }
 
+    private const val FULLY_MANAGED_MODE = 1 // DevicePolicyManager.PROVISIONING_MODE_FULLY_MANAGED_DEVICE (API 29+)
+
     fun canSelectFullyManaged(allowedModes: List<Int>?) =
-        allowedModes?.contains(DevicePolicyManager.PROVISIONING_MODE_FULLY_MANAGED_DEVICE) == true
+        allowedModes?.contains(FULLY_MANAGED_MODE) == true
 
     fun registration(context: Context, token: String, server: String): JSONObject {
         val ticketError = "Enter the 15-minute management ticket issued by IT."

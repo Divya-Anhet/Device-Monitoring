@@ -26,14 +26,12 @@ object RustDeskHelper {
 
     fun showActiveSessionNotification(context: Context, adminName: String) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val ch = NotificationChannel(
-                REMOTE_NOTIF_CHANNEL,
-                "Remote Support Session",
-                NotificationManager.IMPORTANCE_HIGH
-            )
-            nm.createNotificationChannel(ch)
-        }
+        val ch = NotificationChannel(
+            REMOTE_NOTIF_CHANNEL,
+            "Remote Support Session",
+            NotificationManager.IMPORTANCE_HIGH
+        )
+        nm.createNotificationChannel(ch)
         val n = Notification.Builder(context, REMOTE_NOTIF_CHANNEL)
             .setContentTitle("Remote support session active")
             .setContentText("Remote support session active by $adminName")

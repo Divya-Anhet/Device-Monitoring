@@ -70,13 +70,13 @@
                     <span
                         class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset"
                         :class="{
-                            'bg-amber-50 text-amber-700 ring-amber-600/20': ['requested', 'awaiting_consent'].includes(state.status),
-                            'bg-emerald-50 text-emerald-700 ring-emerald-600/20': state.status === 'active',
+                            'bg-amber-50 text-amber-700 ring-amber-600/20': ['requested', 'awaiting_consent'].includes(state.status) || (state.status === 'active' && streamLabel() !== 'Viewing'),
+                            'bg-emerald-50 text-emerald-700 ring-emerald-600/20': streamLabel() === 'Viewing',
                             'bg-rose-50 text-rose-700 ring-rose-600/20': state.status === 'denied' || state.status === 'failed',
                             'bg-orange-50 text-orange-700 ring-orange-600/20': state.status === 'expired',
                             'bg-slate-100 text-slate-700 ring-slate-600/20': state.status === 'ended',
                         }"
-                        x-text="state.status_label"
+                        x-text="streamLabel()"
                     >{{ $session->status_label }}</span>
                 </div>
                 <p class="mt-1 text-sm text-slate-500">
@@ -86,7 +86,9 @@
             </div>
 
             <div class="text-xs text-slate-500 sm:text-right">
-                <span class="block text-slate-400">Last Frame</span>
+                <span class="block text-slate-400">First Frame</span>
+                <span class="font-mono text-slate-700" x-text="state.first_frame_at_formatted || '—'">{{ $initialStatus['first_frame_at_formatted'] ?? '—' }}</span>
+                <span class="mt-1 block text-slate-400">Last Frame</span>
                 <span class="font-mono text-slate-700" x-text="state.last_frame_at_formatted || '—'">{{ $initialStatus['last_frame_at_formatted'] ?? '—' }}</span>
             </div>
         </div>
@@ -96,6 +98,8 @@
             <img
                 x-show="state.status === 'active' && frameSrc"
                 :src="frameSrc"
+                x-on:load="displayed = Boolean(frameSrc)"
+                x-on:error="frameError()"
                 alt="Live employee workstation view"
                 class="w-full h-auto max-h-[75vh] object-contain mx-auto"
                 style="display: none;"
@@ -105,8 +109,10 @@
                 x-show="state.status === 'active' && !frameSrc"
                 class="p-10 text-center text-slate-300 space-y-2"
             >
-                <div class="h-8 w-8 mx-auto rounded-full border-2 border-indigo-400 border-t-transparent animate-spin"></div>
-                <p class="text-sm font-medium">Session active. Waiting for first screen frame...</p>
+                <p class="text-sm font-medium" x-text="streamLabel()">{{ $initialStatus['status_label'] }}</p>
+                <p x-show="streamLabel() === 'Stream interrupted'" class="text-xs text-slate-400">
+                    Check whether the device is online and its employee session is unlocked. Stop the session and request fresh approval if viewing does not recover.
+                </p>
             </div>
 
             <div
@@ -142,7 +148,7 @@
                 @if (! in_array($session->status, ['ended', 'failed'])) style="display: none;" @endif
                 class="p-10 text-center text-slate-200 space-y-2"
             >
-                <h2 class="text-base font-semibold">Session Ended</h2>
+                <h2 class="text-base font-semibold" x-text="state.status === 'failed' ? 'Screen viewing failed' : 'Session ended'">{{ $initialStatus['status_label'] }}</h2>
                 <p class="text-xs text-slate-400" x-text="state.end_reason_label ? 'Reason: ' + state.end_reason_label : 'The screen viewing session has finished.'">
                     {{ $session->end_reason_label ? 'Reason: ' . $session->end_reason_label : 'The screen viewing session has finished.' }}
                 </p>
@@ -154,67 +160,118 @@
         function screenSessionViewer(initialState, statusUrl, frameUrl, frameIntervalMs) {
             return {
                 state: initialState,
-                frameSrc: initialState.has_frame && initialState.status === 'active' ? `${frameUrl}?t=${Date.now()}` : null,
+                frameSrc: null,
+                frameVersion: null,
+                displayed: false,
+                interrupted: false,
                 statusTimer: null,
                 frameTimer: null,
-                isLoadingFrame: false,
+                statusRequest: null,
+                frameRequest: null,
+                disposed: false,
                 isOpen() {
                     return ['requested', 'awaiting_consent', 'active'].includes(this.state.status);
+                },
+                streamLabel() {
+                    if (this.state.status !== 'active') return this.state.status_label;
+                    if (this.interrupted || this.state.stream_state === 'interrupted') return 'Stream interrupted';
+                    return this.displayed ? 'Viewing' : 'Consent granted, waiting for first frame';
                 },
                 formatSeconds(sec) {
                     if (sec === null || sec === undefined) return '—';
                     const m = Math.floor(sec / 60);
                     const s = sec % 60;
-                    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+                    return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+                },
+                clearFrame() {
+                    if (this.frameSrc) URL.revokeObjectURL(this.frameSrc);
+                    this.frameSrc = null;
+                    this.frameVersion = null;
+                    this.displayed = false;
                 },
                 async pollStatus() {
-                    if (document.hidden) return;
+                    if (document.hidden || this.disposed || this.statusRequest) return;
+                    const request = new AbortController();
+                    this.statusRequest = request;
+                    const timer = setTimeout(() => request.abort(), 5000);
                     try {
                         const res = await fetch(statusUrl, {
-                            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                            headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
                             credentials: 'same-origin',
+                            cache: 'no-store',
+                            signal: request.signal,
                         });
-                        if (res.ok) {
-                            this.state = await res.json();
-                            if (!this.isOpen()) {
-                                this.stop();
-                                this.frameSrc = null;
-                            } else if (this.state.status === 'active' && !this.frameSrc && this.state.has_frame) {
-                                this.loadNextFrame();
-                            }
+                        if (!res.ok) throw new Error('Status unavailable');
+                        const state = await res.json();
+                        if (this.disposed) return;
+                        this.state = state;
+                        this.interrupted = false;
+                        if (!this.isOpen()) {
+                            this.stop();
+                        } else if (state.stream_state !== 'streaming') {
+                            this.frameRequest?.abort();
+                            this.clearFrame();
+                        } else {
+                            void this.loadNextFrame();
                         }
-                    } catch (e) {}
+                    } catch {
+                        if (this.disposed) return;
+                        this.interrupted = true;
+                        this.frameRequest?.abort();
+                        this.clearFrame();
+                    } finally {
+                        clearTimeout(timer);
+                        this.statusRequest = null;
+                    }
                 },
-                loadNextFrame() {
-                    if (document.hidden || this.state.status !== 'active' || this.isLoadingFrame) return;
-                    this.isLoadingFrame = true;
-                    const nextUrl = `${frameUrl}?t=${Date.now()}`;
-                    const preloader = new Image();
-                    preloader.onload = () => {
-                        if (this.state.status === 'active') {
-                            this.frameSrc = nextUrl;
+                async loadNextFrame() {
+                    if (document.hidden || this.disposed || this.interrupted || this.frameRequest ||
+                        this.state.stream_state !== 'streaming' || !this.state.has_frame ||
+                        this.frameVersion === this.state.frame_count) return;
+                    const request = new AbortController();
+                    this.frameRequest = request;
+                    const wantedVersion = this.state.frame_count;
+                    const timer = setTimeout(() => request.abort(), 5000);
+                    try {
+                        const res = await fetch(frameUrl, {
+                            cache: 'no-store', credentials: 'same-origin', signal: request.signal,
+                        });
+                        if (!res.ok || !res.headers.get('content-type')?.startsWith('image/jpeg')) {
+                            throw new Error('Frame unavailable');
                         }
-                        this.isLoadingFrame = false;
-                    };
-                    preloader.onerror = () => {
-                        this.isLoadingFrame = false;
-                    };
-                    preloader.src = nextUrl;
+                        const blob = await res.blob();
+                        if (this.disposed || request.signal.aborted || this.state.stream_state !== 'streaming') return;
+                        if (!blob.size) throw new Error('Empty frame');
+                        if (this.frameSrc) URL.revokeObjectURL(this.frameSrc);
+                        this.frameVersion = wantedVersion;
+                        this.frameSrc = URL.createObjectURL(blob);
+                    } catch {
+                        if (!this.disposed && this.state.stream_state === 'streaming') {
+                            this.interrupted = true;
+                            this.clearFrame();
+                        }
+                    } finally {
+                        clearTimeout(timer);
+                        this.frameRequest = null;
+                    }
+                },
+                frameError() {
+                    this.interrupted = true;
+                    this.clearFrame();
                 },
                 start() {
                     if (!this.isOpen()) return;
                     this.statusTimer = setInterval(() => this.pollStatus(), 2000);
                     this.frameTimer = setInterval(() => this.loadNextFrame(), Math.max(500, frameIntervalMs || 2000));
+                    void this.pollStatus();
                 },
                 stop() {
-                    if (this.statusTimer) {
-                        clearInterval(this.statusTimer);
-                        this.statusTimer = null;
-                    }
-                    if (this.frameTimer) {
-                        clearInterval(this.frameTimer);
-                        this.frameTimer = null;
-                    }
+                    this.disposed = true;
+                    clearInterval(this.statusTimer);
+                    clearInterval(this.frameTimer);
+                    this.statusRequest?.abort();
+                    this.frameRequest?.abort();
+                    this.clearFrame();
                 },
                 destroy() {
                     this.stop();

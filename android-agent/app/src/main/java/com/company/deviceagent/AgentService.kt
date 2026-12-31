@@ -505,7 +505,13 @@ class AgentService : Service() {
                         Events.enqueue("idle_start")
                     }
                 }
-                Intent.ACTION_USER_PRESENT -> unlocked()
+                Intent.ACTION_USER_PRESENT -> {
+                    unlocked()
+                    if (Store.hasManagedEnrollment && ManagedKiosk.hasPendingUnlockActivation()) {
+                        Log.i(TAG, "Device unlocked while kiosk activation pending -> waking sync loop")
+                        wakeupChannel.trySend(Unit)
+                    }
+                }
                 Intent.ACTION_SCREEN_ON ->
                     if (!getSystemService(KeyguardManager::class.java).isKeyguardLocked) unlocked()
                 Intent.ACTION_SHUTDOWN -> Events.enqueue("logout")

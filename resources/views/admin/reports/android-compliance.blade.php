@@ -24,7 +24,7 @@
                     <label class="block text-xs font-medium text-slate-700">Status</label>
                     <select name="status" class="mt-1 block w-full rounded-lg border-slate-300 py-1.5 text-sm">
                         <option value="">All</option>
-                        @foreach(['compliant', 'noncompliant', 'pending', 'dispatched', 'unsupported', 'offline', 'stale_enforcement', 'agent_update_required', 'kiosk_exited', 'kiosk_deactivation_pending', 'unassigned'] as $st)
+                        @foreach(['compliant', 'noncompliant', 'waiting_for_unlock', 'pending', 'dispatched', 'unsupported', 'offline', 'stale_enforcement', 'agent_update_required', 'kiosk_exited', 'kiosk_deactivation_pending', 'unassigned'] as $st)
                             <option value="{{ $st }}" {{ request('status') === $st ? 'selected' : '' }}>{{ $st }}</option>
                         @endforeach
                     </select>
@@ -58,6 +58,9 @@
                                 <td class="px-6 py-4">
                                     <div class="font-medium text-slate-900">{{ $row->device_name }}</div>
                                     <div class="text-xs text-slate-500">{{ $row->device_uid }}</div>
+                                    @if ($row->usb_data_signaling === false)
+                                        <div class="mt-1 text-xs font-medium text-amber-800">USB data restriction: Unsupported by hardware</div>
+                                    @endif
                                 </td>
                                 <td class="px-6 py-4 text-xs">#{{ $row->desired_policy_id ?? '-' }} v{{ $row->desired_version ?? '-' }}</td>
                                 <td class="px-6 py-4 text-xs font-semibold">{{ $row->status }}</td>

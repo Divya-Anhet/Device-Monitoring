@@ -4,8 +4,14 @@ const logger = require('./logger');
 const { formatDateTime } = require('./date_helper');
 const { normalizeActivity } = require('./activity_helper');
 
-const DEFAULT_QUEUE_FILE = path.join(__dirname, 'offline_queue.json');
-const DEFAULT_REJECTED_FILE = path.join(__dirname, 'rejected_activities.json');
+// Fresh service installs opt into protected activity storage. Existing
+// installations continue reading the queue beside the application.
+const serviceDataDir = process.argv.includes('--service') && process.env.DEVICE_MONITORING_DATA_DIR;
+const queueDir = serviceDataDir && fs.existsSync(path.join(serviceDataDir, 'state-layout-v1'))
+  ? serviceDataDir
+  : __dirname;
+const DEFAULT_QUEUE_FILE = path.join(queueDir, 'offline_queue.json');
+const DEFAULT_REJECTED_FILE = path.join(queueDir, 'rejected_activities.json');
 
 class ActivityQueue {
   constructor(options = {}) {

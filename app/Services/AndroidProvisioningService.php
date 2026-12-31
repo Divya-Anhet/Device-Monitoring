@@ -49,8 +49,9 @@ class AndroidProvisioningService
         } elseif (! is_string($checksum) || preg_match('/^[A-Za-z0-9_-]{43}$/D', $checksum) !== 1) {
             $issues[] = 'ANDROID_AGENT_SIGNATURE_CHECKSUM must be an unpadded Base64URL SHA-256 certificate checksum.';
         }
-        if (config('monitoring.android.package', 'com.company.deviceagent') !== 'com.company.deviceagent') {
-            $issues[] = 'Configure the published Custom DPC package as com.company.deviceagent.';
+        $package = (string) config('monitoring.android.package', 'com.company.deviceagent');
+        if ($package === '' || strlen($package) > 191 || preg_match('/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/D', $package) !== 1) {
+            $issues[] = 'Set ANDROID_AGENT_PACKAGE to a valid reverse-DNS Android Custom DPC package name.';
         }
 
         return $issues;

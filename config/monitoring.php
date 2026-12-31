@@ -52,7 +52,7 @@ return [
         'audit_token' => env('RUSTDESK_AUDIT_TOKEN'),
     ],
     'android' => [
-        'package' => 'com.company.deviceagent',
+        'package' => env('ANDROID_AGENT_PACKAGE', 'com.company.deviceagent'),
         'apk_url' => env('ANDROID_AGENT_APK_URL'),
         'signature_checksum' => env('ANDROID_AGENT_SIGNATURE_CHECKSUM'),
         'show_provisioning_qr' => (bool) env('ANDROID_SHOW_PROVISIONING_QR', false),

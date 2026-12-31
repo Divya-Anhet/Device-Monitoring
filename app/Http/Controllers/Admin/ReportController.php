@@ -700,6 +700,8 @@ class ReportController extends Controller
                     'management_sync_at' => $compliance['last_seen'],
                     'runtime_permissions_applied' => $observed['runtime_permissions_applied'] ?? null,
                     'application_rules_applied' => $observed['application_rules_applied'] ?? null,
+                    'usb_data_signaling' => $compliance['capabilities']['usb_data_signaling'] ?? null,
+                    'usb_data_unsupported' => $compliance['usb_data_unsupported'] ?? false,
                     'errors' => is_array($errors) ? implode('; ', $errors) : '',
                     'last_result_at' => $compliance['last_result_at'],
                 ];

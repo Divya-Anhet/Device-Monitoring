@@ -1,9 +1,8 @@
 const fs = require('fs');
-const fsPromises = fs.promises;
-const os = require('os');
 const path = require('path');
 const readline = require('readline');
-const { spawn } = require('child_process');
+const { spawn, execFile } = require('child_process');
+const { MAX_JPEG_BYTES } = require('./service_screen_relay');
 const logger = require('./logger');
 
 class ScreenManager {
@@ -23,7 +22,7 @@ class ScreenManager {
     // Dependency hooks for deterministic unit tests
     this.spawnConsentFn = options.spawnConsentFn || ((adminName, timeout, canRemember) => this.defaultSpawnConsent(adminName, timeout, canRemember));
     this.spawnIndicatorFn = options.spawnIndicatorFn || ((adminName, onStop) => this.defaultSpawnIndicator(adminName, onStop));
-    this.captureFrameFn = options.captureFrameFn || ((sessionId) => this.defaultCaptureFrame(sessionId));
+    this.captureFrameFn = options.captureFrameFn || ((sessionId, signal) => this.defaultCaptureFrame(sessionId, signal));
     this.killProcessFn = options.killProcessFn || ((proc) => this.defaultKillProcess(proc));
     this.setIntervalFn = options.setIntervalFn || setInterval;
     this.clearIntervalFn = options.clearIntervalFn || clearInterval;
@@ -43,6 +42,8 @@ class ScreenManager {
     this.maxDurationTimer = null;
     this.indicatorProcess = null;
     this.isCapturing = false;
+    this.streamController = null;
+    this.lastFrameAt = null;
   }
 
   defaultKillProcess(proc) {
@@ -124,8 +125,9 @@ class ScreenManager {
         '-AdminName',
         adminName || 'Administrator',
       ],
-      { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }
+      { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }
     );
+    child.stdin.on('error', () => {});
 
     const rl = readline.createInterface({ input: child.stdout, terminal: false });
     child.ready = new Promise((resolve) => {
@@ -147,82 +149,31 @@ class ScreenManager {
     return child;
   }
 
-  defaultCaptureFrame(sessionId) {
-    return new Promise((resolve) => {
-      if (this.isMockMode) {
-        // Minimal valid JPEG SOI + EOI header for mock mode testing
-        return resolve(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9]));
-      }
-
-      const startedAt = Date.now();
-      const tmpFile = path.join(os.tmpdir(), `screen-frame-${sessionId}-${startedAt}-${Math.random().toString(36).slice(2, 7)}.jpg`);
-      const child = spawn(
-        'powershell.exe',
-        [
-          '-NoProfile',
-          '-ExecutionPolicy',
-          'Bypass',
-          '-WindowStyle',
-          'Hidden',
-          '-File',
-          this.captureScript,
-          '-OutputPath',
-          tmpFile,
-        ],
-        { stdio: ['ignore', 'ignore', 'ignore'], windowsHide: true }
-      );
-
-      let settled = false;
-      const cleanupTemp = () => {
-        fsPromises.unlink(tmpFile).catch(() => {});
-      };
-
-      const finish = (buf) => {
-        if (settled) return;
-        settled = true;
-        this.clearTimeoutFn(timer);
-        resolve(buf);
-      };
-
-      const timer = this.setTimeoutFn(() => {
-        if (settled) return;
-        const durationMs = Date.now() - startedAt;
-        logger.error(`Screen capture timed out after ${durationMs}ms for session #${sessionId}; killing capture process`);
-        this.killProcessFn(child);
-        cleanupTemp();
-        finish(null);
-      }, this.captureTimeoutMs);
-
-      child.on('close', async (code) => {
-        if (settled) {
-          cleanupTemp();
-          return;
+  defaultCaptureFrame(sessionId, signal) {
+    if (this.isMockMode) return Promise.resolve(Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+    return new Promise(resolve => {
+      execFile('powershell.exe', [
+        '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
+        '-STA', '-File', this.captureScript,
+      ], {
+        windowsHide: true,
+        timeout: this.captureTimeoutMs,
+        maxBuffer: Math.ceil(MAX_JPEG_BYTES / 3) * 4 + 1024,
+        signal,
+      }, (error, stdout) => {
+        if (signal.aborted) return resolve(null);
+        if (error) {
+          logger.warn('Screen capture did not return a frame', {
+            session_id: sessionId,
+            exit_code: Number.isInteger(error.code) ? error.code : null,
+            timed_out: Boolean(error.killed),
+          });
+          return resolve(null);
         }
-        try {
-          if (code === 0) {
-            const bytes = await fsPromises.readFile(tmpFile).catch(() => null);
-            if (!bytes || bytes.length === 0) {
-              logger.warn(`Screen capture produced empty file for session #${sessionId} in ${Date.now() - startedAt}ms`);
-              finish(null);
-            } else {
-              finish(bytes);
-            }
-          } else {
-            logger.warn(`Screen capture exited with code ${code} for session #${sessionId} in ${Date.now() - startedAt}ms`);
-            finish(null);
-          }
-        } catch (err) {
-          logger.error(`Screen capture read failed for session #${sessionId}: ${err?.message || err}`);
-          finish(null);
-        } finally {
-          cleanupTemp();
-        }
-      });
-
-      child.on('error', (err) => {
-        logger.error(`Screen capture spawn error for session #${sessionId}: ${err?.message || err}`);
-        cleanupTemp();
-        finish(null);
+        const bytes = Buffer.from(stdout.trim(), 'base64');
+        const valid = bytes.length >= 4 && bytes.length <= MAX_JPEG_BYTES &&
+          bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
+        resolve(valid ? bytes : null);
       });
     });
   }
@@ -255,6 +206,7 @@ class ScreenManager {
     const sessionId = screenSession?.id;
     if (this.promptingSessionId && (this.promptingSessionId !== sessionId || screenSession?.status !== 'requested' || this.isLockActive())) {
       this.promptingSessionId = null;
+      this.consentAttempt?.cancel.abort();
       this.consentAttempt = null;
       if (this.consentProcess) this.killProcessFn(this.consentProcess);
     }
@@ -282,7 +234,7 @@ class ScreenManager {
       }
 
       this.promptingSessionId = screenSession.id;
-      const attempt = {};
+      const attempt = { cancel: new AbortController() };
       this.consentAttempt = attempt;
       try {
         const scope = screenSession.approval_scope;
@@ -303,7 +255,10 @@ class ScreenManager {
 
         if (decision === true || decision === 'remember') {
           const mode = adminBypass ? 'admin_bypass' : (standingApproval ? 'standing' : 'interactive');
-          await this.api.respondScreenSession(screenSession.id, true, mode);
+          // Service capture still waits for the server's active heartbeat.
+          if (this.waitForActiveHeartbeat) this.approvedSessionIds.add(screenSession.id);
+          const result = await this.api.respondScreenSession(screenSession.id, true, mode, attempt.cancel.signal);
+          if (attempt.cancel.signal.aborted || (result?.status && result.status !== 'active')) return;
           this.approvedSessionIds.add(screenSession.id);
           if (decision === 'remember' && validScope) this.saveStandingApproval(validScope);
           if (!this.waitForActiveHeartbeat) {
@@ -353,6 +308,9 @@ class ScreenManager {
       this.cleanupLocalStream();
     }
 
+    const stream = new AbortController();
+    this.streamController = stream;
+    this.lastFrameAt = Date.now();
     this.activeSessionId = screenSession.id;
     this.activeApprovalScope = approvalScope;
     const frameIntervalMs = Math.max(1, Number(screenSession.frame_interval || 2)) * 1000;
@@ -360,9 +318,15 @@ class ScreenManager {
 
     logger.info(`Starting authorized screen viewing stream for session #${screenSession.id}`);
 
-    const indicator = this.spawnIndicatorFn(screenSession.requested_by_name, () => {
-      this.handleEmployeeStop(screenSession.id);
-    });
+    let indicator;
+    try {
+      indicator = this.spawnIndicatorFn(screenSession.requested_by_name, () => {
+        this.handleEmployeeStop(screenSession.id);
+      });
+    } catch {
+      await this.stopStreaming('indicator_unavailable', true);
+      return;
+    }
     this.indicatorProcess = indicator;
     const endIfIndicatorClosed = () => {
       if (this.indicatorProcess === indicator && this.activeSessionId === screenSession.id) {
@@ -373,14 +337,18 @@ class ScreenManager {
     indicator?.once?.('error', endIfIndicatorClosed);
 
     const indicatorReady = indicator && (indicator.ready === undefined || await indicator.ready);
-    if (this.activeSessionId !== screenSession.id) return;
+    if (stream.signal.aborted) return;
     if (!indicatorReady) {
       await this.stopStreaming('indicator_unavailable', true);
       return;
     }
 
     this.streamTimer = this.setIntervalFn(() => {
-      this.captureAndUpload(screenSession.id);
+      if (Date.now() - this.lastFrameAt >= 25000) {
+        void this.stopStreaming('frame_stream_lost', true);
+      } else {
+        void this.captureAndUpload(screenSession.id);
+      }
     }, frameIntervalMs);
 
     this.maxDurationTimer = this.setTimeoutFn(() => {
@@ -409,16 +377,20 @@ class ScreenManager {
       return;
     }
 
+    const stream = this.streamController;
     this.isCapturing = true;
     const captureStartedAt = Date.now();
     let uploadStartedAt = null;
     try {
-      const jpegBuffer = await this.captureFrameFn(sessionId);
+      const jpegBuffer = await this.captureFrameFn(sessionId, stream.signal);
       const captureMs = Date.now() - captureStartedAt;
-      if (!jpegBuffer || this.activeSessionId !== sessionId) {
-        if (!jpegBuffer) {
-          logger.warn(`Skipping frame upload for session #${sessionId}: empty capture (${captureMs}ms)`);
-        }
+      if (stream.signal.aborted) return;
+      if (this.isLockActive()) {
+        await this.stopStreaming('lock_active', true);
+        return;
+      }
+      if (!jpegBuffer) {
+        logger.warn('Screen capture returned no frame', { session_id: sessionId, duration_ms: captureMs });
         return;
       }
 
@@ -428,7 +400,9 @@ class ScreenManager {
         capture_ms: captureMs,
       });
 
-      const res = await this.api.uploadScreenFrame(sessionId, jpegBuffer);
+      const res = await this.api.uploadScreenFrame(sessionId, jpegBuffer, stream.signal);
+      if (stream.signal.aborted) return;
+      if (res?.continue !== false) this.lastFrameAt = Date.now();
       const uploadMs = Date.now() - uploadStartedAt;
       const httpStatus = res?.httpStatus ?? 200;
 
@@ -445,6 +419,7 @@ class ScreenManager {
         await this.stopStreaming('server_stopped', false);
       }
     } catch (err) {
+      if (stream.signal.aborted) return;
       const uploadMs = uploadStartedAt ? Date.now() - uploadStartedAt : 0;
       const totalMs = Date.now() - captureStartedAt;
       const httpStatus = err?.status || 'ERR';
@@ -465,11 +440,14 @@ class ScreenManager {
         }
       }
     } finally {
-      this.isCapturing = false;
+      if (this.streamController === stream) this.isCapturing = false;
     }
   }
 
   cleanupLocalStream() {
+    this.streamController?.abort();
+    this.streamController = null;
+    this.isCapturing = false;
     this.activeSessionId = null;
     this.activeApprovalScope = null;
     if (this.streamTimer) {
@@ -501,6 +479,9 @@ class ScreenManager {
   }
 
   async shutdown() {
+    this.consentAttempt?.cancel.abort();
+    this.consentAttempt = null;
+    this.promptingSessionId = null;
     if (this.consentProcess) {
       this.killProcessFn(this.consentProcess);
       this.consentProcess = null;

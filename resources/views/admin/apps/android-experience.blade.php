@@ -148,6 +148,9 @@
                         · Kiosk {{ ucfirst($entry['kiosk_enforcement']['mode']) }}
                     @endif
                     · Enforcement: {{ ucfirst(str_replace('_', ' ', $entry['kiosk_enforcement']['status'])) }}
+                    @if (($entry['capabilities']['usb_data_signaling'] ?? null) === false)
+                        · <span class="text-amber-800">USB data restriction: Unsupported by hardware</span>
+                    @endif
                     @if ($entry['rollback_status'])
                         · Rollback: {{ $entry['rollback_status'] }}
                     @endif

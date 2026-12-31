@@ -134,13 +134,21 @@ class ScreenSessionController extends Controller
      */
     public function frame(ScreenSession $session): HttpResponse
     {
-        $path = $session->frameStoragePath();
+        $bytes = DB::transaction(function () use ($session) {
+            $current = ScreenSession::with('device')->lockForUpdate()->findOrFail($session->id);
+            $device = $current->device;
+            abort_unless($current->status === 'active' && $current->started_at && (int) $current->frame_count > 0
+                && $current->secondsRemaining() !== 0 && $device?->isEnrolled() && ! $device->admin_locked, 404);
+            if ($device->platform === 'android') {
+                abort_unless($current->support_consent_id !== null
+                    && $current->support_consent_id === DeviceSupportConsent::currentFor($device)?->id, 404);
+            }
 
-        if (! Storage::disk('local')->exists($path)) {
-            abort(Response::HTTP_NOT_FOUND, 'No frame available.');
-        }
+            $path = $current->frameStoragePath();
+            abort_unless(Storage::disk('local')->exists($path), 404, 'No frame available.');
 
-        $bytes = Storage::disk('local')->get($path);
+            return Storage::disk('local')->get($path);
+        });
 
         return response($bytes, Response::HTTP_OK, [
             'Content-Type' => 'image/jpeg',
@@ -183,18 +191,37 @@ class ScreenSessionController extends Controller
     protected function buildStatusPayload(ScreenSession $session): array
     {
         $timezone = config('app.timezone', 'UTC');
+        $hasFrame = $session->status === 'active' && (int) $session->frame_count > 0
+            && Storage::disk('local')->exists($session->frameStoragePath());
+        $streamState = $session->clientStatus();
+        if ($streamState === 'active') {
+            $freshFor = max(8, (int) ceil(ScreenSession::frameIntervalMs($session->device?->platform) / 1000) * 3);
+            $elapsed = now()->getTimestamp() - ($session->last_frame_at ?? $session->started_at ?? $session->updated_at)->getTimestamp();
+            $streamState = match (true) {
+                $hasFrame && $elapsed < $freshFor => 'streaming',
+                $hasFrame || $elapsed >= 20 => 'interrupted',
+                default => 'waiting_for_frame',
+            };
+        }
 
         return [
             'id' => $session->id,
             'status' => $session->clientStatus(),
-            'status_label' => $session->status_label,
+            'status_label' => match ($streamState) {
+                'waiting_for_frame' => 'Consent granted, waiting for first frame',
+                'interrupted' => 'Stream interrupted',
+                default => $session->status_label,
+            },
+            'stream_state' => $streamState,
             'end_reason' => $session->end_reason,
             'end_reason_label' => $session->end_reason_label,
             'frame_count' => (int) $session->frame_count,
+            'first_frame_at' => $session->first_frame_at?->copy()->timezone($timezone)->toIso8601String(),
+            'first_frame_at_formatted' => \App\Support\DashboardTime::format($session->first_frame_at),
             'last_frame_at' => $session->last_frame_at?->copy()->timezone($timezone)->toIso8601String(),
             'last_frame_at_formatted' => \App\Support\DashboardTime::format($session->last_frame_at),
             'seconds_remaining' => $session->secondsRemaining(),
-            'has_frame' => Storage::disk('local')->exists($session->frameStoragePath()),
+            'has_frame' => $hasFrame,
         ];
     }
 

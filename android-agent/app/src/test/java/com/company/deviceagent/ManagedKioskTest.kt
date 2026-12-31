@@ -22,5 +22,13 @@ class ManagedKioskTest {
         assertFalse(kioskRecoveryMatches(digest, "1234"))
         assertFalse(kioskRecoveryMatches(digest, fixture.replaceFirst('0', '1')))
     }
+
+    @Test fun secureKeyguardBlocksKioskActivationWithoutBypassingCredentials() {
+        assertTrue(isSecureKeyguardBlockingKiosk(isDeviceLocked = true, isKeyguardLocked = true, isDeviceSecure = true))
+        assertTrue(isSecureKeyguardBlockingKiosk(isDeviceLocked = false, isKeyguardLocked = true, isDeviceSecure = true))
+        assertFalse(isSecureKeyguardBlockingKiosk(isDeviceLocked = false, isKeyguardLocked = true, isDeviceSecure = false))
+        assertFalse(isSecureKeyguardBlockingKiosk(isDeviceLocked = false, isKeyguardLocked = false, isDeviceSecure = true))
+        assertFalse(isSecureKeyguardBlockingKiosk(isDeviceLocked = false, isKeyguardLocked = false, isDeviceSecure = false))
+    }
 }
 

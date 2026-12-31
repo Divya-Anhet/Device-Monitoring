@@ -105,10 +105,12 @@ class MainActivity : Activity() {
             )
         }
 
-        addCheckRow("Display over other apps (overlay lock)", overlayOk) {
-            startActivity(
-                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
-            )
+        if (!DeviceOwnerSetup.isOwner(this)) {
+            addCheckRow("Display over other apps (overlay lock)", overlayOk) {
+                startActivity(
+                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+                )
+            }
         }
 
         addCheckRow("Usage Access (app activity reporting)", usageOk) {
@@ -231,12 +233,9 @@ class MainActivity : Activity() {
                         if (isFinishing || isDestroyed) return@runOnUiThread
                         render()
                         AlertDialog.Builder(this)
-                            .setMessage("IT was notified. Confirm Uninstall in Android. If Android still lists Device Agent under Device admin apps, deactivate it there before uninstalling.")
+                            .setMessage("IT was notified. Uninstall Device Agent from App Info. If Android still lists Device Agent under Device admin apps, deactivate it there before uninstalling.")
                             .setPositiveButton("Continue") { _, _ ->
-                                val uninstall = Intent(Intent.ACTION_DELETE, Uri.parse("package:$packageName"))
-                                runCatching { startActivity(uninstall) }.onFailure {
-                                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-                                }
+                                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
                             }
                             .show()
                     }

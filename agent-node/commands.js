@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
-const { spawn, execFileSync } = require('child_process');
+const { spawn, execFile } = require('child_process');
+const execFileAsync = require('util').promisify(execFile);
 const logger = require('./logger');
 const { installManagedApp, uninstallManagedApp } = require('./app_deployer');
 
@@ -26,7 +27,7 @@ function runSystemRestart() {
   });
 }
 
-function checkWindowsMdmWipeSupport() {
+async function checkWindowsMdmWipeSupport() {
   if (process.platform !== 'win32') {
     return { supported: false, reason: 'Not a Windows host' };
   }
@@ -38,11 +39,12 @@ function checkWindowsMdmWipeSupport() {
       "if (-not $wipe) { Write-Output 'UNSUPPORTED:MDM_RemoteWipe WMI bridge not available'; exit 0 }",
       "Write-Output 'SUPPORTED'"
     ].join('; ');
-    const out = execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps], {
+    const { stdout } = await execFileAsync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps], {
       encoding: 'utf8',
       windowsHide: true,
       timeout: 15000,
-    }).trim();
+    });
+    const out = stdout.trim();
     if (out.startsWith('SUPPORTED')) {
       return { supported: true, reason: '' };
     }
@@ -52,9 +54,9 @@ function checkWindowsMdmWipeSupport() {
   }
 }
 
-function runWindowsMdmWipe() {
+async function runWindowsMdmWipe() {
   const ps = "$s = New-CimSession; $i = Get-CimInstance -CimSession $s -Namespace 'root\\cimv2\\mdm\\dmmap' -ClassName 'MDM_RemoteWipe' | Select-Object -First 1; if (-not $i) { throw 'MDM_RemoteWipe instance missing' }; Invoke-CimMethod -CimSession $s -InputObject $i -MethodName 'doWipeMethod' | Out-Null";
-  execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps], {
+  await execFileAsync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps], {
     stdio: 'pipe',
     windowsHide: true,
     timeout: 30000,
@@ -176,7 +178,7 @@ class CommandExecutor {
             await this.api.commandResult(cmd.id, 'failed', 'unsupported: Windows remote wipe is disabled (ALLOW_WINDOWS_WIPE=false)');
             continue;
           }
-          const support = this.checkWipeSupportFn();
+          const support = await this.checkWipeSupportFn();
           if (!support || !support.supported) {
             await this.api.commandResult(cmd.id, 'failed', `unsupported: ${support?.reason || 'MDM RemoteWipe unsupported'}`);
             continue;

@@ -12,6 +12,7 @@ using System.ServiceProcess;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using Microsoft.Win32.SafeHandles;
 
 namespace DeviceAgentService
 {
@@ -19,6 +20,7 @@ namespace DeviceAgentService
     {
         public const uint PIPE_ACCESS_DUPLEX = 0x00000003;
         public const uint FILE_FLAG_FIRST_PIPE_INSTANCE = 0x00080000;
+        public const uint FILE_FLAG_OVERLAPPED = 0x40000000;
 
         public const uint PIPE_TYPE_BYTE = 0x00000000;
         public const uint PIPE_READMODE_BYTE = 0x00000000;
@@ -199,8 +201,26 @@ namespace DeviceAgentService
         private readonly ConcurrentDictionary<int, int> _allowedHelperPids = new ConcurrentDictionary<int, int>();
         // SessionId -> Helper PID
         private readonly ConcurrentDictionary<int, int> _sessionHelperPids = new ConcurrentDictionary<int, int>();
-        // SessionId -> Connected pipe handle
-        private readonly ConcurrentDictionary<int, IntPtr> _sessionPipes = new ConcurrentDictionary<int, IntPtr>();
+        private sealed class HelperConnection
+        {
+            public readonly NamedPipeServerStream Pipe;
+            public readonly BlockingCollection<byte[]> Output = new BlockingCollection<byte[]>(32);
+
+            public HelperConnection(NamedPipeServerStream pipe)
+            {
+                Pipe = pipe;
+            }
+
+            public void Close()
+            {
+                Output.CompleteAdding();
+                Pipe.Dispose();
+            }
+        }
+
+        // SessionId -> Connected helper
+        private readonly ConcurrentDictionary<int, HelperConnection> _sessionPipes =
+            new ConcurrentDictionary<int, HelperConnection>();
         // SessionId -> Last helper heartbeat UTC ticks
         private readonly ConcurrentDictionary<int, long> _sessionHeartbeats = new ConcurrentDictionary<int, long>();
 
@@ -211,7 +231,8 @@ namespace DeviceAgentService
         private Thread _sessionMonitorThread;
         private Process _nodeProcess;
         private readonly object _nodeLock = new object();
-        private readonly object _pipeWriteLock = new object();
+        private readonly object _nodeInputLock = new object();
+        private long _lastAgentPulse;
 
         public AgentService(string installDir = null, string dataDir = null, string pipeName = null)
         {
@@ -277,7 +298,7 @@ namespace DeviceAgentService
             return security;
         }
 
-        public static IntPtr CreateSecuredPipeInstance(string pipeName, bool firstInstance)
+        public static IntPtr CreateSecuredPipeInstance(string pipeName, bool firstInstance, bool overlapped = false)
         {
             var security = BuildPipeSecurity();
             byte[] sdBytes = security.GetSecurityDescriptorBinaryForm();
@@ -294,6 +315,7 @@ namespace DeviceAgentService
                 };
 
                 uint openMode = NativeMethods.PIPE_ACCESS_DUPLEX;
+                if (overlapped) openMode |= NativeMethods.FILE_FLAG_OVERLAPPED;
                 if (firstInstance)
                 {
                     openMode |= NativeMethods.FILE_FLAG_FIRST_PIPE_INSTANCE;
@@ -381,6 +403,8 @@ namespace DeviceAgentService
                     try { _nodeProcess.Kill(); } catch { }
                 }
             }
+
+            foreach (var connection in _sessionPipes.Values) connection.Close();
 
             foreach (int pid in _allowedHelperPids.Keys)
             {
@@ -569,98 +593,94 @@ namespace DeviceAgentService
             bool first = true;
             while (!_stopping)
             {
-                IntPtr pipeHandle = NativeMethods.INVALID_HANDLE_VALUE;
+                SafePipeHandle handle = null;
+                NamedPipeServerStream listener = null;
                 try
                 {
-                    pipeHandle = CreateSecuredPipeInstance(_pipeName, first);
+                    // A synchronous pipe handle serializes reads and writes.
+                    // Keep both directions independently pending on this handle.
+                    handle = new SafePipeHandle(CreateSecuredPipeInstance(_pipeName, first, true), true);
                     first = false;
-
-                    bool connected = NativeMethods.ConnectNamedPipe(pipeHandle, IntPtr.Zero);
-                    if (!connected && Marshal.GetLastWin32Error() != NativeMethods.ERROR_PIPE_CONNECTED)
-                    {
-                        NativeMethods.CloseHandle(pipeHandle);
-                        continue;
-                    }
+                    listener = new NamedPipeServerStream(PipeDirection.InOut, true, false, handle);
+                    handle = null;
+                    listener.WaitForConnection();
 
                     uint clientPid;
-                    if (!NativeMethods.GetNamedPipeClientProcessId(pipeHandle, out clientPid) || !IsAllowedHelperPid(clientPid))
+                    if (!NativeMethods.GetNamedPipeClientProcessId(listener.SafePipeHandle.DangerousGetHandle(), out clientPid)
+                        || !IsAllowedHelperPid(clientPid))
                     {
                         Log("WARN", "Rejected unauthorized pipe client PID=" + clientPid);
-                        NativeMethods.DisconnectNamedPipe(pipeHandle);
-                        NativeMethods.CloseHandle(pipeHandle);
                         continue;
                     }
 
                     int sessionId;
-                    if (!_allowedHelperPids.TryGetValue((int)clientPid, out sessionId))
+                    if (_stopping || !_allowedHelperPids.TryGetValue((int)clientPid, out sessionId)) continue;
+                    var connection = new HelperConnection(listener);
+                    HelperConnection old;
+                    if (_sessionPipes.TryGetValue(sessionId, out old))
                     {
-                        NativeMethods.DisconnectNamedPipe(pipeHandle);
-                        NativeMethods.CloseHandle(pipeHandle);
-                        continue;
+                        _sessionPipes[sessionId] = connection;
+                        old.Close();
                     }
-
-                    // One active pipe connection per session
-                    IntPtr oldPipe;
-                    if (_sessionPipes.TryGetValue(sessionId, out oldPipe) && oldPipe != IntPtr.Zero)
+                    else
                     {
-                        Log("WARN", "Replacing existing pipe handle for session " + sessionId);
-                        try { NativeMethods.DisconnectNamedPipe(oldPipe); NativeMethods.CloseHandle(oldPipe); } catch { }
+                        _sessionPipes[sessionId] = connection;
                     }
-                    _sessionPipes[sessionId] = pipeHandle;
+                    listener = null;
 
-                    var handleForThread = pipeHandle;
-                    var pidForThread = (int)clientPid;
-                    var sessionForThread = sessionId;
-                    var clientThread = new Thread(() => HandleVerifiedPipeClient(handleForThread, pidForThread, sessionForThread))
+                    var writer = new Thread(() => WriteToHelper(connection)) { IsBackground = true };
+                    writer.Start();
+                    var reader = new Thread(() => HandleVerifiedPipeClient(connection, (int)clientPid, sessionId))
                     {
                         IsBackground = true
                     };
-                    clientThread.Start();
+                    reader.Start();
                 }
                 catch (Exception ex)
                 {
-                    Log("ERROR", "Pipe server loop error: " + ex.Message);
-                    if (pipeHandle != NativeMethods.INVALID_HANDLE_VALUE)
-                    {
-                        NativeMethods.CloseHandle(pipeHandle);
-                    }
+                    if (!_stopping) Log("ERROR", "Pipe server loop error: " + ex.Message);
                     Thread.Sleep(1000);
+                }
+                finally
+                {
+                    if (listener != null) listener.Dispose();
+                    if (handle != null) handle.Dispose();
                 }
             }
         }
 
-        private void HandleVerifiedPipeClient(IntPtr pipeHandle, int clientPid, int sessionId)
+        private void HandleVerifiedPipeClient(HelperConnection connection, int clientPid, int sessionId)
         {
-            var lineBuffer = new StringBuilder();
             byte[] buffer = new byte[65536];
             try
             {
-                while (!_stopping)
+                using (var line = new MemoryStream())
                 {
-                    uint bytesRead;
-                    bool ok = NativeMethods.ReadFile(pipeHandle, buffer, (uint)buffer.Length, out bytesRead, IntPtr.Zero);
-                    if (!ok || bytesRead == 0) break;
-
-                    string chunk = Encoding.UTF8.GetString(buffer, 0, (int)bytesRead);
-                    lineBuffer.Append(chunk);
-                    if (lineBuffer.Length > MaxMessageBytes)
+                    while (!_stopping)
                     {
-                        Log("WARN", "Oversized pipe message from PID=" + clientPid + "; disconnecting.");
-                        break;
-                    }
-
-                    while (true)
-                    {
-                        string current = lineBuffer.ToString();
-                        int nl = current.IndexOf('\n');
-                        if (nl < 0) break;
-
-                        string line = current.Substring(0, nl).Trim();
-                        lineBuffer.Remove(0, nl + 1);
-                        if (line.Length == 0) continue;
-
-                        _sessionHeartbeats[sessionId] = DateTime.UtcNow.Ticks;
-                        SendToNodeAgent(line);
+                        int end = connection.Pipe.ReadAsync(buffer, 0, buffer.Length).GetAwaiter().GetResult();
+                        if (end == 0) break;
+                        int offset = 0;
+                        while (offset < end)
+                        {
+                            int newline = Array.IndexOf(buffer, (byte)'\n', offset, end - offset);
+                            int count = (newline < 0 ? end : newline) - offset;
+                            if (line.Length + count > MaxMessageBytes)
+                            {
+                                Log("WARN", "Oversized pipe message from PID=" + clientPid + "; disconnecting.");
+                                return;
+                            }
+                            line.Write(buffer, offset, count);
+                            if (newline < 0) break;
+                            if (line.Length > 0)
+                            {
+                                string json = Encoding.UTF8.GetString(line.GetBuffer(), 0, (int)line.Length).Trim();
+                                _sessionHeartbeats[sessionId] = DateTime.UtcNow.Ticks;
+                                SendToNodeAgent(sessionId + "\t" + json);
+                            }
+                            line.SetLength(0);
+                            offset = newline + 1;
+                        }
                     }
                 }
             }
@@ -670,52 +690,76 @@ namespace DeviceAgentService
             }
             finally
             {
-                IntPtr currentPipe;
-                if (_sessionPipes.TryGetValue(sessionId, out currentPipe) && currentPipe == pipeHandle)
+                connection.Close();
+                var removed = ((ICollection<KeyValuePair<int, HelperConnection>>)_sessionPipes)
+                    .Remove(new KeyValuePair<int, HelperConnection>(sessionId, connection));
+                if (removed)
                 {
-                    IntPtr ignored;
-                    _sessionPipes.TryRemove(sessionId, out ignored);
+                    SendToNodeAgent("{\"type\":\"helper_exited\",\"session_id\":" + sessionId + "}");
                 }
-                NativeMethods.DisconnectNamedPipe(pipeHandle);
-                NativeMethods.CloseHandle(pipeHandle);
             }
         }
 
         private void SendToNodeAgent(string jsonLine)
         {
-            lock (_nodeLock)
+            Process process;
+            lock (_nodeLock) { process = _nodeProcess; }
+            lock (_nodeInputLock)
             {
                 try
                 {
-                    if (_nodeProcess != null && !_nodeProcess.HasExited)
+                    if (process != null && !process.HasExited)
                     {
-                        _nodeProcess.StandardInput.WriteLine(jsonLine);
-                        _nodeProcess.StandardInput.Flush();
+                        // Node reads UTF-8. The framework's StandardInput writer
+                        // defaults to the Windows console code page.
+                        byte[] line = Encoding.UTF8.GetBytes(jsonLine + "\n");
+                        Stream input = process.StandardInput.BaseStream;
+                        input.Write(line, 0, line.Length);
+                        input.Flush();
                     }
                 }
-                catch { }
+                catch (InvalidOperationException) { }
+                catch (IOException) { }
             }
+        }
+
+        private void WriteToHelper(HelperConnection connection)
+        {
+            try
+            {
+                foreach (var bytes in connection.Output.GetConsumingEnumerable())
+                {
+                    if (_stopping || connection.Output.IsAddingCompleted) return;
+                    connection.Pipe.WriteAsync(bytes, 0, bytes.Length).GetAwaiter().GetResult();
+                }
+            }
+            catch (IOException) { connection.Close(); }
+            catch (InvalidOperationException) { connection.Close(); }
         }
 
         private void SendToSessionPipe(int sessionId, string jsonLine)
         {
-            IntPtr pipeHandle;
-            if (!_sessionPipes.TryGetValue(sessionId, out pipeHandle) || pipeHandle == IntPtr.Zero)
+            HelperConnection connection;
+            if (!_sessionPipes.TryGetValue(sessionId, out connection)) return;
+            var bytes = Encoding.UTF8.GetBytes(jsonLine + "\n");
+            try
             {
-                return;
+                if (!connection.Output.TryAdd(bytes))
+                    Log("WARN", "Session helper directive backlog reached its limit in session " + sessionId);
             }
-            byte[] bytes = Encoding.UTF8.GetBytes(jsonLine + "\n");
-            lock (_pipeWriteLock)
-            {
-                uint written;
-                NativeMethods.WriteFile(pipeHandle, bytes, (uint)bytes.Length, out written, IntPtr.Zero);
-            }
+            catch (InvalidOperationException) { }
         }
 
         private void HandleNodeStdoutLine(string line)
         {
             if (string.IsNullOrEmpty(line) || !line.StartsWith(IpcOutPrefix)) return;
             string json = line.Substring(IpcOutPrefix.Length).Trim();
+
+            if (json == "{\"type\":\"agent_pulse\"}")
+            {
+                Interlocked.Exchange(ref _lastAgentPulse, Stopwatch.GetTimestamp());
+                return;
+            }
 
             if (json.Contains("\"type\":\"set_lock_state\""))
             {
@@ -768,23 +812,47 @@ namespace DeviceAgentService
                         CreateNoWindow = true,
                         RedirectStandardInput = true,
                         RedirectStandardOutput = true,
-                        RedirectStandardError = true
+                        RedirectStandardError = true,
+                        StandardOutputEncoding = Encoding.UTF8,
+                        StandardErrorEncoding = Encoding.UTF8
                     };
                     psi.EnvironmentVariables["DEVICE_MONITORING_DATA_DIR"] = _dataDir;
 
-                    var proc = new Process { StartInfo = psi };
-                    proc.OutputDataReceived += (s, e) => { if (e.Data != null) HandleNodeStdoutLine(e.Data); };
-                    lock (_nodeLock) { _nodeProcess = proc; }
-                    proc.Start();
-                    proc.BeginOutputReadLine();
-                    Log("INFO", "Started agent.js --service (PID=" + proc.Id + ")");
-
-                    proc.WaitForExit();
-                    Log("WARN", "agent.js exited with code " + proc.ExitCode);
-                    if (proc.ExitCode == 78)
+                    using (var proc = new Process { StartInfo = psi })
                     {
-                        Log("WARN", "Administrator re-enrollment is required. The agent will resume after authorized service re-enrollment.");
-                        return;
+                        proc.OutputDataReceived += (s, e) => { if (e.Data != null) HandleNodeStdoutLine(e.Data); };
+                        // Drain stderr continuously; application diagnostics already go to agent.log.
+                        proc.ErrorDataReceived += (s, e) => { };
+                        Interlocked.Exchange(ref _lastAgentPulse, Stopwatch.GetTimestamp());
+                        proc.Start();
+                        lock (_nodeLock) { _nodeProcess = proc; }
+                        try
+                        {
+                            proc.BeginOutputReadLine();
+                            proc.BeginErrorReadLine();
+                            Log("INFO", "Started agent.js --service (PID=" + proc.Id + ")");
+                            while (!proc.WaitForExit(1000))
+                            {
+                                double silenceSeconds = (Stopwatch.GetTimestamp() -
+                                    Interlocked.Read(ref _lastAgentPulse)) / (double)Stopwatch.Frequency;
+                                if (_stopping || silenceSeconds >= 60)
+                                {
+                                    if (!_stopping) Log("WARN", "Agent local event-loop pulse expired; restarting Node child.");
+                                    try { proc.Kill(); } catch (InvalidOperationException) { }
+                                }
+                            }
+                            proc.WaitForExit();
+                            Log("WARN", "agent.js exited with code " + proc.ExitCode);
+                            if (proc.ExitCode == 78)
+                            {
+                                Log("WARN", "Administrator re-enrollment is required. The agent will resume after authorized service re-enrollment.");
+                                return;
+                            }
+                        }
+                        finally
+                        {
+                            lock (_nodeLock) { _nodeProcess = null; }
+                        }
                     }
                 }
                 catch (Exception ex)

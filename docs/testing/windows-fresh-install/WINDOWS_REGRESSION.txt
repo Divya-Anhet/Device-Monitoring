@@ -1,0 +1,161 @@
+﻿**********************
+Windows PowerShell transcript start
+Start time: 20261231160134
+Username: BHUVI\bhuva
+RunAs User: BHUVI\bhuva
+Configuration Name: 
+Machine: BHUVI (Microsoft Windows NT 10.0.26300.0)
+Host Application: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -Command try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}
+
+$ErrorActionPreference='Stop'
+$docs=Join-Path (Get-Location).Path 'docs\testing\windows-fresh-install'
+$work=Join-Path ([IO.Path]::GetTempPath()) ('deviceagent-fresh-tests-'+[Guid]::NewGuid().ToString('N'))
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$archive='dist/device-agent-20261231-enrollment1-upgrade-windows-x64.zip'
+[IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path $archive),$work)
+$agent=(Resolve-Path 'agent-node').Path
+Start-Transcript -LiteralPath (Join-Path $docs 'WINDOWS_REGRESSION.txt') -Force
+try {
+    $node=Join-Path $work 'node.exe'
+    $env:DEVICE_MONITORING_SERVER_URL='http://127.0.0.1:1'
+    $env:DEVICE_MONITORING_DATA_DIR=Join-Path $work 'scratch'
+    $null=New-Item -ItemType Directory -Path $env:DEVICE_MONITORING_DATA_DIR
+    $env:TEMP=Join-Path $work 'temp'
+    $env:TMP=$env:TEMP
+    $null=New-Item -ItemType Directory -Path $env:TEMP
+    Copy-Item -LiteralPath (Join-Path $agent 'installer') -Destination $work -Recurse
+    Copy-Item -LiteralPath (Join-Path $agent 'service') -Destination $work -Recurse
+    foreach ($p in @('fresh-service.ps1','build-fresh-release.ps1')) {
+        $tokens=$null
+        $errors=$null
+        [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $agent "installer\$p"),[ref]$tokens,[ref]$errors) | Out-Null
+        if ($errors.Count) { throw ($errors | Out-String) }
+    }
+    $marker=Join-Path $work 'preflight.txt'
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $agent 'installer\fresh-service.ps1') -Action Check -DiagnosticPath $marker
+    if ($LASTEXITCODE -ne 1 -or (Get-Content -LiteralPath $marker -Raw) -notmatch 'already exists') {
+        throw 'Read-only duplicate setup guard did not reject the existing service.'
+    }
+    Write-Output 'PASS read-only fresh setup preflight rejected the enrolled host.'
+    & (Join-Path $work 'DeviceAgentService.exe') --test-pipe
+    if ($LASTEXITCODE -ne 0) { throw 'Native pipe self-test failed.' }
+    Push-Location $work
+    try {
+        & $node agent.js --version
+        if ($LASTEXITCODE -ne 0) { throw 'Agent version check failed.' }
+        $check=@'
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const expected = require('./package-lock.json').packages;
+const installed = require('./node_modules/.package-lock.json').packages;
+assert.equal(process.platform, 'win32');
+assert.equal(process.arch, 'x64');
+for (const [name, item] of Object.entries(installed)) {
+    assert.equal(item.version, expected[name].version, name);
+    assert.equal(item.integrity, expected[name].integrity, name);
+    assert.equal(JSON.parse(fs.readFileSync(name + '/package.json')).version, item.version, name);
+}
+for (const [name, item] of Object.entries(expected)) if (name && !item.optional) assert.ok(installed[name], name);
+Promise.all([import('active-win'), import('systeminformation'), import('uuid'), import('dotenv')])
+    .then(([aw, si, uuid, d]) => {
+        assert.equal(typeof aw.activeWindow,'function');
+        assert.equal(typeof si.default.osInfo,'function');
+        assert.equal(typeof uuid.v4,'function');
+        assert.equal(typeof d.default.parse,'function');
+        console.log('PASS bundled Windows x64 runtime, lock entries and native import:', process.version, Object.keys(installed).length);
+    }).catch(error => { console.error(error); process.exitCode = 1; });
+'@
+        [IO.File]::WriteAllText((Join-Path $work 'check-runtime.cjs'),$check)
+        & $node check-runtime.cjs
+        if ($LASTEXITCODE -ne 0) { throw 'Dependency verification failed.' }
+        $tests=@(Get-ChildItem -LiteralPath $agent -File -Filter 'test_*.js' | Sort-Object Name)
+        $failed=@()
+        foreach ($case in $tests) {
+            Copy-Item -LiteralPath $case.FullName -Destination $work
+            Write-Output "RUN $($case.Name)"
+            & $node $case.Name
+            if ($LASTEXITCODE -ne 0) { $failed += $case.Name }
+            Write-Output "RESULT $($case.Name) $LASTEXITCODE"
+        }
+        Write-Output "Windows regression files: $($tests.Count - $failed.Count) passed, $($failed.Count) failed."
+        if ($failed.Count) { throw "Failed: $($failed -join ', ')" }
+    } finally { Pop-Location }
+} finally {
+    Stop-Transcript
+    if ($work -match '[\\/]deviceagent-fresh-tests-[0-9a-f]{32}$' -and [IO.Path]::GetFullPath($work) -eq $work) {
+        Remove-Item -LiteralPath $work -Recurse -Force
+    }
+}
+
+Process ID: 6972
+PSVersion: 5.1.26100.10248
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.10248
+BuildVersion: 10.0.26100.10248
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+Transcript started, output file is C:\Users\bhuva\OneDrive\Desktop\Projects\Device-Monitoring\docs\testing\windows-fresh-install\WINDOWS_REGRESSION.txt
+
+PASS read-only fresh setup preflight rejected the enrolled host.
+
+
+
+RUN test_401_reset.js
+
+RESULT test_401_reset.js 0
+RUN test_401_service_runtime.js
+
+RESULT test_401_service_runtime.js 0
+RUN test_activity_resilience.js
+
+RESULT test_activity_resilience.js 0
+RUN test_fresh_enrollment.js
+
+RESULT test_fresh_enrollment.js 0
+RUN test_gap20_heartbeat.js
+
+RESULT test_gap20_heartbeat.js 0
+RUN test_gap21_screen_relay.js
+
+RESULT test_gap21_screen_relay.js 0
+RUN test_lock_manager.js
+
+RESULT test_lock_manager.js 0
+RUN test_phase1_secrets_service.js
+
+RESULT test_phase1_secrets_service.js 0
+RUN test_phase2_ipc_helper.js
+
+RESULT test_phase2_ipc_helper.js 0
+RUN test_phase3_migration_uninstall.js
+
+RESULT test_phase3_migration_uninstall.js 0
+RUN test_policy_manager.js
+
+RESULT test_policy_manager.js 0
+RUN test_remote_support_ipc.js
+
+RESULT test_remote_support_ipc.js 0
+RUN test_screen_manager.js
+
+RESULT test_screen_manager.js 0
+RUN test_setup_server.js
+
+RESULT test_setup_server.js 0
+RUN test_single_instance.js
+
+RESULT test_single_instance.js 0
+RUN test_website_policy.js
+
+RESULT test_website_policy.js 0
+RUN test_wipe_and_app_deploy.js
+
+RESULT test_wipe_and_app_deploy.js 0
+Windows regression files: 17 passed, 0 failed.
+**********************
+Windows PowerShell transcript end
+End time: 20261231160253
+**********************

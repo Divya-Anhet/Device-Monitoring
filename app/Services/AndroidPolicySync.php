@@ -102,7 +102,12 @@ class AndroidPolicySync
                     ...($settings['trust_failures'] ?? []), ...array_diff($packages, $trusted->keys()->all()),
                 ]));
             }
+            $previousResult = $command?->result_message ? json_decode($command->result_message, true) : null;
+            $waitingForUnlock = $command?->status === 'failed'
+                && in_array('kiosk:waiting_for_unlock', $previousResult['errors'] ?? [], true)
+                && ($command->completed_at?->lte(now()->subSeconds(5)) ?? true);
             if (! $this->matches($command, $version) || $settings != $previous
+                || $waitingForUnlock
                 || (isset($settings['app_inventory_policy']) && $command->status === 'failed'
                     && $command->completed_at?->lte(now()->subMinute()))
                 || ($command->status === 'success' && $command->completed_at->lte(now()->subMinutes(($settings['kiosk']['mode'] ?? 'off') === 'off' && ! isset($settings['app_inventory_policy']) ? 15 : 1)))) {
@@ -146,6 +151,12 @@ class AndroidPolicySync
                     'kiosk' => ($observed['kiosk_mode'] ?? null) === $value['mode'],
                     default => ($observed[$key] ?? null) === $value,
                 };
+            }
+            if (($settings['disable_usb_data'] ?? false) && (($enrollment->capabilities['usb_data_signaling'] ?? null) === false)) {
+                $same = false;
+                if (! in_array('disable_usb_data:hardware_unsupported', $errors, true)) {
+                    $errors[] = 'disable_usb_data:hardware_unsupported';
+                }
             }
             foreach ($settings['trust_failures'] ?? [] as $package) {
                 $errors[] = $package.':signer_not_trusted';
@@ -237,6 +248,13 @@ class AndroidPolicySync
         $desired = $version ? json_decode($version->settings, true, flags: JSON_THROW_ON_ERROR) : [];
         $requiresUpdate = (($desired['app_mode'] ?? null) === 'strict_allowlist' || ! empty($desired['app_inventory'])
             || ! empty($desired['kiosk']['selection'])) && empty($enrollment->capabilities['managed_app_policy_v2']);
+        $desiredMode = $desired['kiosk']['mode'] ?? 'off';
+        $lastResult = $command?->result_message ? json_decode($command->result_message, true) : null;
+        $observedMode = $current ? ($lastResult['observed']['kiosk_mode'] ?? null) : null;
+        $fresh = $online && $current && ($command?->completed_at?->gt(now()->subMinutes(2)) ?? false);
+        $waitingForUnlock = $current && $command?->status === 'failed' && $desiredMode !== 'off'
+            && in_array('kiosk:waiting_for_unlock', $lastResult['errors'] ?? [], true);
+
         $status = match (true) {
             ! $version && ! $command => 'unassigned',
             ! $this->supports($enrollment) || ! $enrollment->device?->isEnrolled() => 'unsupported',
@@ -244,6 +262,7 @@ class AndroidPolicySync
             $requiresUpdate => 'agent_update_required',
             $exit?->exit_confirmed_at !== null => 'kiosk_exited',
             $exit !== null => 'kiosk_deactivation_pending',
+            $waitingForUnlock => 'waiting_for_unlock',
             ! $current || $command->status === 'pending' => 'pending',
             $command->status === 'success' && $command->completed_at?->lte(now()->subMinutes(20)) => 'stale_enforcement',
             $command->status === 'success' => 'compliant',
@@ -251,14 +270,11 @@ class AndroidPolicySync
             default => 'dispatched',
         };
 
-        $desiredMode = $desired['kiosk']['mode'] ?? 'off';
-        $lastResult = $command?->result_message ? json_decode($command->result_message, true) : null;
-        $observedMode = $current ? ($lastResult['observed']['kiosk_mode'] ?? null) : null;
-        $fresh = $online && $current && ($command?->completed_at?->gt(now()->subMinutes(2)) ?? false);
         $enforcement = match (true) {
             $exit?->exit_confirmed_at !== null => 'exited',
             ! $this->supports($enrollment) || ! $online => 'unknown_or_stale',
             $exit !== null => 'deactivation_pending',
+            $waitingForUnlock => 'waiting_for_device_unlock',
             $current && $command->status === 'failed' => $fresh ? 'failed' : 'unknown_or_stale',
             $desiredMode === 'off' && $fresh && $command->status === 'success' =>
                 $observedMode === 'off' ? 'off_confirmed' : 'not_requested',
@@ -273,6 +289,9 @@ class AndroidPolicySync
             'exited', 'off_confirmed' => 'off',
             default => null,
         };
+        $caps = $enrollment->capabilities ?? [];
+        $usbSignaling = array_key_exists('usb_data_signaling', $caps) ? (bool) $caps['usb_data_signaling'] : null;
+        $sensorGrants = array_key_exists('sensor_permission_grants', $caps) ? (bool) $caps['sensor_permission_grants'] : null;
 
         return [
             'device_id' => $enrollment->device_id, 'device_uid' => $enrollment->device?->device_uid,
@@ -282,6 +301,11 @@ class AndroidPolicySync
             'online' => $online, 'status' => $status, 'last_seen' => $enrollment->reported_at,
             'command_id' => $command?->id, 'last_result_at' => $command?->completed_at,
             'last_result' => $lastResult,
+            'capabilities' => [
+                'usb_data_signaling' => $usbSignaling,
+                'sensor_permission_grants' => $sensorGrants,
+            ],
+            'usb_data_unsupported' => ($desired['disable_usb_data'] ?? false) && $usbSignaling === false,
             'rollback_status' => $version?->restored_from_version === null ? null
                 : ($current && $command->status === 'success' ? 'completed'
                     : ($current && $command->status === 'failed' ? 'failed' : 'pending')),

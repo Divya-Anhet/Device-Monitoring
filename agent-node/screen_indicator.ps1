@@ -51,9 +51,15 @@ foreach ($control in @($form, $dot, $label)) {
 
 $form.Controls.AddRange(@($dot, $label))
 
+$parentPipe = [Console]::OpenStandardInput()
+$parentInput = $parentPipe.ReadAsync((New-Object byte[] 1), 0, 1)
 $timer = New-Object System.Windows.Forms.Timer
-$timer.Interval = 1000
+$timer.Interval = 500
 $timer.Add_Tick({
+    if ($parentInput.IsCompleted) {
+        $form.Close()
+        return
+    }
     $form.TopMost = $true
 })
 $timer.Start()

@@ -6,6 +6,21 @@ import android.os.UserManager
 import android.util.Log
 import org.json.JSONObject
 
+internal fun applyUsbDataRestriction(
+    disable: Boolean,
+    supported: Boolean,
+    setEnabled: (Boolean) -> Unit,
+    isEnabled: () -> Boolean
+): Pair<Boolean?, String?> {
+    if (!supported) {
+        return if (disable) null to "disable_usb_data:hardware_unsupported" else false to null
+    }
+    setEnabled(!disable)
+    val observedDisabled = !isEnabled()
+    return if (observedDisabled == disable) observedDisabled to null
+    else observedDisabled to "disable_usb_data:state_mismatch"
+}
+
 internal object EnterpriseSecurity {
     private val restrictions = mapOf(
         "restrict_bluetooth_config" to UserManager.DISALLOW_CONFIG_BLUETOOTH,
@@ -45,19 +60,43 @@ internal object EnterpriseSecurity {
             }
             observed.put(key, result.getOrNull() ?: JSONObject.NULL)
         }
+        val policyErrors = mutableListOf<String>()
         measure("disable_screen_capture") {
             manager.setScreenCaptureDisabled(admin, desired.getBoolean("disable_screen_capture"))
             manager.getScreenCaptureDisabled(null)
         }
-        measure("disable_usb_data") {
+        run {
             val disable = desired.getBoolean("disable_usb_data")
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && manager.canUsbDataSignalingBeDisabled()) {
-                manager.setUsbDataSignalingEnabled(!disable)
-                !manager.isUsbDataSignalingEnabled
-            } else {
-                check(!disable)
-                false
+            val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                runCatching { manager.canUsbDataSignalingBeDisabled() }.getOrDefault(false)
+            val outcome = runCatching {
+                applyUsbDataRestriction(
+                    disable = disable,
+                    supported = supported,
+                    setEnabled = { enabled ->
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            manager.setUsbDataSignalingEnabled(enabled)
+                        }
+                    },
+                    isEnabled = {
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && manager.isUsbDataSignalingEnabled
+                    }
+                )
             }
+            if (outcome.isFailure) {
+                failed = true
+                policyErrors.add("disable_usb_data:operation_failed")
+                observed.put("disable_usb_data", JSONObject.NULL)
+                Log.w("DeviceAgent", "Android policy disable_usb_data could not be verified: " + outcome.exceptionOrNull()?.javaClass?.simpleName)
+            } else {
+                val (value, error) = outcome.getOrThrow()
+                observed.put("disable_usb_data", value ?: JSONObject.NULL)
+                if (error != null) {
+                    failed = true
+                    policyErrors.add(error)
+                }
+            }
+            Unit
         }
         for ((field, restriction) in restrictions) {
             measure(field) {
@@ -97,7 +136,8 @@ internal object EnterpriseSecurity {
             check(Store.saveAppRestrictionSnapshot(snapshot))
             applyPackages(c, rules, inventory, appFailures)
         }
-        observed.put("app_policy_errors", org.json.JSONArray(appFailures.take(45)))
+        policyErrors.addAll(appFailures)
+        observed.put("app_policy_errors", org.json.JSONArray(policyErrors.take(45)))
         return failed
     }
 
@@ -133,7 +173,7 @@ internal object EnterpriseSecurity {
             }
             if (inventory.getBoolean("strict")) {
                 effective.clear()
-                for (info in c.packageManager.getInstalledPackages(android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)) {
+                for (info in c.packageManager.getInstalledPackages(EnterprisePackages.packageFlags())) {
                     val pkg = info.packageName
                     if (!EnterprisePackages.restrictableApp(c, pkg, info)) continue
                     val signer = EnterprisePackages.signerFingerprint(info)
@@ -150,7 +190,7 @@ internal object EnterpriseSecurity {
             val signer = rule.getString("signer_sha256")
             if (rule.getBoolean("suspend")) {
                 val installed = EnterprisePackages.installed(c, pkg)
-                val suspendedBefore = installed != null && c.packageManager.isPackageSuspended(pkg)
+                val suspendedBefore = installed != null && EnterprisePackages.isSuspendedCompat(c, pkg) == true
                 val ok = installed != null && EnterprisePackages.setSuspension(c, pkg, signer, true)
                 if (ok && (!suspendedBefore || previous.has(pkg))) next.put(pkg, signer)
                 if (!ok) failures.add("$pkg:" + when {

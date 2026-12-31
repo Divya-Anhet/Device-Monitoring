@@ -547,6 +547,7 @@ class DeviceEnrollmentController extends Controller
             'approval_seconds_remaining' => $openScreenSession->approvalSecondsRemaining($device->platform),
             'frame_interval' => (int) config('monitoring.screen_view.frame_interval', 2),
             'frame_interval_ms' => ScreenSession::frameIntervalMs($device->platform),
+            'seconds_remaining' => $openScreenSession->secondsRemaining(),
             'max_duration' => (int) config('monitoring.screen_view.max_duration', 900),
         ] : null;
 

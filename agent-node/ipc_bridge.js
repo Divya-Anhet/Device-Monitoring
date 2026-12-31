@@ -221,13 +221,21 @@ class ServiceSessionCoordinator {
     return true;
   }
 
+  isSessionLive(sessionId) {
+    const state = this.sessions.get(sessionId);
+    return Boolean(state && this.nowFn() - state.lastHeartbeatAt <= this.heartbeatTimeoutMs);
+  }
+
   checkHeartbeats() {
-    if (!this.isLocked) return [];
     const now = this.nowFn();
     const disconnected = [];
     for (const [sessionId, state] of this.sessions.entries()) {
       if (now - state.lastHeartbeatAt > this.heartbeatTimeoutMs) {
-        if (this.disconnectSession(sessionId, 'helper_heartbeat_timeout')) {
+        if (!state.lossReported) {
+          state.lossReported = true;
+          this.handlers.onHelperLost?.(sessionId);
+        }
+        if (this.isLocked && this.disconnectSession(sessionId, 'helper_heartbeat_timeout')) {
           disconnected.push(sessionId);
         }
       }
@@ -236,13 +244,20 @@ class ServiceSessionCoordinator {
   }
 
   handleRawLine(rawLine) {
-    const validated = validateHelperMessage(rawLine);
+    const separator = rawLine.indexOf('\t');
+    const prefix = separator > 0 ? rawLine.slice(0, separator) : '';
+    const sourceSession = /^\d+$/.test(prefix) ? Number(prefix) : null;
+    const validated = validateHelperMessage(sourceSession === null ? rawLine : rawLine.slice(separator + 1));
     if (!validated.ok) {
       logger.warn(`Rejected invalid IPC message: ${validated.error}`);
       return { accepted: false, error: validated.error };
     }
 
     const msg = validated.message;
+    if (sourceSession !== null && (msg.session_id !== sourceSession || msg.type === 'helper_exited')) {
+      logger.warn('Rejected mismatched helper session', { session_id: sourceSession, type: msg.type });
+      return { accepted: false, error: 'helper_session_mismatch' };
+    }
     const now = this.nowFn();
 
     if (!this.rateLimiter.allow(msg.session_id, msg.type, now)) {
@@ -255,6 +270,7 @@ class ServiceSessionCoordinator {
         this.disconnectSession(msg.session_id, 'helper_exited_while_locked');
       }
       this.sessions.delete(msg.session_id);
+      this.handlers.onHelperLost?.(msg.session_id);
       if (this.activeSessionId === msg.session_id) {
         this.activeSessionId = null;
       }
@@ -288,7 +304,9 @@ class ServiceSessionCoordinator {
 
     const handler = handlerMap[msg.type];
     if (typeof handler === 'function') {
-      handler(msg);
+      Promise.resolve(handler(msg)).catch(() => {
+        logger.warn('IPC handler failed', { type: msg.type, session_id: msg.session_id });
+      });
     }
 
     return { accepted: true, type: msg.type };

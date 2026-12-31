@@ -43,7 +43,7 @@ class RustDeskManager {
     if (this.isMockMode) return true;
     if (process.platform !== 'win32') return false;
     try {
-      const out = execFileSync('sc.exe', ['query', 'RustDesk'], { encoding: 'utf8', windowsHide: true });
+      const out = execFileSync('sc.exe', ['query', 'RustDesk'], { encoding: 'utf8', windowsHide: true, timeout: 3000 });
       return /STATE\s*:\s*4\s+RUNNING/i.test(out);
     } catch {
       return false;
@@ -59,7 +59,7 @@ class RustDeskManager {
     if (this.isServiceRunning()) return true;
     if (!this.isInstalled()) return false;
     try {
-      execFileSync('sc.exe', ['start', 'RustDesk'], { stdio: 'ignore', windowsHide: true });
+      execFileSync('sc.exe', ['start', 'RustDesk'], { stdio: 'ignore', windowsHide: true, timeout: 10000 });
       return this.isServiceRunning();
     } catch (err) {
       logger.warn('Could not start RustDesk service:', err.message);
@@ -71,7 +71,7 @@ class RustDeskManager {
     if (this.isMockMode) return '123456789';
     const exe = this.getRustDeskExe();
     if (!exe) throw new Error('RustDesk client is not installed');
-    const out = execFileSync(exe, ['--get-id'], { encoding: 'utf8', windowsHide: true }).trim();
+    const out = execFileSync(exe, ['--get-id'], { encoding: 'utf8', windowsHide: true, timeout: 10000 }).trim();
     if (!out) throw new Error('RustDesk --get-id returned empty output');
     return out;
   }
@@ -80,7 +80,7 @@ class RustDeskManager {
     if (this.isMockMode) return;
     const exe = this.getRustDeskExe();
     if (!exe) throw new Error('RustDesk client is not installed');
-    execFileSync(exe, ['--password', password], { stdio: 'ignore', windowsHide: true });
+    execFileSync(exe, ['--password', password], { stdio: 'ignore', windowsHide: true, timeout: 10000 });
   }
 
   rotatePassword() {
@@ -151,7 +151,7 @@ class RustDeskManager {
     }
     if (this.bannerProcess && this.bannerProcess.pid) {
       try {
-        execFileSync('taskkill.exe', ['/PID', String(this.bannerProcess.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+        execFileSync('taskkill.exe', ['/PID', String(this.bannerProcess.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: 5000 });
       } catch {}
       this.bannerProcess = null;
     }

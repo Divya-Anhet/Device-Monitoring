@@ -275,7 +275,7 @@ function getSetupHtml(serverUrl = 'http://127.0.0.1:8000') {
               <li>Active foreground application name and window title</li>
               <li>App usage duration, logon/logoff/lock/unlock events, and idle time</li>
               <li>Installed software application inventory &amp; Remote Lock, Unlock and Restart commands</li>
-              <li>Screen viewing ONLY when an administrator requests it AND you approve the on-screen prompt; a visible indicator is shown for the whole session and you can stop it at any time. Screen images are never recorded or saved.</li>
+              <li>Screen viewing ONLY when an administrator requests it AND you approve the on-screen prompt; a visible indicator is shown for the whole session and you can stop it at any time. The server temporarily holds the latest frame during viewing. The frame is removed when the session ends.</li>
             </ul>
           </div>
 
@@ -286,7 +286,7 @@ function getSetupHtml(serverUrl = 'http://127.0.0.1:8000') {
             </div>
             <ul>
               <li>NO keylogging, passwords, or keyboard inputs</li>
-              <li>NO screenshots without your explicit approval, NO screen recording or saved screen images</li>
+              <li>NO screenshots without your explicit approval and NO screen recording</li>
               <li>NO webcam or microphone activation</li>
               <li>NO clipboard contents or private message interception</li>
             </ul>
@@ -427,6 +427,7 @@ function openBrowser(url) {
  */
 function startSetupServer({ serverUrl, prefillUrl, onEnroll }) {
   const fixedServerUrl = String(serverUrl || prefillUrl || FALLBACK_SERVER_URL).trim().replace(/\/+$/, '');
+  let enrollmentState = 'ready';
   return new Promise((resolve, reject) => {
     const server = http.createServer(async (req, res) => {
       const host = req.headers['host'] || '';
@@ -474,6 +475,7 @@ function startSetupServer({ serverUrl, prefillUrl, onEnroll }) {
         });
 
         req.on('end', async () => {
+          let claimed = false;
           try {
             const data = JSON.parse(body || '{}');
             const { enrollment_token } = data;
@@ -491,12 +493,20 @@ function startSetupServer({ serverUrl, prefillUrl, onEnroll }) {
               return;
             }
 
+            if (enrollmentState !== 'ready') {
+              res.writeHead(409, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ success: false, message: 'An enrollment attempt is in progress or has been accepted. Check the Agent status before retrying.' }));
+              return;
+            }
+            enrollmentState = 'pending';
+            claimed = true;
             // Execute enrollment always using the fixed build/config Server URL (never client-supplied override)
             const result = await onEnroll({
               serverUrl: fixedServerUrl,
               enrollmentToken: enrollmentTokenFormat.toUpperCase(),
             });
 
+            enrollmentState = 'accepted';
             res.writeHead(200, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({
               success: true,
@@ -504,6 +514,7 @@ function startSetupServer({ serverUrl, prefillUrl, onEnroll }) {
               device_uid: result.device_uid,
             }));
           } catch (err) {
+            if (claimed) enrollmentState = err.enrollmentAccepted ? 'accepted' : 'ready';
             logger.warn('Setup enrollment error', err.message);
             res.writeHead(err.status && err.status >= 400 && err.status < 600 ? err.status : 400, {
               'Content-Type': 'application/json',

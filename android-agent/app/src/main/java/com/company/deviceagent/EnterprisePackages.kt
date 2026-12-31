@@ -46,11 +46,13 @@ internal object EnterprisePackages {
     }
     private val fingerprint = Regex("^[0-9a-f]{64}$")
 
+    internal fun packageFlags(): Int = PACKAGE_FLAGS
+
     @Suppress("DEPRECATION")
-    private fun versionCodeOf(info: PackageInfo): Long =
+    internal fun versionCodeOf(info: PackageInfo): Long =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else info.versionCode.toLong()
 
-    private fun isSuspendedCompat(c: Context, pkg: String): Boolean? =
+    internal fun isSuspendedCompat(c: Context, pkg: String): Boolean? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) c.packageManager.isPackageSuspended(pkg) else null
 
     fun runOne(context: Context): Boolean {
@@ -111,7 +113,7 @@ internal object EnterprisePackages {
             else -> outcome
         }
         return JSONObject().put("reason", reason).put("installed", packageState != null)
-            .put("signer_matches", matching).put("version_code", packageState?.longVersionCode ?: JSONObject.NULL)
+            .put("signer_matches", matching).put("version_code", installedVer ?: JSONObject.NULL)
             .put("suspended", suspended ?: JSONObject.NULL)
     }
 
@@ -213,6 +215,7 @@ internal object EnterprisePackages {
     internal fun signerMatches(info: PackageInfo, approved: String): Boolean = signerFingerprint(info) == approved
 
     internal fun signerFingerprint(info: PackageInfo): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return null
         val current = info.signingInfo?.apkContentsSigners?.singleOrNull() ?: return null
         val hash = MessageDigest.getInstance("SHA-256").digest(current.toByteArray()).joinToString("") { "%02x".format(it) }
         return hash

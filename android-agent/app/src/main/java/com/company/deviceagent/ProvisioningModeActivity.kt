@@ -18,6 +18,11 @@ class ProvisioningModeActivity : Activity() {
             finish()
             return
         }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            setResult(RESULT_CANCELED)
+            finish()
+            return
+        }
         setResult(
             RESULT_OK,
             Intent().putExtra(

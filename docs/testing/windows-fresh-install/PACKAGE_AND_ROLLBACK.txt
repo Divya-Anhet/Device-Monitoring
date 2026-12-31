@@ -1,0 +1,6 @@
+Windows fresh Setup and upgrade candidate verification
+CC455782772A822F061EC2532AFFC6A15B14C76896032EE88AD2C670074DFADC DeviceAgent-Setup-20261231-enrollment1-fresh-windows-x64.exe
+7BE68DDAA004D122EF6CC98790B86EB7CC4735B60E660FF300F8DFCCEB9FC910 device-agent-20261231-enrollment1-upgrade-windows-x64.zip
+Setup EXE product version: 20261231-enrollment1-fresh; signature: NotSigned
+PASS isolated file upgrade and rollback from svc1. All fixture state preserved.
+PASS isolated file upgrade and rollback from svc4-g20-g21. All fixture state preserved.

@@ -76,7 +76,8 @@ internal object ManagedPolicySync {
 
             override fun isUnknownSourcesBlocked() =
                 users.hasUserRestriction(UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES) ||
-                    users.hasUserRestriction(UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY)
+                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                        users.hasUserRestriction(UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY))
         })
         val values = JSONObject()
             .put("disable_camera", observed.disableCamera ?: JSONObject.NULL)

@@ -7,6 +7,43 @@ import android.os.Build
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal interface RuntimePermissionAccess {
+    fun setPermissionGrantState(pkg: String, permission: String, state: Int): Boolean
+    fun getPermissionGrantState(pkg: String, permission: String): Int
+    fun isPermissionGranted(pkg: String, permission: String): Boolean
+    fun sleepMs(ms: Long) = Thread.sleep(ms)
+}
+
+internal fun applyAndVerifyPermissionGrant(
+    pkg: String,
+    permission: String,
+    desired: Int,
+    state: String,
+    access: RuntimePermissionAccess,
+    maxReadbackAttempts: Int = 5,
+    retryDelayMs: Long = 120L
+): String? {
+    if (!access.setPermissionGrantState(pkg, permission, desired)) return "rejected"
+    val attempts = maxReadbackAttempts.coerceAtLeast(1)
+    var policyMatches = false
+    var effectiveMatches = false
+    for (attempt in 0 until attempts) {
+        policyMatches = access.getPermissionGrantState(pkg, permission) == desired
+        effectiveMatches = state == "default" ||
+            access.isPermissionGranted(pkg, permission) == (state == "grant")
+        if (policyMatches && effectiveMatches) return null
+        if (attempt + 1 < attempts && retryDelayMs > 0L) {
+            access.sleepMs(retryDelayMs)
+        }
+    }
+    return when {
+        state == "default" -> "policy_state_mismatch"
+        effectiveMatches && !policyMatches -> "policy_control_unverified"
+        policyMatches && !effectiveMatches -> "effective_state_mismatch"
+        else -> "state_mismatch"
+    }
+}
+
 internal object ManagedRuntimePermissions {
     private const val JOURNAL = "managed_runtime_permissions"
     private val sensors = setOf("CAMERA", "RECORD_AUDIO", "ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION")
@@ -89,13 +126,22 @@ internal object ManagedRuntimePermissions {
             else -> return "invalid_state"
         }
         return try {
-            if (!devicePolicies.setPermissionGrantState(component, pkg, permission, desired)) return "rejected"
-            if (devicePolicies.getPermissionGrantState(component, pkg, permission) != desired) return "state_mismatch"
-            if (state != "default") {
-                val granted = c.packageManager.checkPermission(permission, pkg) == PackageManager.PERMISSION_GRANTED
-                if (granted != (state == "grant")) return "effective_state_mismatch"
-            }
-            null
+            applyAndVerifyPermissionGrant(
+                pkg = pkg,
+                permission = permission,
+                desired = desired,
+                state = state,
+                access = object : RuntimePermissionAccess {
+                    override fun setPermissionGrantState(pkg: String, permission: String, state: Int): Boolean =
+                        devicePolicies.setPermissionGrantState(component, pkg, permission, state)
+
+                    override fun getPermissionGrantState(pkg: String, permission: String): Int =
+                        devicePolicies.getPermissionGrantState(component, pkg, permission)
+
+                    override fun isPermissionGranted(pkg: String, permission: String): Boolean =
+                        c.packageManager.checkPermission(permission, pkg) == PackageManager.PERMISSION_GRANTED
+                }
+            )
         } catch (_: SecurityException) {
             "platform_security"
         } catch (_: IllegalArgumentException) {

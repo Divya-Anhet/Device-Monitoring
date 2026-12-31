@@ -36,6 +36,30 @@
                 @if (isset($management->capabilities['sdk_int']))
                     <div><dt class="font-semibold">Last reported Android API</dt><dd>{{ $management->capabilities['sdk_int'] }}</dd></div>
                 @endif
+                <div>
+                    <dt class="font-semibold">USB data signaling restriction</dt>
+                    <dd>
+                        @if (! array_key_exists('usb_data_signaling', $management->capabilities ?? []))
+                            Not reported
+                        @elseif ($management->capabilities['usb_data_signaling'])
+                            Supported
+                        @else
+                            <span class="font-medium text-amber-800">Unsupported by device hardware</span>
+                        @endif
+                    </dd>
+                </div>
+                <div>
+                    <dt class="font-semibold">Admin sensor permission grants</dt>
+                    <dd>
+                        @if (! array_key_exists('sensor_permission_grants', $management->capabilities ?? []))
+                            Not reported
+                        @elseif ($management->capabilities['sensor_permission_grants'])
+                            Supported
+                        @else
+                            <span class="font-medium text-amber-800">Unsupported</span>
+                        @endif
+                    </dd>
+                </div>
                 @if ($management->ticket_expires_at?->isFuture())
                     <div><dt class="font-semibold">Outstanding ticket expires</dt><dd>{{ \App\Support\DashboardTime::format($management->ticket_expires_at) }}</dd></div>
                 @endif

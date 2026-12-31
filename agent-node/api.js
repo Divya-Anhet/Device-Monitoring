@@ -45,13 +45,27 @@ class ApiClient {
     }
 
     const { timeoutMs = 15000, signal, ...fetchOptions } = options;
-    const response = await fetch(url, {
-      ...fetchOptions,
-      headers,
-      signal: signal || AbortSignal.timeout(timeoutMs),
-    });
-
-    const data = await response.json().catch(() => null);
+    const controller = new AbortController();
+    const cancel = () => controller.abort(signal.reason);
+    if (signal?.aborted) cancel();
+    else signal?.addEventListener('abort', cancel, { once: true });
+    const timeout = setTimeout(() => {
+      controller.abort(new DOMException('Request deadline exceeded', 'TimeoutError'));
+    }, timeoutMs);
+    let response;
+    let data;
+    try {
+      response = await fetch(url, { ...fetchOptions, headers, signal: controller.signal });
+      try {
+        data = response.status === 204 ? null : await response.json();
+      } catch (err) {
+        if (signal?.aborted || response.ok) throw controller.signal.reason || err;
+        data = null;
+      }
+    } finally {
+      clearTimeout(timeout);
+      signal?.removeEventListener('abort', cancel);
+    }
 
     if (!response.ok) {
       if (response.status === 401 && sentToken && sentToken === this.apiToken && this.onUnauthorized) {
@@ -76,9 +90,11 @@ class ApiClient {
     });
   }
 
-  async heartbeat(payload) {
+  async heartbeat(payload, signal) {
     return this.request('/heartbeat', {
       method: 'POST',
+      timeoutMs: 8000,
+      signal,
       body: JSON.stringify(payload),
     });
   }
@@ -132,9 +148,10 @@ class ApiClient {
     });
   }
 
-  async respondScreenSession(sessionId, allow, consentMode = 'interactive') {
+  async respondScreenSession(sessionId, allow, consentMode = 'interactive', signal) {
     return this.request(`/screen-sessions/${sessionId}/respond`, {
       method: 'POST',
+      signal,
       body: JSON.stringify({ allow: Boolean(allow), consent_mode: consentMode }),
     });
   }
@@ -157,10 +174,11 @@ class ApiClient {
     });
   }
 
-  async uploadScreenFrame(sessionId, jpegBuffer) {
+  async uploadScreenFrame(sessionId, jpegBuffer, signal) {
     return this.request(`/screen-sessions/${sessionId}/frame`, {
       method: 'POST',
-      timeoutMs: 10000,
+      timeoutMs: 8000,
+      signal,
       headers: {
         'Content-Type': 'image/jpeg',
       },

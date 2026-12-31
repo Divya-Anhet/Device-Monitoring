@@ -269,6 +269,7 @@ class AndroidSupportTest extends TestCase
 
     public function test_android_screen_view_requires_fresh_interactive_consent_and_discards_frames_on_stop(): void
     {
+        $this->freezeTime();
         Storage::fake('local');
         $token = 'dvt_'.Str::random(48);
         $device = Device::factory()->enrolled()->create([

@@ -27,6 +27,7 @@ const { resolveServerUrl } = require('./server_config');
 const { ServiceSessionCoordinator } = require('./ipc_bridge');
 const { PolicyManager } = require('./policy_manager');
 const { WebsitePolicy } = require('./website_policy');
+const { legacyBlockedUrls } = require('./policy_manager');
 const pkg = require('./package.json');
 
 const isMockMode = process.argv.includes('--mock');
@@ -542,6 +543,7 @@ async function main() {
   let websiteStatus = {};
   let websiteSyncDue = 0;
   let websiteSyncPending = false;
+  let websiteRestrictionAssigned = false;
 
   async function syncWebsitePolicy(legacyPolicy) {
     if (websiteSyncPending || Date.now() < websiteSyncDue || process.platform !== 'win32') return;
@@ -555,9 +557,14 @@ async function main() {
         redirect: 'error',
         body: JSON.stringify(websiteStatus),
       });
-      if (reply?.website_policy && identity[0] === apiClient.serverUrl &&
-          identity[1] === apiClient.deviceUid && identity[2] === apiClient.apiToken) {
-        websiteStatus = websitePolicy.apply(reply.website_policy, Boolean(legacyPolicy)) || websiteStatus;
+      if (identity[0] !== apiClient.serverUrl || identity[1] !== apiClient.deviceUid || identity[2] !== apiClient.apiToken) return;
+      const snapshot = reply?.website_policy;
+      if (snapshot) {
+        const result = websitePolicy.apply(snapshot, legacyBlockedUrls(legacyPolicy).length > 0);
+        if (result) {
+          websiteStatus = result;
+          websiteRestrictionAssigned = snapshot.mode === 'allowlist' || snapshot.mode === 'blocklist';
+        }
       }
     } catch (error) {
       if (error?.status !== 404) logger.warn('Website policy synchronization will retry');
@@ -926,13 +933,19 @@ async function main() {
           .catch(err => logger.warn(`Remote support request failed (HTTP ${err.status || 'unavailable'})`));
       }
 
-      if (res.policy && !isMockMode) {
-        policyManager.applyPolicy(res.policy, websitePolicy.hasOwnedValues()).catch((err) => {
-          logger.warn(`Policy apply error: ${err?.message || err}`);
-        });
+      if (!isMockMode) {
+        // Resolve browser policy ownership before the legacy policy can write the same registry lists.
+        const policyIdentity = [apiClient.serverUrl, apiClient.deviceUid, apiClient.apiToken];
+        if (!websiteSyncPending) {
+          syncWebsitePolicy(res.policy).then(() => {
+            if (!res.policy || policyIdentity[0] !== apiClient.serverUrl ||
+                policyIdentity[1] !== apiClient.deviceUid || policyIdentity[2] !== apiClient.apiToken) return;
+            const websiteOwnsLists = websitePolicy.hasOwnedValues() ||
+              (websiteRestrictionAssigned && legacyBlockedUrls(res.policy).length === 0);
+            return policyManager.applyPolicy(res.policy, websiteOwnsLists);
+          }).catch((err) => logger.warn(`Policy apply error: ${err?.message || err}`));
+        }
       }
-
-      if (!isMockMode) syncWebsitePolicy(res.policy);
 
       // Run screen viewing consent/streaming asynchronously without blocking heartbeat loop
       if (!isServiceMode) {

@@ -8,11 +8,14 @@ const EDGE_BASE = 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge';
  * Build deterministic registry operations for Chrome and Edge website blocking
  * and incognito/InPrivate disablement (never modifies the hosts file).
  */
+function legacyBlockedUrls(policy) {
+  const urls = policy?.settings?.blocked_urls;
+  return Array.isArray(urls) ? urls.map(url => String(url).trim()).filter(Boolean) : [];
+}
+
 function buildRegistryOperations(policy) {
   const settings = policy?.settings || {};
-  const blockedUrls = Array.isArray(settings.blocked_urls)
-    ? settings.blocked_urls.map((u) => String(u).trim()).filter(Boolean)
-    : [];
+  const blockedUrls = legacyBlockedUrls(policy);
   const disableIncognito = settings.disable_incognito !== false;
 
   const ops = [];
@@ -126,6 +129,7 @@ class PolicyManager {
 }
 
 module.exports = {
+  legacyBlockedUrls,
   CHROME_BASE,
   EDGE_BASE,
   buildRegistryOperations,
